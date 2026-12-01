@@ -2,6 +2,8 @@
 site_name = "dart_monty"
 site_description = "Pure Dart bindings for Monty, a restricted sandboxed Python interpreter built in Rust."
 site_url = "https://runyaga.github.io/dart_monty/"
+repo_url = "https://github.com/runyaga/dart_monty"
+repo_name = "runyaga/dart_monty"
 use_directory_urls = false
 exclude_docs = "/history/\n/data/\n/index.html\n"
 extra_css = ["extra.css"]

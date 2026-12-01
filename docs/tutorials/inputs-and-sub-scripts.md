@@ -6,8 +6,8 @@ when it executes independent Python code.
 
 ## Bind inputs and chain results
 
-Follows [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/01_one_shot.dart) and
-[`example.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/example.dart).
+Follows [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/01_one_shot.dart) and
+[`example.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/example.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -34,9 +34,9 @@ session. See [values](../user/values.md) for conversion rules.
 ## Use a separate checkout from a callback
 
 This adapts the callback in
-[`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/03_externals_and_os.dart)
+[`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/03_externals_and_os.dart)
 and the independent sessions in
-[`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/02_stateful.dart).
+[`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/02_stateful.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';

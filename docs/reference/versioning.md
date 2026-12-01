@@ -6,7 +6,7 @@ Upstream 1.3.0 maps to package version 0.130.x. The package release checks
 verify this mapping.
 
 Any release can contain a breaking change. Applications should pin a package
-version and read the [changelog](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/CHANGELOG.md) before upgrading.
+version and read the [changelog](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/CHANGELOG.md) before upgrading.
 
 ## Dump compatibility
 

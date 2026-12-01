@@ -5,6 +5,12 @@
   --md-accent-fg-color: #7aa2f7;
 }
 
+/* The theme sets the link colour on each scheme to the near-black primary colour. */
+[data-md-color-scheme="default"],
+[data-md-color-scheme="slate"] {
+  --md-typeset-a-color: #7aa2f7;
+}
+
 [data-md-color-scheme="slate"] {
   --md-default-bg-color: #1a1b26;
   --md-default-fg-color: #c0caf5;

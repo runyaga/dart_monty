@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - '**'
+  # Fork pull requests get the required check on a GitHub-hosted runner with a read-only token.
+  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -15,7 +17,7 @@ permissions:
 
 jobs:
   trufflehog:
-    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY
+    if: github.event_name == 'pull_request' || github.repository == vars.PUBLIC_EXPORT_REPOSITORY
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

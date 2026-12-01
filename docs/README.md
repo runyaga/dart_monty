@@ -5,14 +5,14 @@ browser workers and in-process FFI. A pool owns interpreter capacity and a
 session keeps Python state across feeds.
 
 This index lists every documentation page for readers. Agent-only pages under
-`docs/llm/` are listed in `llms.txt`. The pages describe dart_monty 0.130.0-rc.1,
+`docs/llm/` are listed in `llms.txt`. The pages describe dart_monty 0.130.0-rc.2,
 which pins pydantic-monty 1.3.0.
 
 The package has one public API library and two opt-in libraries:
-[`dart_monty.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/dart_monty.dart),
-[`dart_monty_testing.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/dart_monty_testing.dart)
+[`dart_monty.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/dart_monty.dart),
+[`dart_monty_testing.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/dart_monty_testing.dart)
 and
-[`unsafe_callback_file.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/unsafe_callback_file.dart).
+[`unsafe_callback_file.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/unsafe_callback_file.dart).
 
 ## Getting started
 
