@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print dart_monty_core's package root, as resolved by a package_config.json.
+"""Print dart_monty's package root, as resolved by a package_config.json.
 
 Usage: python3 tool/core_root.py PACKAGE_CONFIG
 
@@ -19,13 +19,13 @@ from urllib.request import url2pathname
 
 
 def core_root(config_path):
-    """dart_monty_core's root directory, or None when it is not resolved."""
+    """dart_monty's root directory, or None when it is not resolved."""
     config = Path(config_path).resolve()
     try:
         packages = json.loads(config.read_text())['packages']
     except OSError:
         return None
-    core = next((p for p in packages if p['name'] == 'dart_monty_core'), None)
+    core = next((p for p in packages if p['name'] == 'dart_monty'), None)
     if core is None:
         return None
     return Path(url2pathname(urlparse(urljoin(config.as_uri(), core['rootUri'])).path))

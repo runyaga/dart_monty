@@ -1,6 +1,0 @@
-# Public entry points NOT exercised against a real backend.
-# One name per line, reason after a #. Empty is the goal.
-#
-# Ported from dart_monty_core, where the same check found six gaps the moment
-# it stopped reading a hard-coded file list. It found two here; both are
-# closed (the second, ensureInitialized, was deleted with the JS bridge).

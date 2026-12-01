@@ -2,69 +2,67 @@ name: GitHub Pages
 
 on:
   push:
-  pull_request:
+    branches: [main]
   workflow_dispatch:
 
+env:
+  PUBLIC_SITE_REPOSITORY: ${{ github.repository }}
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: .
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: [self-hosted, Linux, ARM64, shared]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
-        with:
-          sdk: 3.13.5
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.x'
-      - run: pip install -r requirements-docs.lock
-      - run: dart pub get
-      - run: dart pub get
-        working-directory: example/web
-      # Worker assets come from pub's resolved hosted package, verified by metadata.
-      - run: bash tool/check_demo_pages.sh --build-only
+      - run: |
+          python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
+          python3 -m venv "$RUNNER_TEMP/docs-venv"
+          "$RUNNER_TEMP/docs-venv/bin/python3" -m pip install -r requirements-docs.lock
+          echo "$RUNNER_TEMP/docs-venv/bin" >> "$GITHUB_PATH"
+      - run: bash tool/check_demo_pages.sh --docs-only
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pages-review
           path: build/demo-site
           if-no-files-found: error
+          retention-days: 1
   smoke:
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, shared]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
-        with:
-          sdk: 3.13.5
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: pages-review
           path: build/demo-site
-      - run: dart pub get
-      - run: bash tool/check_demo_pages.sh --smoke-only
-        env:
-          DEMO_PAGES_STRICT: '1'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: pages-smoke-evidence
-          path: build/demo-smoke-evidence
-          if-no-files-found: warn
+      - run: |
+          python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
+          python3 -m venv "$RUNNER_TEMP/docs-venv"
+          "$RUNNER_TEMP/docs-venv/bin/python3" -m pip install -r requirements-docs.lock
+          echo "$RUNNER_TEMP/docs-venv/bin" >> "$GITHUB_PATH"
+      - run: bash tool/check_demo_pages.sh --docs-smoke-only
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: build/demo-site
   deploy:
     needs: smoke
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.event_name != 'pull_request'
+    runs-on: [self-hosted, Linux, shared]
     timeout-minutes: 10
     concurrency:
       group: pages-production
@@ -77,6 +75,16 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - name: Reject an outdated Pages build
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "Skipping Pages deploy for stale commit $GITHUB_SHA; main is $latest"
+            exit 1
+          fi
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

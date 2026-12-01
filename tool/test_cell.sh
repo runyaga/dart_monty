@@ -1,109 +1,79 @@
 #!/usr/bin/env bash
-# tool/test_cell.sh CELL [DART_TEST_ARG...]
-#
-# Runs the integration, acceptance and portable (tag `cell`) suites for one
-# platform cell and checks each against its recorded floor in tool/test_floors.tsv. Cells:
-#   vm | chrome-dart2js | chrome-dart2wasm | firefox-dart2js | firefox-dart2wasm
-#
-# A cell fails when dart test fails, when fewer tests ran than the floor,
-# when more tests were skipped than the recorded allowance, when fewer suite
-# files ran tests than the minimum, when two tests share a suite and name, or when the run printed no result at all.
-# Extra arguments go to both dart test invocations.
-set -uo pipefail
-
+# Runs one or more manifest groups for a public test cell.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/browser_environment.sh"
 cell="${1:-}"
-[ -n "$cell" ] || { echo "usage: tool/test_cell.sh CELL [DART_TEST_ARG...]" >&2; exit 2; }
+[ -n "$cell" ] || { echo 'usage: tool/test_cell.sh CELL [--parts unit,acceptance,demo]' >&2; exit 2; }
 shift
-root="$(cd "$(dirname "$0")/.." && pwd)"
-floors="$root/tool/test_floors.tsv"
-
+parts=''
+if [ "${1:-}" = --parts ]; then
+  [ "$#" -ge 2 ] && [ -n "$2" ] || { echo 'FAIL: --parts needs a list' >&2; exit 2; }
+  parts="$2"; shift 2
+  case "$cell" in chrome-*|firefox-*) ;; *) echo 'FAIL: --parts requires a browser cell' >&2; exit 2 ;; esac
+  [[ "$parts" != ,* && "$parts" != *, && "$parts" != *,,* ]] || { echo 'FAIL: empty part' >&2; exit 2; }
+  IFS=, read -r -a groups <<< "$parts"
+  seen=,
+  for group in "${groups[@]}"; do
+    case "$group" in unit|acceptance|demo) ;; *) echo "FAIL: unknown part $group" >&2; exit 2 ;; esac
+    case "$seen" in *,"$group",*) echo "FAIL: duplicate part $group" >&2; exit 2 ;; esac
+    seen+="$group,"
+  done
+fi
 case "$cell" in
-  vm) platform=(-p vm) ;;
-  chrome-dart2js) platform=(-p chrome -c dart2js) ;;
-  chrome-dart2wasm) platform=(-p chrome -c dart2wasm) ;;
-  firefox-dart2js) platform=(-p firefox -c dart2js) ;;
-  firefox-dart2wasm) platform=(-p firefox -c dart2wasm) ;;
+  vm-unit) platform=(-p vm); default_groups=(unit) ;;
+  vm) platform=(-p vm); default_groups=(acceptance demo) ;;
+  vm-example) platform=(-p vm); default_groups=(example) ;;
+  chrome-dart2js) platform=(-p chrome -c dart2js); default_groups=(unit acceptance demo) ;;
+  chrome-dart2wasm) platform=(-p chrome -c dart2wasm); default_groups=(unit acceptance demo) ;;
+  firefox-dart2js) platform=(-p firefox -c dart2js); default_groups=(unit acceptance demo) ;;
+  firefox-dart2wasm) platform=(-p firefox -c dart2wasm); default_groups=(unit acceptance demo) ;;
   *) echo "FAIL: unknown cell '$cell'" >&2; exit 2 ;;
 esac
 case "$cell" in
-  chrome-*) [ -n "${CHROME_EXECUTABLE:-}" ] || command -v google-chrome >/dev/null 2>&1 || [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ] || { echo "FAIL: no Chrome executable for $cell" >&2; exit 1; } ;;
-  firefox-*) [ -n "${FIREFOX_EXECUTABLE:-}" ] || command -v firefox >/dev/null 2>&1 || [ -x "/Applications/Firefox.app/Contents/MacOS/firefox" ] || { echo "FAIL: no Firefox executable for $cell" >&2; exit 1; } ;;
+  chrome-*) command -v "${CHROME_EXECUTABLE:-google-chrome}" >/dev/null 2>&1 || [ -x "${CHROME_EXECUTABLE:-}" ] || { echo "FAIL: Chrome unavailable for $cell" >&2; exit 1; } ;;
+  firefox-*) command -v "${FIREFOX_EXECUTABLE:-firefox}" >/dev/null 2>&1 || [ -x "${FIREFOX_EXECUTABLE:-}" ] || { echo "FAIL: Firefox unavailable for $cell" >&2; exit 1; } ;;
 esac
-
-out="$(mktemp -d)"
-trap '/bin/rm -rf "$out"' EXIT
+root="$(cd "$(dirname "$0")/.." && pwd)"
+manifest="$root/tool/public-test-manifest.json"
+floors="$root/tool/public_test_floors.tsv"
+[ -s "$manifest" ] || { echo 'FAIL: missing public manifest' >&2; exit 1; }
+[ -s "$floors" ] || { echo 'FAIL: missing measured public floors' >&2; exit 1; }
+if [ -z "$parts" ]; then groups=("${default_groups[@]}"); fi
+cpus="$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)"
+[[ "$cpus" =~ ^[1-9][0-9]*$ ]] || cpus=2
+[ "$cpus" -le 8 ] || cpus=8
+out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
 status=0
-
-for suite in integration acceptance portable; do
-  floor="$(awk -F'\t' -v c="$cell" -v s="$suite" '$1==c && $2==s {print $3}' "$floors")"
-  allow="$(awk -F'\t' -v c="$cell" -v s="$suite" '$1==c && $2==s {print $4}' "$floors")"
-  nsuites="$(awk -F'\t' -v c="$cell" -v s="$suite" '$1==c && $2==s {print $5}' "$floors")"
-  if [ -z "$floor" ] || [ -z "$allow" ] || [ -z "$nsuites" ]; then
-    echo "FAIL: no floor for $cell/$suite in tool/test_floors.tsv"
-    status=1
-    continue
-  fi
-  case "$suite" in
-    integration) select=(--tags integration) ;;
-    acceptance) select=(test/acceptance --tags acceptance) ;;
-    portable) select=(--tags cell) ;;
-  esac
-  log="$out/$suite.jsonl"
-  dart test "${platform[@]}" "${select[@]}" --run-skipped --reporter json "$@" >"$log" 2>"$out/$suite.err"
-  rc=$?
-  python3 -I - "$log" "$floor" "$allow" "$cell/$suite" "$rc" "$nsuites" <<'PY' || status=1
-import json, sys
-log, floor, allow, label, rc, min_suites = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], int(sys.argv[5]), int(sys.argv[6])
-suites, tests, seen, dups, active = {}, {}, set(), [], set()
-passed = skipped = failed = 0
-done_ok = None
-for line in open(log, errors="replace"):
-    try:
-        e = json.loads(line)
-    except ValueError:
-        continue
-    t = e.get("type")
-    if t == "suite":
-        suites[e["suite"]["id"]] = e["suite"].get("path", "")
-    elif t == "testStart":
-        tests[e["test"]["id"]] = e["test"]
-    elif t == "testDone" and not e.get("hidden"):
-        test = tests.get(e["testID"], {})
-        key = (suites.get(test.get("suiteID"), ""), test.get("name", ""))
-        if key in seen:
-            dups.append(key)
-        seen.add(key)
-        active.add(key[0])
-        if e.get("skipped"):
-            skipped += 1
-        elif e.get("result") == "success":
-            passed += 1
-        else:
-            failed += 1
-    elif t == "done":
-        done_ok = e.get("success")
-print(f"{label}: {passed} passed, {skipped} skipped, {failed} failed, {len(active)} suites with tests (floor {floor}, skips allowed {allow}, suites with tests at least {min_suites})")
-errs = []
-if rc != 0:
-    errs.append(f"dart test exited {rc}")
-if done_ok is None:
-    errs.append("no done event in the report")
-if done_ok is False:
-    errs.append("the done event reports failure")
-if len(active) < min_suites:
-    errs.append(f"{len(active)} suites with tests is under the minimum of {min_suites}")
-if failed:
-    errs.append(f"{failed} failing tests")
-if passed < floor:
-    errs.append(f"{passed} passed is under the floor of {floor}")
-if skipped > allow:
-    errs.append(f"{skipped} skipped is over the allowance of {allow}")
-if dups:
-    errs.append("duplicate ids: " + "; ".join(f"{s}: {n}" for s, n in dups[:5]))
-for m in errs:
-    print("FAIL: " + m)
-sys.exit(1 if errs else 0)
+for group in "${groups[@]}"; do
+  row="$(awk -F '\t' -v c="$cell" -v g="$group" '$1==c && $2==g {if (found++) exit 2; print; next} END {if (!found) exit 1}' "$floors")" || { echo "FAIL: missing or duplicate floor $cell/$group" >&2; exit 1; }
+  IFS=$'\t' read -r got_cell got_group floor allow minimum <<< "$row"
+  for count in "$floor" "$allow" "$minimum"; do [[ "$count" =~ ^[0-9]+$ ]] || { echo "FAIL: malformed floor $cell/$group" >&2; exit 1; }; done
+  [ "$floor" -gt 0 ] && [ "$minimum" -gt 0 ] || { echo "FAIL: unmeasured floor $cell/$group" >&2; exit 1; }
+  paths=()
+  while IFS= read -r path; do [ -n "$path" ] && paths+=("$path"); done < <(python3 - "$manifest" "$cell" "$group" <<'PY'
+import json,sys
+m=json.load(open(sys.argv[1]))
+rows=[x for x in m.get('cells',[]) if x.get('name')==sys.argv[2] and x.get('group')==sys.argv[3]]
+if len(rows)!=1: raise SystemExit('invalid manifest cell/group')
+print('\n'.join(rows[0].get('tests',[])))
 PY
-  if [ "$rc" -ne 0 ]; then tail -n 40 "$out/$suite.err" 2>/dev/null; fi
+)
+  [ "${#paths[@]}" -gt 0 ] || { echo "FAIL: empty public selection $cell/$group" >&2; exit 1; }
+  flags=("${platform[@]}" "--concurrency=$cpus")
+  exclusions=(wasm-host)
+  case "$cell" in chrome-*|firefox-*) flags+=(--run-skipped) ;; esac
+  case "$group" in
+    unit) exclusions+=(integration ladder example worker demo) ;;
+    acceptance) flags+=(--run-skipped --tags=acceptance) ;;
+    example) flags+=(--run-skipped --tags=example) ;;
+    demo) flags+=(--run-skipped --tags=demo); [ "$cell" = vm ] || flags+=(--tags='demo && browser') ;;
+  esac
+  exclude_tags="$(IFS=,; printf '%s' "${exclusions[*]}")"
+  flags+=("--exclude-tags=$exclude_tags")
+  args=(); for path in "${paths[@]}"; do args+=(--path "$path"); done
+  if [ "$group" = demo ]; then bash "$root/tool/demo_tests.sh" "$cell" || status=1; continue; fi
+  python3 -I "$root/tool/dart_test.py" --log "$out/$group.jsonl" --manifest "$manifest" \
+    --cell "$cell" --group "$group" --floor "$floor" --allow "$allow" \
+    --min-suites "$minimum" --label "$cell/$group" "${args[@]}" -- "${flags[@]}" || status=1
 done
 exit "$status"

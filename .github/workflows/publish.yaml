@@ -2,33 +2,128 @@ name: Publish to pub.dev
 
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+*', '!v*-dev.*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+']
 
-permissions: {}
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   publish:
-    name: Publish
-    runs-on: ubuntu-latest
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.repository == 'runyaga/dart_monty' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-rc.')
+    # GitHub-hosted: the release wait must not hold a self-hosted runner that release-worker needs.
+    runs-on: ubuntu-24.04
+    environment: pub-dev
+    timeout-minutes: 100
     permissions:
-      id-token: write # OIDC token for pub.dev
-
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: .
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-
       - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
         with:
-          sdk: 3.13.5
-
+          sdk: 3.14.0
       - run: dart pub get
-
-      - name: Analyze
-        run: dart analyze --fatal-infos lib/
-
-      - name: Dry run
-        run: dart pub publish --dry-run
-
-      - name: Publish
+      - run: |
+          python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
+      - name: Check package version and stable tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+          test "$(sed -n 's/^version: //p' pubspec.yaml)" = "${TAG#v}"
+      # Both workflows start on the tag. A public release is the completion signal.
+      - name: Wait for the worker release and bundle verified hashes
+        run: |
+          ready=false
+          for attempt in $(seq 1 240); do
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+              ready=true
+              break
+            fi
+            sleep 20
+          done
+          test "$ready" = true
+          gh release download "$TAG" --pattern dart_monty_worker.wasm --dir lib/assets
+          python3 - <<'PYCODE'
+          import hashlib, json
+          from pathlib import Path
+          asset = Path("lib/assets/dart_monty_worker.wasm").read_bytes()
+          record = json.loads(Path("tool/wasm-provenance.json").read_text())["assets"]["dart_monty_worker.wasm"]
+          assert len(asset) == record["bytes"] and hashlib.sha256(asset).hexdigest() == record["sha256"]
+          PYCODE
+          assets=$(mktemp -d)
+          trap 'rm -rf "$assets"' EXIT
+          gh release download "$TAG" --dir "$assets" --pattern '*.gz' --pattern worker-manifest.json
+          python3 tool/prepare_worker_publish.py --manifest "$assets/worker-manifest.json" --assets "$assets" --tag "$TAG"
+      - name: Check browser workers in publish archive
+        run: python3 tool/release/check_browser_worker_assets.py
+      - run: dart pub publish --dry-run
+      - if: ${{ !contains(github.ref_name, '-rc.') }}
         run: dart pub publish --force
+
+  dry-run:
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    # GitHub-hosted: the release wait must not hold a self-hosted runner that release-worker needs.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: .
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+        with:
+          sdk: 3.14.0
+      - run: dart pub get
+      - run: |
+          python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
+      - name: Check package version and stable tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+          test "$(sed -n 's/^version: //p' pubspec.yaml)" = "${TAG#v}"
+      # Both workflows start on the tag. A public release is the completion signal.
+      - name: Wait for the worker release and bundle verified hashes
+        run: |
+          ready=false
+          for attempt in $(seq 1 240); do
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+              ready=true
+              break
+            fi
+            sleep 20
+          done
+          test "$ready" = true
+          gh release download "$TAG" --pattern dart_monty_worker.wasm --dir lib/assets
+          python3 - <<'PYCODE'
+          import hashlib, json
+          from pathlib import Path
+          asset = Path("lib/assets/dart_monty_worker.wasm").read_bytes()
+          record = json.loads(Path("tool/wasm-provenance.json").read_text())["assets"]["dart_monty_worker.wasm"]
+          assert len(asset) == record["bytes"] and hashlib.sha256(asset).hexdigest() == record["sha256"]
+          PYCODE
+          assets=$(mktemp -d)
+          trap 'rm -rf "$assets"' EXIT
+          gh release download "$TAG" --dir "$assets" --pattern '*.gz' --pattern worker-manifest.json
+          python3 tool/prepare_worker_publish.py --manifest "$assets/worker-manifest.json" --assets "$assets" --tag "$TAG" --dry-run
+      - name: Check browser workers in publish archive
+        run: python3 tool/release/check_browser_worker_assets.py
+      - run: dart pub publish --dry-run

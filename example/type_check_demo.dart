@@ -1,6 +1,6 @@
 // Printing to stdout is expected in an example.
 // ignore_for_file: avoid_print
-/// Static type checking — a session checked out with `typeCheck: true`.
+/// Static type checking: a session checked out with `typeCheck: true`.
 ///
 /// Such a session type-checks each snippet before running it. A snippet
 /// the check rejects throws [MontyTypingError] and does not run.
@@ -14,8 +14,6 @@ library;
 import 'dart:io';
 
 import 'package:dart_monty/dart_monty.dart';
-import 'package:dart_monty_core/dart_monty_core.dart'
-    show MontyHostFunction, MontyTypingError;
 
 Future<void> main() async {
   final worker = Platform.environment['DART_MONTY_WORKER'];

@@ -1,12 +1,12 @@
 name: web_example
 description: Run Python from Dart in the browser via WASM.
 publish_to: none
-
 environment:
-  sdk: '>=3.5.0 <4.0.0'
-
+  sdk: ^3.10.0
 dependencies:
   dart_monty:
     path: ../..
-  dart_monty_core: ^0.120.1
   web: ^1.1.1
+
+dev_dependencies:
+  very_good_analysis: ^10.3.0

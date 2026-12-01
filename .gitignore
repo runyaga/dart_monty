@@ -63,7 +63,7 @@ test.py
 **/*.dart.js.map
 
 # Zensical migration scratch — build outputs and the two pinned venvs.
-# Both builders write here during the parallel comparison (issue #451 step 4).
+# The site builders write their generated files here.
 out-mk/
 out-zen/
 mkdocs-zen.yml
@@ -72,3 +72,46 @@ mkdocs-zen.yml
 
 # Local quality-gate logs
 .gate-logs/
+
+# Dart
+.dart_tool/
+.packages
+pubspec.lock
+# ...except the proto generator's: tool/generate_proto.sh compiles
+# protoc_plugin from it with --enforce-lockfile.
+!tool/proto_gen/pubspec.lock
+build/
+coverage/
+
+# Rust
+native/worker/target/
+# Worker executables from tool/build_worker.sh (contributor and CI builds).
+lib/src/bin/
+# DCM local config contains credentials — never commit
+.dcm.yaml
+
+
+# macOS
+.DS_Store
+
+.venv-docs/
+
+# Assembled GitHub Pages site (build artifact; see deploy-pages.yml)
+site/
+
+# tool/gate.sh step logs
+.gate-logs/
+
+# Local agent and probe files.
+probe*.dart
+__pycache__/
+.venv-oracle/
+
+# Coverage artifacts
+native/lcov.info
+
+# Generator lockfile.
+!tool/proto_gen/pubspec.lock
+
+# Browser worker JavaScript.
+!lib/assets/dart_monty_worker.js

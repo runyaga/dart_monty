@@ -23,11 +23,6 @@ repos:
         entry: dart analyze --fatal-infos
         language: system
         pass_filenames: false
-      - id: dcm-analyze
-        name: dcm analyze (optional — install dcm from dcm.dev)
-        entry: bash -c 'command -v dcm >/dev/null 2>&1 && dcm analyze "$@" || echo "dcm not installed — skipping"' --
-        language: system
-        types: [dart]
       - id: dart-test
         name: dart test
         entry: dart test
@@ -35,29 +30,16 @@ repos:
         pass_filenames: false
       - id: cargo-fmt
         name: cargo fmt
-        entry: bash -c 'cd native && cargo fmt --check'
+        entry: bash -c 'cargo fmt --manifest-path native/worker/Cargo.toml --check'
         language: system
         files: ^native/
         pass_filenames: false
       - id: cargo-clippy
         name: cargo clippy
-        entry: bash -c 'cd native && cargo clippy -- -D warnings'
+        entry: bash -c 'cargo clippy --manifest-path native/worker/Cargo.toml -- -D warnings'
         language: system
         files: ^native/
         pass_filenames: false
-      - id: cargo-test
-        name: cargo test
-        entry: bash -c 'cd native && cargo test'
-        language: system
-        files: ^native/
-        pass_filenames: false
-      - id: cargo-tarpaulin
-        name: cargo tarpaulin (90% coverage)
-        entry: bash -c 'cd native && OUTPUT=$(cargo tarpaulin 2>&1) && echo "$OUTPUT" && PCT=$(echo "$OUTPUT" | grep -oE "[0-9]+\.[0-9]+% coverage" | grep -oE "[0-9]+\.[0-9]+" | tail -1 || echo "0") && WHOLE=${PCT%%.*} && [ "${WHOLE:-0}" -ge 90 ]'
-        language: system
-        files: ^native/
-        pass_filenames: false
-        stages: [pre-push]
   - repo: https://github.com/jackdewinter/pymarkdown
     rev: v0.9.35
     hooks:

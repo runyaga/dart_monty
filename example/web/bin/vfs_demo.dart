@@ -1,15 +1,15 @@
 // Standalone JS-compiled demo, not a package:test file.
 // ignore_for_file: avoid_print
-/// Interactive VFS Demo — shows Python↔VFS round-trip in the browser.
+/// Interactive VFS Demo: shows Python↔VFS round-trip in the browser.
 ///
 /// Compiled to JS, exposes functions to the HTML UI via window.VfsDemo.
 /// Each run feeds the code to a fresh session whose OS handler is an
-/// in-memory filesystem (core `OSAccess` and `MemoryFile`); every OS
+/// in-memory filesystem (core `OSAccess` and `MemoryFile`). Every OS
 /// call it answers is logged to the page. Each run starts with /sandbox
 /// available, even when no files have been staged.
 ///
 /// Build:
-///   dart compile js --packages=example/web/.dart_tool/package_config.json \
+///   dart compile js \
 ///     example/web/bin/vfs_demo.dart \
 ///     -o example/web/web/vfs_demo.dart.js
 library;
@@ -18,8 +18,6 @@ import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:dart_monty/dart_monty.dart';
-import 'package:dart_monty_core/dart_monty_core.dart' show MontyPath;
-
 import 'package:web_example/demo_pool.dart';
 import 'package:web_example/demo_ready.dart';
 import 'package:web_example/demo_vfs.dart';
@@ -54,7 +52,7 @@ final _osCallLog = <Map<String, dynamic>>[];
 // ---------------------------------------------------------------------------
 
 /// [_fs], logging each call it answers to the page.
-Future<MontyValue> _loggedOsCall(
+Future<Object?> _loggedOsCall(
   String op,
   List<MontyValue> args,
   Map<String, MontyValue> kwargs,
@@ -66,7 +64,7 @@ Future<MontyValue> _loggedOsCall(
   final logEntry = {
     'op': op,
     'args': args.map((a) => '${a.dartValue}').toList(),
-    'result': _summarize(result.dartValue),
+    'result': _summarize(result is MontyValue ? result.dartValue : result),
     'durationMs': sw.elapsedMilliseconds,
   };
   _osCallLog.add(logEntry);
@@ -96,7 +94,10 @@ Future<({Object? value, String? error})> _runWithVfs(String code) async {
 
   try {
     final value = await _pool.withSession(
-      (session) => session.feedRun(code, os: _loggedOsCall),
+      (session) => session.feedRun(
+        code,
+        os: _loggedOsCall,
+      ),
     );
 
     return (value: value.dartValue, error: null);
@@ -233,8 +234,8 @@ Future<void> main() async {
   // Expose API to HTML.
   final api = <String, JSFunction>{
     'run': ((JSString code) => _apiRun(
-          code.toDart,
-        ).then((r) => r.toJS).toJS).toJS,
+      code.toDart,
+    ).then((r) => r.toJS).toJS).toJS,
     'mountFile': ((JSString path, JSString content) {
       return _mountFile(path.toDart, content.toDart).toJS;
     }).toJS,

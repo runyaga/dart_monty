@@ -1,7 +1,9 @@
 # dart_monty
 
+**dart_monty 0.130.0 · monty 1.3.0**
+
 <p align="center">
-  <img src="https://raw.githubusercontent.com/runyaga/dart_monty/main/docs/assets/dart_monty.jpg" alt="dart_monty" width="280">
+  <img src="https://raw.githubusercontent.com/runyaga/dart_monty/v0.130.0-rc.1/docs/assets/dart_monty.jpg" alt="dart_monty" width="280">
 </p>
 
 [![CI](https://github.com/runyaga/dart_monty/actions/workflows/ci.yaml/badge.svg)](https://github.com/runyaga/dart_monty/actions/workflows/ci.yaml)
@@ -9,9 +11,8 @@
 [![codecov](https://codecov.io/gh/runyaga/dart_monty/graph/badge.svg)](https://codecov.io/gh/runyaga/dart_monty)
 
 `dart_monty` runs restricted Python from Dart and Flutter on native and web
-platforms. It adds stateful runtimes, Dart host functions, extensions, event
-streams, and OS-call policy to the pool and session primitives supplied by
-`dart_monty_core`.
+platforms through process workers, browser workers and in-process FFI.
+`Monty` owns a pool and `MontySession` owns persistent Python state.
 
 ## Installation
 
@@ -19,54 +20,52 @@ streams, and OS-call policy to the pool and session primitives supplied by
 dart pub add dart_monty
 ```
 
-Or add to `pubspec.yaml`:
-
-```yaml
-dependencies:
-  dart_monty: ^0.120.1
-```
-
 ## Quick start
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
 
-Future<void> main() async {
-  final runtime = await MontyRuntime.start();
-  try {
-    await runtime.execute('x = 41').result;
-    final value = await runtime.execute('x + 1').result;
+Future<void> main() => Monty.withPool(
+  (pool) => pool.withSession((session) async {
+    await session.feedRun('x = 41');
+    final value = await session.feedRun('x + 1');
     print(value.dartValue); // 42
-  } finally {
-    await runtime.dispose();
-  }
-}
+  }),
+);
 ```
 
-See [Choosing an API](docs/user/api-reference.md) for the runtime and direct
-session tradeoffs.
+Continue with [Run Python from Dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/user/getting-started.md) for inputs,
+host functions, files, and error handling. [Configure execution](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/user/api-reference.md)
+covers pool, session, and feed options.
 
 ## Platform support
 
-The Dart VM and Flutter native targets use the prebuilt native worker that
-`dart_monty_core` downloads from its GitHub release at build time. Browser
-targets need core's Web Worker and WASM assets plus cross-origin isolation
-headers. See [Installation](docs/user/install.md) and
-[Deployment and Bundling](docs/user/deployment.md) for setup.
+Native desktop and server targets use process workers by default. The build
+hook installs a verified prebuilt worker when the manifest lists the target.
+Otherwise, supply a worker executable through `workerLocation`. See
+[Installation](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/user/install.md) and [Native worker](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/native-worker.md).
+
+Release checks cover desktop and server VM on Linux x64 and arm64,
+macOS arm64 and Windows x64, Chrome and Firefox under dart2js and dart2wasm,
+iOS with the in-process FFI backend, and Safari under dart2js.
+iOS release checks run on the simulator. Android is outside the release checks.
+
+Browsers use the package's Web Worker and WASM assets. Flutter web bundles
+them automatically. Other web deployments serve both files together and
+pass their directory URL as `workerLocation`. iOS uses `MontyBackend.ffi`
+with `build_worker: true` under `hooks.user_defines.dart_monty`.
+
+In-process FFI requires a feed or turn duration limit and uses cooperative
+memory checks. See [Deployment](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/user/deployment.md) for backend recipes
+and [Execution model](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/reference/execution-model.md) for fault boundaries.
 
 ## Documentation
 
-- [Stateful and concurrent execution](docs/deep-dives/bridge-concurrency.md)
-- [Host functions](docs/tutorials/host-functions-intro.md)
-- [Extensions](docs/deep-dives/extension-system.md)
-- [Sandbox lifecycle and isolation](docs/deep-dives/sandbox-architecture.md)
-- [Filesystem and workspace policy](docs/deep-dives/oscall-vfs.md)
-- [Failure propagation](docs/deep-dives/error-hierarchy.md)
-- [Testing](docs/contributor/testing.md)
+[Documentation](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/README.md)
 
-The public declarations are listed in
-[`lib/dart_monty.dart`](lib/dart_monty.dart).
+[Execution API](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/user/api-reference.md)
+covers the public API and the opt-in testing library.
 
 ## License
 
-The package uses the [MIT License](LICENSE).
+The package uses the [MIT License](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/LICENSE).

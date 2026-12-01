@@ -1,40 +1,40 @@
 name: dart_monty
-description: Script your Dart/Flutter app with sandboxed Python — runtime extensions, Flutter glue, and FFI/WASM asset loading on top of dart_monty_core.
-version: 0.120.1
+description: >-
+  Sandboxed Python sessions for Dart with process, browser and FFI transports,
+  host functions, resource limits, filesystem mounts and interpreter pools.
+version: 0.130.0-rc.1
 homepage: https://github.com/runyaga/dart_monty
 repository: https://github.com/runyaga/dart_monty
 issue_tracker: https://github.com/runyaga/dart_monty/issues
 topics:
-  - python
-  - sandbox
-  - interpreter
-  - dart
-
+- python
+- sandbox
+- interpreter
+- dart
+platforms:
+  linux:
+  macos:
+  windows:
+  web:
 environment:
   sdk: ^3.10.0
-
 dependencies:
-  dart_monty_core: ^0.120.1
+  code_assets: ^2.2.0
+  collection: ^1.18.0
+  crypto: ^3.0.6
+  ffi: ^2.1.3
+  fixnum: ^1.1.0
+  hooks: ^2.2.0
   meta: ^1.11.0
-  path: ^1.8.0
-  signals_core: ^6.2.0
-  struct_log: ^0.3.0
-
+  path: ^1.9.0
+  protobuf: ^6.1.0
 dev_dependencies:
   analyzer: ^14.5.0
-  # `collection` and `test` are dev dependencies so that consumers do not pull
-  # the test framework into their own dependency graph. Nothing under lib/
-  # imports either. `collection` has a single user,
-  # test/integration/demo_page_boot_test.dart.
-  collection: ^1.18.0
-  # Declared, not `pub global activate`d: activate resolves the latest
-  # coverage package from pub.dev on every CI run, which leaves the tool
-  # that PRODUCES the coverage number unpinned while the number is gated.
-  #
-  # `dcm check-dependencies` reports this as "coverage is not used" and that
-  # is a FALSE POSITIVE, kept rather than silenced: it is used as a BINARY,
-  # `dart run coverage:format_coverage` (.github/workflows/ci.yaml:275), not
-  # as a Dart import, so there is nothing for a source scan to find.
-  coverage: ^1.15.0
+  coverage: ^1.15.1
   test: ^1.25.0
-  very_good_analysis: ^10.0.0
+  very_good_analysis: ^10.3.0
+  vm_service: ^15.0.0
+flutter:
+  assets:
+  - lib/assets/dart_monty_worker.js
+  - lib/assets/dart_monty_worker.wasm

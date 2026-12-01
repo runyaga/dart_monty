@@ -2,32 +2,70 @@
 """Derive Pages identity from the package and the resolved core package."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
+import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core_root import core_root
 
+# Release provenance is recorded here because hosted core omits tool/.
+RELEASE = {'version': '0.130.0-rc.1', 'upstream': '1.3.0',
+           'upstreamCommit': '9ccbaffdd2cfd5839e0a0ff1248ab901de51eb4c'}
+UPSTREAM_PIN = Path('tool/upstream-version.json')
 
-def metadata():
-    version = re.search(r'^version:\s*(\S+)', Path('pubspec.yaml').read_text(), re.M)[1]
-    directory = core_root('example/web/.dart_tool/package_config.json')
-    assert directory is not None, 'dart_monty_core is not resolved in example/web'
-    core_version = re.search(r'^version:\s*(\S+)', (directory / 'pubspec.yaml').read_text(), re.M)[1]
-    # Release provenance is recorded here because hosted core omits tool/.
-    assert core_version == '0.120.1', f'Update release provenance for core {core_version}'
-    import yaml
-    lock = yaml.safe_load(Path('example/web/pubspec.lock').read_text())
-    resolved = lock['packages']['dart_monty_core']
-    assert resolved['source'] in ('hosted', 'path'), resolved
-    assert resolved['version'] == core_version, resolved
+
+def workspace_root(start):
+    directory = Path(start).resolve()
+    if directory.is_file():
+        directory = directory.parent
+    package_root = directory
+    while True:
+        pubspec = directory / 'pubspec.yaml'
+        if pubspec.is_file() and re.search(r'^workspace:', pubspec.read_text(), re.M):
+            return directory
+        if directory.parent == directory:
+            return package_root
+        directory = directory.parent
+
+
+def site_metadata(version, core_version, release, pin):
+    # Rule: a version with a pre-release segment (text after major.minor.patch- and before any +build) is unpublished, with coreRef "dev" and upstream fields from the pin. Any other version is a published release with the recorded hosted provenance.
+    assert core_version == version, f'Resolved core {core_version} does not match package {version}'
+    if '-' in version.split('+')[0]:
+        return dict(runtime=version, coreVersion=core_version, coreRef='dev',
+                    upstream=pin['version'], upstreamCommit=pin['commit'])
+    assert core_version == release['version'], f'Update release provenance for core {core_version}'
     return dict(runtime=version, coreVersion=core_version, coreRef='hosted',
-                upstream='1.2.0', upstreamCommit='e8db9aef41aa73f4f709c15a4bc8a2d198be5ead')
+                upstream=release['upstream'], upstreamCommit=release['upstreamCommit'])
+
+
+def metadata(upstream_pin_path=None):
+    version = re.search(r'^version:\s*(\S+)', Path('pubspec.yaml').read_text(), re.M)[1]
+    workspace = workspace_root(Path.cwd())
+    directory = core_root(workspace / '.dart_tool' / 'package_config.json')
+    assert directory is not None, 'dart_monty is not resolved in the workspace'
+    core_version = re.search(r'^version:\s*(\S+)', (directory / 'pubspec.yaml').read_text(), re.M)[1]
+    pin_path = Path(upstream_pin_path or os.environ.get(
+        'DART_MONTY_UPSTREAM_PIN', UPSTREAM_PIN))
+    if not pin_path.is_absolute():
+        pin_path = Path.cwd() / pin_path
+    pin = json.loads(pin_path.read_text())
+    import yaml
+    lock = yaml.safe_load((workspace / 'pubspec.lock').read_text())
+    resolved = lock['packages'].get('dart_monty')
+    if resolved is not None:
+        assert resolved['source'] in ('hosted', 'path'), resolved
+        assert resolved['version'] == core_version, resolved
+    return site_metadata(version, core_version, RELEASE, pin)
 
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--upstream-pin', type=Path)
     args = parser.parse_args()
     tier_files = re.findall(r"'([^']+\.json)'", Path('example/web/bin/ladder_showcase.dart').read_text().split('const _tierFiles = [')[1].split('];')[0])
     tier_manifest = Path('example/web/web/ladder-manifest.json')
@@ -36,13 +74,13 @@ def main():
     else:
         tier_manifest.write_text(json.dumps(tier_files, indent=2) + '\n')
     target = Path('example/web/web/build-meta.json')
-    expected = metadata()
+    expected = metadata(args.upstream_pin)
     if args.check:
         assert json.loads(target.read_text()) == expected, 'Stale build-meta.json'
     else:
         target.write_text(json.dumps(expected, indent=2) + '\n')
-    docs = Path('docs/index.md').read_text().replace('`', '')
-    assert expected['runtime'] in docs and 'dart_monty_core ' + expected['coreVersion'] in docs
+    docs = Path('docs/README.md').read_text().replace('`', '')
+    assert expected['runtime'] in docs and 'dart_monty ' + expected['coreVersion'] in docs
     examples = json.loads(Path('example/web/web/examples.json').read_text())
     ids = [e['id'] for e in examples]
     assert len(ids) == len(set(ids)) and ids
@@ -60,7 +98,7 @@ def main():
         text = page.read_text()
         assert 'site.js' in text and 'site.css' in text, f'{page}: missing shared presentation'
         assert not re.search(r'__[A-Z][A-Z_]+__|Monty\.exec|MontyRepl|createPlatformMonty|lib/src/repl/', text), page
-    print(f'PASS — metadata {expected}; {sum(not e.get('legacy', False) for e in examples)} exact-output examples; {sum(e.get('legacy', False) for e in examples)} restored walkthrough examples')
+    print(f"PASS — metadata {expected}; {sum(not e.get('legacy', False) for e in examples)} exact-output examples; {sum(e.get('legacy', False) for e in examples)} restored walkthrough examples")
 
 
 if __name__ == '__main__':

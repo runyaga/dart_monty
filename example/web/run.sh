@@ -1,152 +1,89 @@
 #!/usr/bin/env bash
-# =============================================================================
-# Web Example Runner
-# =============================================================================
-# Stages dart_monty_core's browser worker (dart_monty_core_worker.js and
-# .wasm) next to the compiled Dart demos, which load it from the page's own
-# directory, then starts a local server.
-#
-# Usage:
-#   bash example/web/run.sh
-#
-# The assets are pulled from the dart_monty_core package. Set
-# DART_MONTY_CORE_DIR to an explicit checkout path when working on
-# unreleased core changes; otherwise the script resolves the pub cache.
-# =============================================================================
+# Resolves package assets, compiles web examples and serves them on loopback.
 set -euo pipefail
-
-ROOT="$(git rev-parse --show-toplevel)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 EXAMPLE="$ROOT/example/web"
 WEB_DIR="$EXAMPLE/web"
-FIXTURES_SRC="$ROOT/test/fixtures/python_ladder"
-
-echo "=== dart_monty Web Example ==="
-
-# ── Step 1: Locate dart_monty_core assets ────────────────────────────────
-cd "$EXAMPLE"
-dart pub get >/dev/null
-if [ -n "${DART_MONTY_CORE_DIR:-}" ] && [ -d "$DART_MONTY_CORE_DIR/lib/assets" ]; then
-  CORE_ASSETS="$DART_MONTY_CORE_DIR/lib/assets"
-  echo "--- Using DART_MONTY_CORE_DIR: $CORE_ASSETS ---"
-else
-  # Resolve dart_monty_core's root from package_config.json (see
-  # tool/core_root.py: hosted, git and path deps, and Windows paths).
-  CORE_ROOT=$(python3 "$ROOT/tool/core_root.py" .dart_tool/package_config.json)
-  CORE_ASSETS="${CORE_ROOT%/}/lib/assets"
-  if [ ! -d "$CORE_ASSETS" ]; then
-    echo "FATAL: could not locate dart_monty_core assets ($CORE_ASSETS)." >&2
-    echo "  Set DART_MONTY_CORE_DIR to a local checkout." >&2
-    exit 1
-  fi
-  echo "--- Using resolved core: $CORE_ASSETS ---"
-fi
-
-# ── Step 2: Copy assets to web dir ───────────────────────────────────────
-echo ""
-echo "--- Copying assets ---"
-cp "$CORE_ASSETS/dart_monty_core_worker.js" "$WEB_DIR/"
-cp "$CORE_ASSETS/dart_monty_core_worker.wasm" "$WEB_DIR/"
-echo "  Assets copied."
-
-# ── Step 3: Copy fixture files for ladder showcase ───────────────────────
-echo ""
-echo "--- Copying fixtures ---"
-mkdir -p "$WEB_DIR/fixtures"
-cp "$FIXTURES_SRC"/tier_*.json "$WEB_DIR/fixtures/"
-echo "  Fixtures copied."
-
-# ── Step 4: Compile Dart to JS ───────────────────────────────────────────
-echo ""
-echo "--- Compiling Dart to JS ---"
-cd "$EXAMPLE"
-dart pub get
-dart compile js bin/main.dart -o "$WEB_DIR/main.dart.js"
-echo "  Compiled: web/main.dart.js"
-dart compile js bin/ladder_showcase.dart -o "$WEB_DIR/ladder_showcase.dart.js"
-echo "  Compiled: web/ladder_showcase.dart.js"
-dart compile js bin/visualizer.dart -o "$WEB_DIR/visualizer.dart.js"
-echo "  Compiled: web/visualizer.dart.js"
-dart compile js bin/vfs_demo.dart -o "$WEB_DIR/vfs_demo.dart.js"
-echo "  Compiled: web/vfs_demo.dart.js"
-dart compile js bin/repl_demo.dart -o "$WEB_DIR/repl_demo.dart.js"
-echo "  Compiled: web/repl_demo.dart.js"
-dart compile js bin/agent_demo.dart -o "$WEB_DIR/agent_demo.dart.js"
-echo "  Compiled: web/agent_demo.dart.js"
-dart compile js bin/async_matrix_demo.dart -o "$WEB_DIR/async_matrix_demo.dart.js"
-echo "  Compiled: web/async_matrix_demo.dart.js"
-
-# ── Step 5: Start COOP/COEP server ──────────────────────────────────────
-PORT=8088
+FIXTURES_SRC="$ROOT/test/legacy/dart_monty/fixtures/python_ladder"
+PORT="${PORT:-8088}"
+NO_OPEN="${NO_OPEN:-0}"
+[[ "$PORT" =~ ^[0-9]{1,5}$ ]] && [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || { echo 'FAIL: PORT must be an integer from 1 through 65535' >&2; exit 2; }
+case "$NO_OPEN" in 0|1) ;; *) echo 'FAIL: NO_OPEN must be 0 or 1' >&2; exit 2 ;; esac
+SERVER_PID=''
+created=()
+created_dirs=()
 cleanup() {
-  if [ -n "${SERVER_PID:-}" ]; then
-    kill "$SERVER_PID" 2>/dev/null || true
-    wait "$SERVER_PID" 2>/dev/null || true
+  result=$?
+  trap - EXIT INT TERM
+  if [ -n "$SERVER_PID" ]; then
+    kill -TERM "$SERVER_PID" 2>/dev/null || true
+    if ! wait "$SERVER_PID" 2>/dev/null; then :; fi
+    SERVER_PID=''
   fi
-  # Clean up copied files
-  rm -f        "$WEB_DIR/dart_monty_core_worker.js" \
-        "$WEB_DIR/dart_monty_core_worker.wasm" \
-        "$WEB_DIR/main.dart.js" \
-        "$WEB_DIR/main.dart.js.deps" \
-        "$WEB_DIR/main.dart.js.map" \
-        "$WEB_DIR/ladder_showcase.dart.js" \
-        "$WEB_DIR/ladder_showcase.dart.js.deps" \
-        "$WEB_DIR/ladder_showcase.dart.js.map" \
-        "$WEB_DIR/visualizer.dart.js" \
-        "$WEB_DIR/visualizer.dart.js.deps" \
-        "$WEB_DIR/visualizer.dart.js.map" \
-        "$WEB_DIR/vfs_demo.dart.js" \
-        "$WEB_DIR/vfs_demo.dart.js.deps" \
-        "$WEB_DIR/vfs_demo.dart.js.map" \
-        "$WEB_DIR/repl_demo.dart.js" \
-        "$WEB_DIR/repl_demo.dart.js.deps" \
-        "$WEB_DIR/repl_demo.dart.js.map" \
-        "$WEB_DIR/agent_demo.dart.js" \
-        "$WEB_DIR/agent_demo.dart.js.deps" \
-        "$WEB_DIR/agent_demo.dart.js.map" \
-        "$WEB_DIR/async_matrix_demo.dart.js" \
-        "$WEB_DIR/async_matrix_demo.dart.js.deps" \
-        "$WEB_DIR/async_matrix_demo.dart.js.map"
-  rm -rf "$WEB_DIR/fixtures"
+  for path in "${created[@]}"; do rm -f -- "$path"; done
+  for path in "${created_dirs[@]}"; do rmdir -- "$path" 2>/dev/null || true; done
+  exit "$result"
 }
 trap cleanup EXIT
-
-echo ""
-echo "--- Starting server on http://localhost:$PORT ---"
-python3 -c "
-import http.server, functools
-
-class H(http.server.SimpleHTTPRequestHandler):
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# Refuse pre-existing output so cleanup only removes files created here.
+outputs=(dart_monty_worker.js dart_monty_worker.wasm ladder_showcase.dart.js ladder_showcase.dart.js.deps ladder_showcase.dart.js.map visualizer.dart.js visualizer.dart.js.deps visualizer.dart.js.map vfs_demo.dart.js vfs_demo.dart.js.deps vfs_demo.dart.js.map)
+for name in "${outputs[@]}"; do [ ! -e "$WEB_DIR/$name" ] || { echo "FAIL: output already exists: $WEB_DIR/$name" >&2; exit 1; }; done
+[ ! -e "$WEB_DIR/fixtures" ] || { echo 'FAIL: fixture output already exists' >&2; exit 1; }
+for name in "${outputs[@]}"; do created+=("$WEB_DIR/$name"); done
+cd "$EXAMPLE"
+dart pub get >/dev/null
+# Resolve the package root from the example's independent package configuration.
+dart pub get >/dev/null
+if [ -n "${DART_MONTY_CORE_DIR:-}" ]; then
+  [ -d "$DART_MONTY_CORE_DIR/lib/assets" ] || { echo 'FAIL: DART_MONTY_CORE_DIR has no lib/assets' >&2; exit 1; }
+  CORE_ASSETS="$DART_MONTY_CORE_DIR/lib/assets"
+else
+  CORE_ROOT="$(python3 "$ROOT/tool/core_root.py" "$EXAMPLE/.dart_tool/package_config.json")"
+  CORE_ASSETS="${CORE_ROOT%/}/lib/assets"
+  [ -d "$CORE_ASSETS" ] || { echo "FAIL: could not locate assets at $CORE_ASSETS" >&2; exit 1; }
+fi
+for name in dart_monty_worker.js dart_monty_worker.wasm; do cp "$CORE_ASSETS/$name" "$WEB_DIR/$name"; done
+mkdir "$WEB_DIR/fixtures"; created_dirs+=("$WEB_DIR/fixtures")
+fixtures=("$FIXTURES_SRC"/tier_*.json)
+for fixture in "${fixtures[@]}"; do created+=("$WEB_DIR/fixtures/${fixture##*/}"); done
+for fixture in "${fixtures[@]}"; do cp "$fixture" "$WEB_DIR/fixtures/"; done
+cd "$EXAMPLE"
+dart compile js bin/ladder_showcase.dart -o "$WEB_DIR/ladder_showcase.dart.js"
+dart compile js bin/visualizer.dart -o "$WEB_DIR/visualizer.dart.js"
+dart compile js bin/vfs_demo.dart -o "$WEB_DIR/vfs_demo.dart.js"
+python3 - "$WEB_DIR" "$PORT" <<'PY' &
+import functools,http.server,sys
+root,port=sys.argv[1],int(sys.argv[2])
+class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
-        self.send_header('Cross-Origin-Opener-Policy', 'same-origin')
-        self.send_header('Cross-Origin-Embedder-Policy', 'require-corp')
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cross-Origin-Opener-Policy','same-origin')
+        self.send_header('Cross-Origin-Embedder-Policy','require-corp')
+        self.send_header('Cache-Control','no-store')
         super().end_headers()
-    def guess_type(self, path):
+    def guess_type(self,path):
         if path.endswith('.mjs'): return 'application/javascript'
         if path.endswith('.wasm'): return 'application/wasm'
         return super().guess_type(path)
-
-handler = functools.partial(H, directory='$WEB_DIR')
-http.server.HTTPServer(('127.0.0.1', $PORT), handler).serve_forever()
-" &
+http.server.HTTPServer(('127.0.0.1',port),functools.partial(Handler,directory=root)).serve_forever()
+PY
 SERVER_PID=$!
-sleep 1
-
-echo ""
-echo "  Home:       http://localhost:$PORT/"
-echo "  Demo:       http://localhost:$PORT/demo.html"
-echo "  Ladder:     http://localhost:$PORT/ladder.html"
-echo "  Visualizer: http://localhost:$PORT/visualizer.html"
-echo "  VFS:        http://localhost:$PORT/vfs.html"
-echo "  Agent:      http://localhost:$PORT/agent.html"
-echo "  Async:      http://localhost:$PORT/async_matrix.html"
-echo "  Press Ctrl+C to stop."
-echo ""
-
-# Open browser (macOS)
-if command -v open &>/dev/null; then
-  open "http://localhost:$PORT/"
-fi
-
+ready=0
+for _ in $(seq 1 50); do
+  kill -0 "$SERVER_PID" 2>/dev/null || { wait "$SERVER_PID" || true; echo 'FAIL: server startup failed' >&2; exit 1; }
+  if python3 - "$PORT" <<'PY'
+import socket,sys
+try:
+ s=socket.create_connection(('127.0.0.1',int(sys.argv[1])),.15); s.close()
+except OSError: raise SystemExit(1)
+PY
+  then ready=1; break; fi
+  sleep .1
+done
+[ "$ready" = 1 ] || { echo 'FAIL: server did not become ready' >&2; exit 1; }
+url="http://127.0.0.1:$PORT/"
+echo "Serving $url"
+if [ "$NO_OPEN" = 0 ] && command -v open >/dev/null 2>&1; then open "$url"; fi
 wait "$SERVER_PID"

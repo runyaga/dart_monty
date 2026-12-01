@@ -25,7 +25,7 @@
 # Usage: bash tool/check_action_pins.sh
 # =============================================================================
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel)"
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # scan <root>: print each bad `uses:` as file:line: value; print the totals
 # as the last line "<checked> <bad>".

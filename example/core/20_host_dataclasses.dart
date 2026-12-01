@@ -1,0 +1,150 @@
+// Examples print what they show. The number in the name is the reading order.
+// ignore_for_file: avoid_print, file_names
+//
+// 20: Dart classes as Python dataclasses
+//
+// The other direction of example 10: a Dart class crosses into the sandbox
+// as a live Python dataclass. Dart has no reflection, so a HostClass names
+// the class and its members. A ClassType wraps the class and a ClassInstance
+// wraps one object. Inputs can carry both wrappers. Python reads fields
+// exposed by the eager policy and calls methods allowed by the method policy.
+// Each call runs in Dart on the wrapped object. Python can construct the
+// class when the wrapper has init. A returned instance decodes to its sent
+// wrapper, preserving object identity.
+//
+// Covers: HostClass (fields, methods, construct), ClassType (policies, init,
+//         instancePolicies), ClassInstance, eager attributes, allowed
+//         methods, wrapper identity.
+//
+// Run: dart run example/core/20_host_dataclasses.dart
+
+import 'package:dart_monty/dart_monty.dart';
+
+// ── The Dart class the sandbox sees ─────────────────────────────────────────
+final class User {
+  User(this.name, this.age);
+  final String name;
+  int age;
+  int birthday() => ++age;
+  @override
+  String toString() => 'User($name, $age)';
+}
+
+/// The class as Python sees it: its name, its data, its methods, and how to
+/// build one when the sandbox calls the class. The `name` field is data the
+/// instance carries across; the `age` property is read live from the Dart
+/// object every time Python asks for it.
+final HostClass<User> _userClass = HostClass(
+  'User',
+  isDataclass: true,
+  instance: (
+    fields: {'name': (user) => MontyString(user.name)},
+    properties: {'age': (user) => MontyInt(user.age)},
+    methods: {
+      'birthday': (user, args, kwargs) => MontyInt(user.birthday()),
+    },
+  ),
+  construct: _newUser,
+);
+
+User _newUser(List<MontyValue> args, Map<String, MontyValue> kwargs) {
+  if (args case [final MontyString name, final MontyInt age]) {
+    return User(name.value, age.value);
+  }
+  throw const ExternalException('TypeError', 'User() takes (name, age)');
+}
+
+/// The instance policy both wrappers use: the fields cross eagerly, age is
+/// read lazily from the wrapped object, and only birthday may be called.
+const ({
+  Object? eagerAttrs,
+  Object? lazyAttrs,
+  Object? allowedMethods,
+})
+_instancePolicies = (
+  eagerAttrs: 'all',
+  lazyAttrs: ['age'],
+  allowedMethods: [
+    'birthday',
+  ],
+);
+
+Future<void> main() async {
+  // The wrapper pair: the class (constructible) and one live instance.
+  final type = ClassType<User>(
+    _userClass,
+    init: true,
+    instancePolicies: _instancePolicies,
+  );
+  final alice = User('Alice', 30);
+  final instance = ClassInstance(
+    alice,
+    classType: type,
+    policies: _instancePolicies,
+  );
+
+  await Monty.withPool(
+    (monty) => monty.withSession((session) async {
+      // ── A Dart object as a Python dataclass ─────────────────────────────
+      print('\n── reading a Dart object from Python ──');
+      final name = await session.feedRun(
+        'user.name',
+        inputs: {
+          'user': instance,
+        },
+      );
+      print('user.name = $name');
+      _check(name == const MontyString('Alice'), 'user.name');
+
+      final shape = await session.feedRun(
+        'import dataclasses\n'
+        '[type(user).__name__, dataclasses.is_dataclass(user), user.age]',
+        inputs: {'user': instance},
+      );
+      print('type, is_dataclass, age = ${shape.dartValue}');
+      _check(
+        shape.dartValue.toString() == '[User, true, 30]',
+        'dataclass shape',
+      );
+
+      // ── Python calls back into Dart ─────────────────────────────────────
+      print('\n── calling a Dart method from Python ──');
+      final age = await session.feedRun(
+        'user.birthday(), user.age',
+        inputs: {'user': instance},
+      );
+      print('user.birthday(), user.age = ${age.dartValue}');
+      _check(age.dartValue.toString() == '[31, 31]', 'birthday ran in Dart');
+      _check(alice.age == 31, 'the wrapped object changed');
+
+      // ── The class itself: constructing from the sandbox ─────────────────
+      print('\n── constructing a Dart class from Python ──');
+      final made = await session.feedRun(
+        'User("Bob", 7).name',
+        inputs: {
+          'User': type,
+        },
+      );
+      print('User("Bob", 7).name = $made');
+      _check(made == const MontyString('Bob'), 'constructed in Dart');
+
+      // ── Identity survives the round trip ────────────────────────────────
+      print('\n── round trip ──');
+      final back = await session.feedRun(
+        'user',
+        inputs: {
+          'user': instance,
+        },
+      );
+      print('user came back as $back');
+      _check(identical(back, instance), 'the same wrapper returns');
+      _check(back.dartValue == alice, 'it wraps the same Dart object');
+    }),
+  );
+
+  print('\nDEMO OK host_dataclasses');
+}
+
+void _check(bool ok, String what) {
+  if (!ok) throw StateError('unexpected result: $what');
+}

@@ -1,0 +1,47 @@
+[project]
+site_name = "dart_monty"
+site_description = "Pure Dart bindings for Monty, a restricted sandboxed Python interpreter built in Rust."
+site_url = "https://runyaga.github.io/dart_monty/"
+use_directory_urls = false
+exclude_docs = "/history/\n/data/\n/index.html\n"
+extra_css = ["extra.css"]
+nav = [{ "Documentation" = "README.md" }, { "Getting started" = [{ "Install the package" = "user/install.md" }, { "Migrate to 0.130.0" = "user/migrating-to-0.130.md" }, { "Run Python from Dart" = "user/getting-started.md" }, { "Configure execution" = "user/api-reference.md" }, { "Choose execution boundaries" = "reference/execution-model.md" }] }, { "Running code" = [{ "Coordinate session work" = "deep-dives/session-concurrency.md" }, { "Validate and answer host calls" = "tutorials/host-functions-intro.md" }, { "Run asynchronous host calls" = "deep-dives/async-matrix.md" }, { "Expose an importable module" = "reference/host-modules.md" }, { "Pass inputs and run independent work" = "tutorials/inputs-and-sub-scripts.md" }, { "Bring your own classes" = "user/host-classes.md" }, { "Pass values and objects" = "user/values.md" }, { "Suspend and restore execution" = "user/suspend-and-restore.md" }, { "Handle execution failures" = "deep-dives/error-hierarchy.md" }] }, { "OS and files" = [{ "Read and write memory files" = "reference/os-access.md" }, { "Mount a directory source" = "reference/host-directory-mounts.md" }] }, { "Deployment" = [{ "Provision and bundle native workers" = "native-worker.md" }, { "Deploy to a supported platform" = "user/deployment.md" }] }, { "Testing and telemetry" = [{ "Test host integration" = "reference/fake-session.md" }, { "Connect telemetry" = "reference/telemetry.md" }] }, { "Releases" = [{ "Pin compatible versions" = "reference/versioning.md" }, { "Inspect upstream differences" = "reference/upstream-divergences.md" }] }]
+
+[project.theme]
+variant = "classic"
+features = ["navigation.sections", "navigation.expand", "content.code.copy"]
+
+[[project.theme.palette]]
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "material/brightness-4"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "material/brightness-7"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions."pymdownx.superfences"]
+custom_fences = [{ name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" }]
+
+[project.plugins.llmstxt]
+markdown_description = """Dart bindings for sandboxed Python scripting through process,
+browser Web Worker, and in-process FFI transports. Pools provide
+sessions with Python values, resource limits, host functions, and
+OS handlers. One library, `package:dart_monty/dart_monty.dart`,
+exports the full API.
+
+Monty supports Python classes and dataclasses. Its supported
+Python subset and imports depend on the pinned upstream version.
+Stdlib includes `math`, `re`, `json`, `datetime`, `pathlib`,
+`bisect`, `csv`, `hashlib`, `os.path`, and `tomllib`.
+Package examples cover memory files, host modules, and sessions.
+
+Use `checkout(typeCheck: true)`
+to type-check each feed."""
+full_output = "llms-full.txt"
+sections = { "Getting started" = ["user/install.md", "user/migrating-to-0.130.md", "user/getting-started.md", "user/api-reference.md", "reference/execution-model.md"], "Running code" = ["deep-dives/session-concurrency.md", "tutorials/host-functions-intro.md", "deep-dives/async-matrix.md", "reference/host-modules.md", "tutorials/inputs-and-sub-scripts.md", "user/host-classes.md", "user/values.md", "user/suspend-and-restore.md", "deep-dives/error-hierarchy.md"], "OS and files" = ["reference/os-access.md", "reference/host-directory-mounts.md"], "Deployment" = ["native-worker.md", "user/deployment.md"], "Testing and telemetry" = ["reference/fake-session.md", "reference/telemetry.md"], "Releases" = ["reference/versioning.md", "reference/upstream-divergences.md"], "LLM only" = ["llm/api-guide.md", "llm/prompt-rules.md"] }

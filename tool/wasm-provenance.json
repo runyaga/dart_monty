@@ -1,0 +1,11 @@
+{
+  "_comment": "Provenance for committed WASM/JS assets in lib/assets/.",
+  "_worker_source_sha256_comment": "sha256 over every file under native/worker/ (target/ and deny.toml excluded), native/rust-toolchain.toml, tool/build_worker_wasm.sh, tool/rust_remap.sh and tool/zip_epoch.py -- the INPUTS to lib/assets/dart_monty_worker.wasm. Updated by tool/prebuild.sh.",
+  "assets": {
+    "dart_monty_worker.wasm": {
+      "bytes": 17728603,
+      "sha256": "2e691ccaf5b5b990bc47f8fdf4bb754fa0b30f4c60ba7610efe61d0e4030797e"
+    }
+  },
+  "worker_source_sha256": "22c27c98ea7114b7d1523ed4c803d7aabde149be64136bc8e00d4f9cf8441561"
+}

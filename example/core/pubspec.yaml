@@ -1,0 +1,11 @@
+name: dart_monty_engine_examples
+description: Progressive examples covering every dart_monty API.
+publish_to: none
+environment:
+  sdk: ^3.10.0
+dependencies:
+  dart_monty:
+    path: ../..
+
+dev_dependencies:
+  very_good_analysis: ^10.3.0
