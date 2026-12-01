@@ -1,9 +1,7 @@
 formatter:
   page_width: 80
 
-include:
-  - package:very_good_analysis/analysis_options.10.2.0.yaml
-  - dcm_options.yaml
+include: package:very_good_analysis/analysis_options.10.3.0.yaml
 
 analyzer:
   exclude:
@@ -11,8 +9,7 @@ analyzer:
     - '**/*.freezed.dart'
     - 'build/**'
     - 'native/**'
-    - 'main/**'
-    - 'struct_log/**'
+    - 'lib/src/protocol/proto/**'
 
   language:
     strict-casts: true
@@ -24,9 +21,5 @@ analyzer:
 
 linter:
   rules:
-    public_member_api_docs: true
-    avoid_print: true
-    prefer_const_constructors: true
-    prefer_const_literals_to_create_immutables: true
     cancel_subscriptions: false
     one_member_abstracts: false

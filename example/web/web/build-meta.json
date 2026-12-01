@@ -1,7 +1,7 @@
 {
-  "runtime": "0.120.1",
-  "coreVersion": "0.120.1",
-  "coreRef": "hosted",
-  "upstream": "1.2.0",
-  "upstreamCommit": "e8db9aef41aa73f4f709c15a4bc8a2d198be5ead"
+  "runtime": "0.130.0-rc.1",
+  "coreVersion": "0.130.0-rc.1",
+  "coreRef": "dev",
+  "upstream": "1.3.0",
+  "upstreamCommit": "9ccbaffdd2cfd5839e0a0ff1248ab901de51eb4c"
 }

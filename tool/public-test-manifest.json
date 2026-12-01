@@ -1,0 +1,1655 @@
+{
+  "cells": [
+    {
+      "compiler": null,
+      "group": "unit",
+      "name": "vm-unit",
+      "platform": "vm",
+      "run_skipped": false,
+      "tags": [
+        "exclude:integration",
+        "exclude:ladder",
+        "exclude:example",
+        "exclude:worker",
+        "exclude:demo",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/core/pool_backend_vm_test.dart",
+        "test/core/pool_release_barrier_test.dart",
+        "test/core/session_bounded_close_test.dart",
+        "test/core/session_disposal_evidence_test.dart",
+        "test/core/session_mount_refusal_vm_test.dart",
+        "test/core/source_mount_table_lifecycle_test.dart",
+        "test/core/transport_feature_python_test.dart",
+        "test/transport/in_process_bindings_test.dart",
+        "test/transport/in_process_channel_cleanup_test.dart",
+        "test/transport/in_process_channel_test.dart",
+        "test/transport/process_acquisition_test.dart",
+        "test/transport/worker_release_evidence_web_test.dart",
+        "test/unit/surface/facade_behavior_test.dart",
+        "test/unit/surface/facade_compile_test.dart",
+        "test/unit/surface/public_surface_test.dart"
+      ]
+    },
+    {
+      "compiler": null,
+      "group": "acceptance",
+      "name": "vm",
+      "platform": "vm",
+      "run_skipped": true,
+      "tags": [
+        "acceptance",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/acceptance/direct_session_test.dart",
+        "test/acceptance/pool_backend_test.dart",
+        "test/acceptance/session_bounded_close_test.dart",
+        "test/acceptance/session_telemetry_test.dart",
+        "test/acceptance/source_mount_differential_vm_test.dart",
+        "test/acceptance/source_mount_lifetime_vm_test.dart"
+      ]
+    },
+    {
+      "compiler": null,
+      "group": "demo",
+      "name": "vm",
+      "platform": "vm",
+      "run_skipped": true,
+      "tags": [
+        "demo",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/demo/isolation_test.dart",
+        "test/demo/isolation_web_test.dart",
+        "test/demo/pool_test.dart",
+        "test/demo/session_telemetry_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2js",
+      "group": "unit",
+      "name": "chrome-dart2js",
+      "platform": "chrome",
+      "run_skipped": true,
+      "tags": [
+        "exclude:integration",
+        "exclude:ladder",
+        "exclude:example",
+        "exclude:worker",
+        "exclude:demo",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/core/pool_backend_vm_test.dart",
+        "test/core/pool_release_barrier_test.dart",
+        "test/core/session_bounded_close_test.dart",
+        "test/core/session_disposal_evidence_test.dart",
+        "test/core/session_mount_refusal_vm_test.dart",
+        "test/core/source_mount_table_lifecycle_test.dart",
+        "test/core/transport_feature_python_test.dart",
+        "test/transport/in_process_bindings_test.dart",
+        "test/transport/in_process_channel_cleanup_test.dart",
+        "test/transport/in_process_channel_test.dart",
+        "test/transport/process_acquisition_test.dart",
+        "test/transport/worker_release_evidence_web_test.dart",
+        "test/unit/surface/facade_behavior_test.dart",
+        "test/unit/surface/facade_compile_test.dart",
+        "test/unit/surface/public_surface_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2js",
+      "group": "acceptance",
+      "name": "chrome-dart2js",
+      "platform": "chrome",
+      "run_skipped": true,
+      "tags": [
+        "acceptance",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/acceptance/direct_session_test.dart",
+        "test/acceptance/pool_backend_test.dart",
+        "test/acceptance/session_bounded_close_test.dart",
+        "test/acceptance/session_telemetry_test.dart",
+        "test/acceptance/source_mount_differential_vm_test.dart",
+        "test/acceptance/source_mount_lifetime_vm_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2js",
+      "group": "demo",
+      "name": "chrome-dart2js",
+      "platform": "chrome",
+      "run_skipped": true,
+      "tags": [
+        "demo",
+        "browser",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/demo/isolation_test.dart",
+        "test/demo/isolation_web_test.dart",
+        "test/demo/pool_test.dart",
+        "test/demo/session_telemetry_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2wasm",
+      "group": "unit",
+      "name": "chrome-dart2wasm",
+      "platform": "chrome",
+      "run_skipped": true,
+      "tags": [
+        "exclude:integration",
+        "exclude:ladder",
+        "exclude:example",
+        "exclude:worker",
+        "exclude:demo",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/core/pool_backend_vm_test.dart",
+        "test/core/pool_release_barrier_test.dart",
+        "test/core/session_bounded_close_test.dart",
+        "test/core/session_disposal_evidence_test.dart",
+        "test/core/session_mount_refusal_vm_test.dart",
+        "test/core/source_mount_table_lifecycle_test.dart",
+        "test/core/transport_feature_python_test.dart",
+        "test/transport/in_process_bindings_test.dart",
+        "test/transport/in_process_channel_cleanup_test.dart",
+        "test/transport/in_process_channel_test.dart",
+        "test/transport/process_acquisition_test.dart",
+        "test/transport/worker_release_evidence_web_test.dart",
+        "test/unit/surface/facade_behavior_test.dart",
+        "test/unit/surface/facade_compile_test.dart",
+        "test/unit/surface/public_surface_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2wasm",
+      "group": "acceptance",
+      "name": "chrome-dart2wasm",
+      "platform": "chrome",
+      "run_skipped": true,
+      "tags": [
+        "acceptance",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/acceptance/direct_session_test.dart",
+        "test/acceptance/pool_backend_test.dart",
+        "test/acceptance/session_bounded_close_test.dart",
+        "test/acceptance/session_telemetry_test.dart",
+        "test/acceptance/source_mount_differential_vm_test.dart",
+        "test/acceptance/source_mount_lifetime_vm_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2wasm",
+      "group": "demo",
+      "name": "chrome-dart2wasm",
+      "platform": "chrome",
+      "run_skipped": true,
+      "tags": [
+        "demo",
+        "browser",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/demo/isolation_test.dart",
+        "test/demo/isolation_web_test.dart",
+        "test/demo/pool_test.dart",
+        "test/demo/session_telemetry_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2js",
+      "group": "unit",
+      "name": "firefox-dart2js",
+      "platform": "firefox",
+      "run_skipped": true,
+      "tags": [
+        "exclude:integration",
+        "exclude:ladder",
+        "exclude:example",
+        "exclude:worker",
+        "exclude:demo",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/core/pool_backend_vm_test.dart",
+        "test/core/pool_release_barrier_test.dart",
+        "test/core/session_bounded_close_test.dart",
+        "test/core/session_disposal_evidence_test.dart",
+        "test/core/session_mount_refusal_vm_test.dart",
+        "test/core/source_mount_table_lifecycle_test.dart",
+        "test/core/transport_feature_python_test.dart",
+        "test/transport/in_process_bindings_test.dart",
+        "test/transport/in_process_channel_cleanup_test.dart",
+        "test/transport/in_process_channel_test.dart",
+        "test/transport/process_acquisition_test.dart",
+        "test/transport/worker_release_evidence_web_test.dart",
+        "test/unit/surface/facade_behavior_test.dart",
+        "test/unit/surface/facade_compile_test.dart",
+        "test/unit/surface/public_surface_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2js",
+      "group": "acceptance",
+      "name": "firefox-dart2js",
+      "platform": "firefox",
+      "run_skipped": true,
+      "tags": [
+        "acceptance",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/acceptance/direct_session_test.dart",
+        "test/acceptance/pool_backend_test.dart",
+        "test/acceptance/session_bounded_close_test.dart",
+        "test/acceptance/session_telemetry_test.dart",
+        "test/acceptance/source_mount_differential_vm_test.dart",
+        "test/acceptance/source_mount_lifetime_vm_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2js",
+      "group": "demo",
+      "name": "firefox-dart2js",
+      "platform": "firefox",
+      "run_skipped": true,
+      "tags": [
+        "demo",
+        "browser",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/demo/isolation_test.dart",
+        "test/demo/isolation_web_test.dart",
+        "test/demo/pool_test.dart",
+        "test/demo/session_telemetry_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2wasm",
+      "group": "unit",
+      "name": "firefox-dart2wasm",
+      "platform": "firefox",
+      "run_skipped": true,
+      "tags": [
+        "exclude:integration",
+        "exclude:ladder",
+        "exclude:example",
+        "exclude:worker",
+        "exclude:demo",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/core/pool_backend_vm_test.dart",
+        "test/core/pool_release_barrier_test.dart",
+        "test/core/session_bounded_close_test.dart",
+        "test/core/session_disposal_evidence_test.dart",
+        "test/core/session_mount_refusal_vm_test.dart",
+        "test/core/source_mount_table_lifecycle_test.dart",
+        "test/core/transport_feature_python_test.dart",
+        "test/transport/in_process_bindings_test.dart",
+        "test/transport/in_process_channel_cleanup_test.dart",
+        "test/transport/in_process_channel_test.dart",
+        "test/transport/process_acquisition_test.dart",
+        "test/transport/worker_release_evidence_web_test.dart",
+        "test/unit/surface/facade_behavior_test.dart",
+        "test/unit/surface/facade_compile_test.dart",
+        "test/unit/surface/public_surface_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2wasm",
+      "group": "acceptance",
+      "name": "firefox-dart2wasm",
+      "platform": "firefox",
+      "run_skipped": true,
+      "tags": [
+        "acceptance",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/acceptance/direct_session_test.dart",
+        "test/acceptance/pool_backend_test.dart",
+        "test/acceptance/session_bounded_close_test.dart",
+        "test/acceptance/session_telemetry_test.dart",
+        "test/acceptance/source_mount_differential_vm_test.dart",
+        "test/acceptance/source_mount_lifetime_vm_test.dart"
+      ]
+    },
+    {
+      "compiler": "dart2wasm",
+      "group": "demo",
+      "name": "firefox-dart2wasm",
+      "platform": "firefox",
+      "run_skipped": true,
+      "tags": [
+        "demo",
+        "browser",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/demo/isolation_test.dart",
+        "test/demo/isolation_web_test.dart",
+        "test/demo/pool_test.dart",
+        "test/demo/session_telemetry_test.dart"
+      ]
+    },
+    {
+      "compiler": null,
+      "group": "example",
+      "name": "vm-example",
+      "platform": "vm",
+      "run_skipped": true,
+      "tags": [
+        "example",
+        "exclude:wasm-host"
+      ],
+      "tests": [
+        "test/legacy/core/integration/demos/durable_agent_test.dart",
+        "test/legacy/core/integration/demos/host_module_test.dart",
+        "test/legacy/core/integration/demos/restore_limits_test.dart",
+        "test/legacy/core/integration/demos/step_debugger_test.dart",
+        "test/legacy/core/integration/example_smoke_test.dart",
+        "test/legacy/core/integration/demos/dataclasses_test.dart",
+        "test/legacy/core/integration/demos/host_dataclasses_test.dart"
+      ]
+    }
+  ],
+  "duplicate_names": [],
+  "files": [
+    {
+      "dependencies": [],
+      "path": "example/core/01_one_shot.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/02_stateful.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/03_externals_and_os.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/04_session.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/05_suspend_and_restore.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/06_futures_and_lookups.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/07_all_values.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/08_all_errors.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/09_session_settings.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/10_dataclasses.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/11_print_callback.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/12_mount_dir.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/13_browser_mounts.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/13_type_check.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/14_file_io.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/15_host_module.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/16_step_debugger.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/17_restore_limits.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/18_durable_agent.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/19_browser_directory_source.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/20_host_dataclasses.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/example.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/core/pubspec.yaml",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/dataclass_demo.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/example.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/file_io_demo.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/native/bin/main.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/native/pubspec.yaml",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/pubspec.yaml",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/session_memory.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/type_check_demo.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/weather.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/bin/ladder_showcase.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/bin/vfs_demo.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/bin/visualizer.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/pubspec.yaml",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "example/web/bin/ladder_showcase.dart",
+        "example/web/bin/vfs_demo.dart",
+        "example/web/bin/visualizer.dart",
+        "example/web/pubspec.yaml",
+        "lib/assets/dart_monty_worker.js",
+        "lib/assets/dart_monty_worker.wasm",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_01_expressions.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_02_variables.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_03_control_flow.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_04_functions.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_05_errors.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_06_external_fns.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_07_advanced.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_08_kwargs.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_09_exceptions.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_10_math_module.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_11_re_module.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_12_monty_008_features.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_13_async.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_15_script_name.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_16_memory_growth.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_17_json_module.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_18_datetime_module.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_19_lifecycle_errors.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_20_oscall.json",
+        "test/legacy/dart_monty/fixtures/python_ladder/tier_21_fs_modes.json",
+        "tool/core_root.py"
+      ],
+      "owner": "candidate-smoke",
+      "path": "example/web/run.sh",
+      "role": "support",
+      "runner": "test/runner/web_runner_smoke_test.dart"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/build-meta.json",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/coi-serviceworker.js",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/examples.json",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/index.html",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/ladder-manifest.json",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/ladder.html",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/nav.inc",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/site.css",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/site.js",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/vfs.html",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/visualizer.html",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/assets/dart_monty_worker.js",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/assets/dart_monty_worker.wasm",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/dart_monty.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/dart_monty_testing.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/core/fake_monty_session.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/core/host_answers.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/core/monty.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/core/monty_session.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/core/mount/directory_source.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/core/mount/mount_dir.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/core/proto_session.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/core/worker_pool.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/encoded_length.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/frame.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/monty_backend.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/monty_error.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/mount/mount_configuration.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/mount/mount_failure.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/wire_scalars.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/channel_factory.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/in_process_bindings.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/in_process_channel.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/monty_channel.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/mount/directory_capability.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/mount/directory_lease.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/mount/source_mount_binding.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/mount/source_mount_table.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/process_channel.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/spawn_handle.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/telemetry/telemetry.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/telemetry/telemetry_channel.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/telemetry/telemetry_recorder.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/worker/worker_locator.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/worker_channel.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/worker_connection.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/unsafe_callback_file.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/acceptance/direct_session_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/acceptance/pool_backend_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/acceptance/session_bounded_close_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "test/legacy/core/unit/telemetry/recording_adapter.dart"
+      ],
+      "path": "test/acceptance/session_telemetry_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "test/acceptance/source_mount_pool.dart"
+      ],
+      "path": "test/acceptance/source_mount_acceptance.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "test/legacy/core/unit/mount/browser_mount_case_runner.dart",
+        "test/legacy/core/unit/mount/browser_mount_records.dart",
+        "test/support/source_mount_native_pool.dart"
+      ],
+      "path": "test/acceptance/source_mount_differential_vm_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "lib/src/core/host_answers.dart",
+        "lib/src/core/proto_session.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart"
+      ],
+      "path": "test/acceptance/source_mount_disposal.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "test/acceptance/source_mount_pool.dart"
+      ],
+      "path": "test/acceptance/source_mount_lifetime.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "test/acceptance/source_mount_acceptance.dart",
+        "test/acceptance/source_mount_disposal.dart",
+        "test/acceptance/source_mount_lifetime.dart",
+        "test/acceptance/source_mount_pool.dart",
+        "test/acceptance/source_mount_terminal.dart",
+        "test/support/source_mount_native_pool.dart"
+      ],
+      "path": "test/acceptance/source_mount_lifetime_vm_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/acceptance/source_mount_pool.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "test/acceptance/source_mount_pool.dart"
+      ],
+      "path": "test/acceptance/source_mount_terminal.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "test/acceptance/weather_session_expectations.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/core/pool_backend_vm_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/src/core/monty.dart",
+        "lib/src/core/worker_pool.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/monty_channel.dart",
+        "lib/src/transport/spawn_handle.dart",
+        "test/legacy/core/unit/worker/_scripted_channel.dart"
+      ],
+      "path": "test/core/pool_release_barrier_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "lib/src/core/fake_monty_session.dart",
+        "lib/src/core/monty.dart",
+        "lib/src/core/worker_pool.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/monty_channel.dart",
+        "lib/src/transport/spawn_handle.dart",
+        "lib/src/transport/telemetry/telemetry_channel.dart",
+        "lib/src/transport/telemetry/telemetry_recorder.dart",
+        "test/legacy/core/unit/telemetry/recording_adapter.dart",
+        "test/legacy/core/unit/worker/_pool_support.dart",
+        "test/legacy/core/unit/worker/_scripted_channel.dart"
+      ],
+      "path": "test/core/session_bounded_close_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "lib/src/core/monty_session.dart",
+        "lib/src/core/proto_session.dart",
+        "lib/src/core/worker_pool.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/monty_channel.dart",
+        "lib/src/transport/spawn_handle.dart",
+        "test/legacy/core/unit/worker/_scripted_channel.dart"
+      ],
+      "path": "test/core/session_disposal_evidence_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "lib/src/core/monty.dart",
+        "lib/src/core/worker_pool.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/spawn_handle.dart",
+        "test/legacy/core/unit/worker/_scripted_channel.dart"
+      ],
+      "path": "test/core/session_mount_refusal_vm_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/src/protocol/mount/mount_configuration.dart",
+        "lib/src/protocol/mount/mount_failure.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/mount/directory_capability.dart",
+        "lib/src/transport/mount/directory_lease.dart",
+        "lib/src/transport/mount/source_mount_binding.dart",
+        "lib/src/transport/mount/source_mount_table.dart"
+      ],
+      "path": "test/core/source_mount_table_lifecycle_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "test/support/source_mount_native_pool.dart"
+      ],
+      "path": "test/core/transport_feature_python_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/demo/isolation_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/demo/isolation_web_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/demo/pool_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/demo/session_telemetry_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/legacy/core/_accessors.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "example/core/10_dataclasses.dart",
+        "example/core/pubspec.yaml"
+      ],
+      "path": "test/legacy/core/integration/demos/dataclasses_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "example/core/18_durable_agent.dart"
+      ],
+      "path": "test/legacy/core/integration/demos/durable_agent_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "example/core/20_host_dataclasses.dart",
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/legacy/core/integration/demos/host_dataclasses_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "example/core/15_host_module.dart"
+      ],
+      "path": "test/legacy/core/integration/demos/host_module_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "example/core/17_restore_limits.dart"
+      ],
+      "path": "test/legacy/core/integration/demos/restore_limits_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "example/core/16_step_debugger.dart"
+      ],
+      "path": "test/legacy/core/integration/demos/step_debugger_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "example/core/01_one_shot.dart",
+        "example/core/02_stateful.dart",
+        "example/core/03_externals_and_os.dart",
+        "example/core/04_session.dart",
+        "example/core/05_suspend_and_restore.dart",
+        "example/core/06_futures_and_lookups.dart",
+        "example/core/07_all_values.dart",
+        "example/core/08_all_errors.dart",
+        "example/core/09_session_settings.dart",
+        "example/core/11_print_callback.dart",
+        "example/core/12_mount_dir.dart",
+        "example/core/13_browser_mounts.dart",
+        "example/core/13_type_check.dart",
+        "example/core/14_file_io.dart",
+        "example/core/15_host_module.dart",
+        "example/core/16_step_debugger.dart",
+        "example/core/17_restore_limits.dart",
+        "example/core/18_durable_agent.dart",
+        "example/core/19_browser_directory_source.dart",
+        "example/core/example.dart",
+        "example/core/pubspec.yaml",
+        "example/dataclass_demo.dart",
+        "example/example.dart",
+        "example/file_io_demo.dart",
+        "example/native/bin/main.dart",
+        "example/native/pubspec.yaml",
+        "example/pubspec.yaml",
+        "example/session_memory.dart",
+        "example/type_check_demo.dart",
+        "example/weather.dart"
+      ],
+      "path": "test/legacy/core/integration/example_smoke_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [],
+      "path": "test/legacy/core/integration/worker/_host_tools.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "test/legacy/core/unit/mount/_browser_mount_c2_oracle.g.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/src/core/mount/directory_source.dart",
+        "lib/src/core/mount/mount_dir.dart",
+        "test/legacy/core/unit/mount/browser_mount_records.dart"
+      ],
+      "path": "test/legacy/core/unit/mount/browser_mount_case_construction.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "test/legacy/core/unit/mount/browser_mount_case_construction.dart"
+      ],
+      "path": "test/legacy/core/unit/mount/browser_mount_case_runner.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "test/legacy/core/unit/mount/_browser_mount_c2_oracle.g.dart"
+      ],
+      "path": "test/legacy/core/unit/mount/browser_mount_records.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/legacy/core/unit/telemetry/recording_adapter.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "test/legacy/core/unit/worker/_channel_clock.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "lib/src/core/monty.dart",
+        "lib/src/core/worker_pool.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/monty_channel.dart",
+        "lib/src/transport/spawn_handle.dart",
+        "lib/src/transport/telemetry/telemetry_channel.dart",
+        "test/legacy/core/_accessors.dart",
+        "test/legacy/core/unit/worker/_scripted_channel.dart"
+      ],
+      "path": "test/legacy/core/unit/worker/_pool_support.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/src/protocol/encoded_length.dart",
+        "lib/src/protocol/frame.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/monty_channel.dart",
+        "lib/src/transport/telemetry/telemetry_channel.dart",
+        "lib/src/transport/telemetry/telemetry_recorder.dart",
+        "test/legacy/core/_accessors.dart"
+      ],
+      "path": "test/legacy/core/unit/worker/_scripted_channel.dart",
+      "role": "support"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_01_expressions.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_02_variables.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_03_control_flow.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_04_functions.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_05_errors.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_06_external_fns.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_07_advanced.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_08_kwargs.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_09_exceptions.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_10_math_module.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_11_re_module.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_12_monty_008_features.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_13_async.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_15_script_name.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_16_memory_growth.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_17_json_module.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_18_datetime_module.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_19_lifecycle_errors.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_20_oscall.json",
+      "role": "fixture"
+    },
+    {
+      "caller": "example/web/run.sh",
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/fixtures/python_ladder/tier_21_fs_modes.json",
+      "role": "fixture"
+    },
+    {
+      "dependencies": [],
+      "path": "test/legacy/dart_monty/integration/demo_harness.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "example/web/bin/ladder_showcase.dart",
+        "example/web/bin/vfs_demo.dart",
+        "example/web/bin/visualizer.dart",
+        "example/web/web/build-meta.json",
+        "example/web/web/coi-serviceworker.js",
+        "example/web/web/examples.json",
+        "example/web/web/index.html",
+        "example/web/web/ladder-manifest.json",
+        "example/web/web/ladder.html",
+        "example/web/web/nav.inc",
+        "example/web/web/site.css",
+        "example/web/web/site.js",
+        "example/web/web/vfs.html",
+        "example/web/web/visualizer.html",
+        "test/legacy/dart_monty/integration/demo_harness.dart",
+        "tool/check_demo_pages.sh"
+      ],
+      "owner": "docs",
+      "path": "test/legacy/dart_monty/integration/demo_page_boot_test.dart",
+      "role": "test",
+      "runner": "tool/check_demo_pages.sh"
+    },
+    {
+      "dependencies": [
+        "test/legacy/dart_monty/integration/demo_harness.dart",
+        "example/web/run.sh",
+        "example/web/web/vfs.html",
+        "lib/assets/dart_monty_worker.js",
+        "lib/assets/dart_monty_worker.wasm"
+      ],
+      "owner": "candidate-smoke",
+      "path": "test/runner/web_runner_smoke_test.dart",
+      "role": "test",
+      "runner": "dart test test/runner/web_runner_smoke_test.dart -p vm --run-skipped --tags=example"
+    },
+    {
+      "dependencies": [
+        "lib/src/protocol/frame.dart",
+        "lib/src/protocol/monty_backend.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/channel_factory.dart",
+        "lib/src/transport/in_process_bindings.dart",
+        "lib/src/transport/in_process_channel.dart",
+        "lib/src/transport/monty_channel.dart",
+        "lib/src/transport/process_channel.dart",
+        "lib/src/transport/spawn_handle.dart",
+        "lib/src/transport/worker/worker_locator.dart"
+      ],
+      "path": "test/support/observed_native_channels.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "lib/src/core/monty.dart",
+        "lib/src/core/proto_session.dart",
+        "lib/src/core/worker_pool.dart",
+        "lib/src/transport/channel_factory.dart",
+        "test/support/observed_native_channels.dart"
+      ],
+      "path": "test/support/source_mount_native_pool.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/src/protocol/frame.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/in_process_bindings.dart",
+        "lib/src/transport/worker_connection.dart",
+        "test/support/observed_native_channels.dart"
+      ],
+      "path": "test/transport/in_process_bindings_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/src/core/monty.dart",
+        "lib/src/core/worker_pool.dart",
+        "lib/src/protocol/frame.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/in_process_bindings.dart",
+        "lib/src/transport/in_process_channel.dart",
+        "lib/src/transport/monty_channel.dart",
+        "lib/src/transport/spawn_handle.dart"
+      ],
+      "path": "test/transport/in_process_channel_cleanup_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/src/protocol/frame.dart",
+        "lib/src/protocol/monty_error.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/protocol/wire_scalars.dart",
+        "lib/src/transport/in_process_bindings.dart",
+        "lib/src/transport/in_process_channel.dart",
+        "lib/src/transport/monty_channel.dart",
+        "lib/src/transport/telemetry/telemetry.dart",
+        "lib/src/transport/telemetry/telemetry_recorder.dart",
+        "test/legacy/core/unit/telemetry/recording_adapter.dart"
+      ],
+      "path": "test/transport/in_process_channel_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/src/core/worker_pool.dart",
+        "lib/src/transport/monty_channel.dart",
+        "lib/src/transport/process_channel.dart",
+        "lib/src/transport/spawn_handle.dart",
+        "test/legacy/core/unit/worker/_channel_clock.dart"
+      ],
+      "path": "test/transport/process_acquisition_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/src/transport/worker_channel.dart",
+        "lib/src/transport/worker_connection.dart"
+      ],
+      "path": "test/transport/worker_release_evidence_web_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/unit/surface/facade_behavior_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "test/unit/surface/negative_cases.json",
+        "test/unit/surface/surface_inventory.dart"
+      ],
+      "path": "test/unit/surface/facade_compile_test.dart",
+      "role": "test"
+    },
+    {
+      "caller": "test/unit/surface/facade_compile_test.dart",
+      "dependencies": [],
+      "path": "test/unit/surface/negative_cases.json",
+      "role": "fixture"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "lib/dart_monty_testing.dart",
+        "lib/unsafe_callback_file.dart",
+        "test/legacy/core/integration/worker/_host_tools.dart",
+        "test/unit/surface/surface_inventory.dart",
+        "tool/check_export_boundary.dart",
+        "tool/check_no_core_src_imports.sh"
+      ],
+      "path": "test/unit/surface/public_surface_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "tool/export-golden.txt"
+      ],
+      "path": "test/unit/surface/surface_inventory.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [
+        "example/web/bin/ladder_showcase.dart",
+        "example/web/bin/vfs_demo.dart",
+        "example/web/bin/visualizer.dart",
+        "example/web/web/index.html",
+        "example/web/web/ladder.html",
+        "example/web/web/vfs.html",
+        "example/web/web/visualizer.html"
+      ],
+      "path": "tool/check_demo_pages.sh",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "tool/check_export_boundary.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "tool/check_no_core_src_imports.sh",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "tool/core_root.py",
+      "role": "support"
+    },
+    {
+      "caller": "test/unit/surface/public_surface_test.dart",
+      "dependencies": [],
+      "path": "tool/export-golden.txt",
+      "role": "fixture"
+    }
+  ],
+  "measurements": {
+    "groups": [
+      {
+        "cell": "vm-unit",
+        "expected_skip_identities": [],
+        "group": "unit",
+        "passed": 213,
+        "skipped": 0,
+        "suites": 14
+      },
+      {
+        "cell": "vm",
+        "expected_skip_identities": [],
+        "group": "acceptance",
+        "passed": 499,
+        "skipped": 0,
+        "suites": 6
+      },
+      {
+        "cell": "vm",
+        "expected_skip_identities": [],
+        "group": "demo",
+        "passed": 6,
+        "skipped": 0,
+        "suites": 3
+      },
+      {
+        "cell": "chrome-dart2js",
+        "expected_skip_identities": [],
+        "group": "unit",
+        "passed": 51,
+        "skipped": 0,
+        "suites": 4
+      },
+      {
+        "cell": "chrome-dart2js",
+        "expected_skip_identities": [],
+        "group": "acceptance",
+        "passed": 33,
+        "skipped": 0,
+        "suites": 4
+      },
+      {
+        "cell": "chrome-dart2js",
+        "expected_skip_identities": [],
+        "group": "demo",
+        "passed": 3,
+        "skipped": 0,
+        "suites": 3
+      },
+      {
+        "cell": "chrome-dart2wasm",
+        "expected_skip_identities": [],
+        "group": "unit",
+        "passed": 51,
+        "skipped": 0,
+        "suites": 4
+      },
+      {
+        "cell": "chrome-dart2wasm",
+        "expected_skip_identities": [],
+        "group": "acceptance",
+        "passed": 33,
+        "skipped": 0,
+        "suites": 4
+      },
+      {
+        "cell": "chrome-dart2wasm",
+        "expected_skip_identities": [],
+        "group": "demo",
+        "passed": 3,
+        "skipped": 0,
+        "suites": 3
+      },
+      {
+        "cell": "firefox-dart2js",
+        "expected_skip_identities": [],
+        "group": "unit",
+        "passed": 51,
+        "skipped": 0,
+        "suites": 4
+      },
+      {
+        "cell": "firefox-dart2js",
+        "expected_skip_identities": [],
+        "group": "acceptance",
+        "passed": 33,
+        "skipped": 0,
+        "suites": 4
+      },
+      {
+        "cell": "firefox-dart2js",
+        "expected_skip_identities": [],
+        "group": "demo",
+        "passed": 3,
+        "skipped": 0,
+        "suites": 3
+      },
+      {
+        "cell": "firefox-dart2wasm",
+        "expected_skip_identities": [],
+        "group": "unit",
+        "passed": 51,
+        "skipped": 0,
+        "suites": 4
+      },
+      {
+        "cell": "firefox-dart2wasm",
+        "expected_skip_identities": [],
+        "group": "acceptance",
+        "passed": 33,
+        "skipped": 0,
+        "suites": 4
+      },
+      {
+        "cell": "firefox-dart2wasm",
+        "expected_skip_identities": [],
+        "group": "demo",
+        "passed": 3,
+        "skipped": 0,
+        "suites": 3
+      },
+      {
+        "cell": "vm-example",
+        "expected_skip_identities": [],
+        "group": "example",
+        "passed": 29,
+        "skipped": 0,
+        "suites": 7
+      }
+    ],
+    "status": "VERIFIED"
+  },
+  "schema": 1
+}

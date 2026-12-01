@@ -1,0 +1,519 @@
+[
+  {
+    "phase": "D2",
+    "id": "removed-bridge-barrel",
+    "body": "",
+    "imports": "import 'package:dart_monty/dart_monty_bridge.dart';\n",
+    "missing_library": "dart_monty_bridge.dart"
+  },
+  {
+    "phase": "D2",
+    "id": "core-surface-MontyMemoryFile",
+    "body": "MontyMemoryFile? value;",
+    "inventory": "core-surface.tsv",
+    "symbol": "MontyMemoryFile"
+  },
+  {
+    "phase": "D2",
+    "id": "core-surface-MountMode",
+    "body": "MountMode? value;",
+    "inventory": "core-surface.tsv",
+    "symbol": "MountMode"
+  },
+  {
+    "phase": "D2",
+    "id": "core-surface-TimeZone",
+    "body": "TimeZone? value;",
+    "inventory": "core-surface.tsv",
+    "symbol": "TimeZone"
+  },
+  {
+    "phase": "D2",
+    "id": "core-surface-VfsBytes",
+    "body": "VfsBytes? value;",
+    "inventory": "core-surface.tsv",
+    "symbol": "VfsBytes"
+  },
+  {
+    "phase": "D2",
+    "id": "core-surface-VfsContent",
+    "body": "VfsContent? value;",
+    "inventory": "core-surface.tsv",
+    "symbol": "VfsContent"
+  },
+  {
+    "phase": "D2",
+    "id": "core-surface-VfsFile",
+    "body": "VfsFile? value;",
+    "inventory": "core-surface.tsv",
+    "symbol": "VfsFile"
+  },
+  {
+    "phase": "D2",
+    "id": "core-surface-VfsText",
+    "body": "VfsText? value;",
+    "inventory": "core-surface.tsv",
+    "symbol": "VfsText"
+  },
+  {
+    "phase": "D2",
+    "id": "core-surface-memoryMountedOsHandler",
+    "body": "final member = memoryMountedOsHandler;",
+    "inventory": "core-surface.tsv",
+    "symbol": "memoryMountedOsHandler"
+  },
+  {
+    "phase": "D2",
+    "id": "core-surface-resolveOpenCall",
+    "body": "final member = resolveOpenCall;",
+    "inventory": "core-surface.tsv",
+    "symbol": "resolveOpenCall"
+  },
+  {
+    "phase": "D2",
+    "id": "public-names-ChannelSnapshot",
+    "body": "ChannelSnapshot? value;",
+    "inventory": "public-names.tsv",
+    "symbol": "ChannelSnapshot"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-names-ChildVfsStrategy",
+    "body": "ChildVfsStrategy? value;",
+    "inventory": "public-names.tsv",
+    "symbol": "ChildVfsStrategy"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-names-DecoratorHandlers",
+    "body": "void probe(OsHandler h) { final member = DecoratorHandlers(h).readOnly; }",
+    "inventory": "public-names.tsv",
+    "symbol": "DecoratorHandlers"
+  },
+  {
+    "phase": "D2",
+    "id": "public-names-MessageBus",
+    "body": "MessageBus? value;",
+    "inventory": "public-names.tsv",
+    "symbol": "MessageBus"
+  },
+  {
+    "phase": "D2",
+    "id": "public-names-MessageBusExtension",
+    "body": "MessageBusExtension? value;",
+    "inventory": "public-names.tsv",
+    "symbol": "MessageBusExtension"
+  },
+  {
+    "phase": "D2",
+    "id": "public-names-MessageChannel",
+    "body": "MessageChannel? value;",
+    "inventory": "public-names.tsv",
+    "symbol": "MessageChannel"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-names-defaultOsHandler",
+    "body": "final member = defaultOsHandler;",
+    "inventory": "public-names.tsv",
+    "symbol": "defaultOsHandler"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-names-envHandler",
+    "body": "final member = envHandler;",
+    "inventory": "public-names.tsv",
+    "symbol": "envHandler"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-names-fsHandler",
+    "body": "final member = fsHandler;",
+    "inventory": "public-names.tsv",
+    "symbol": "fsHandler"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-names-memoryFsHandler",
+    "body": "final member = memoryFsHandler;",
+    "inventory": "public-names.tsv",
+    "symbol": "memoryFsHandler"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-names-overlayFsHandler",
+    "body": "final member = overlayFsHandler;",
+    "inventory": "public-names.tsv",
+    "symbol": "overlayFsHandler"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-names-readOnlyHandler",
+    "body": "final member = readOnlyHandler;",
+    "inventory": "public-names.tsv",
+    "symbol": "readOnlyHandler"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-names-sandboxedFsHandler",
+    "body": "final member = sandboxedFsHandler;",
+    "inventory": "public-names.tsv",
+    "symbol": "sandboxedFsHandler"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-ChannelSnapshot.copyWith",
+    "body": "void probe(ChannelSnapshot value) { final member = value.copyWith; }",
+    "inventory": "public-members.tsv",
+    "symbol": "ChannelSnapshot.copyWith"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-ChannelSnapshot.empty",
+    "body": "void probe(ChannelSnapshot value) { final member = value.empty; }",
+    "inventory": "public-members.tsv",
+    "symbol": "ChannelSnapshot.empty"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-ChannelSnapshot.isClosed",
+    "body": "void probe(ChannelSnapshot value) { final member = value.isClosed; }",
+    "inventory": "public-members.tsv",
+    "symbol": "ChannelSnapshot.isClosed"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-ChannelSnapshot.new",
+    "body": "final constructor = ChannelSnapshot.new;",
+    "inventory": "public-members.tsv",
+    "symbol": "ChannelSnapshot.new"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-ChannelSnapshot.peakQueueDepth",
+    "body": "void probe(ChannelSnapshot value) { final member = value.peakQueueDepth; }",
+    "inventory": "public-members.tsv",
+    "symbol": "ChannelSnapshot.peakQueueDepth"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-ChannelSnapshot.queueDepth",
+    "body": "void probe(ChannelSnapshot value) { final member = value.queueDepth; }",
+    "inventory": "public-members.tsv",
+    "symbol": "ChannelSnapshot.queueDepth"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-ChannelSnapshot.recvCount",
+    "body": "void probe(ChannelSnapshot value) { final member = value.recvCount; }",
+    "inventory": "public-members.tsv",
+    "symbol": "ChannelSnapshot.recvCount"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-ChannelSnapshot.sendCount",
+    "body": "void probe(ChannelSnapshot value) { final member = value.sendCount; }",
+    "inventory": "public-members.tsv",
+    "symbol": "ChannelSnapshot.sendCount"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-ChannelSnapshot.toString",
+    "body": "void probe(ChannelSnapshot value) { final member = value.toString; }",
+    "inventory": "public-members.tsv",
+    "symbol": "ChannelSnapshot.toString"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-members-ChildVfsStrategy.isolated",
+    "body": "final member = ChildVfsStrategy.isolated;",
+    "inventory": "public-members.tsv",
+    "symbol": "ChildVfsStrategy.isolated"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-members-ChildVfsStrategy.overlay",
+    "body": "final member = ChildVfsStrategy.overlay;",
+    "inventory": "public-members.tsv",
+    "symbol": "ChildVfsStrategy.overlay"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-members-ChildVfsStrategy.shared",
+    "body": "final member = ChildVfsStrategy.shared;",
+    "inventory": "public-members.tsv",
+    "symbol": "ChildVfsStrategy.shared"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-members-DecoratorHandlers.overlayWith",
+    "body": "void probe(OsHandler h) { final member = DecoratorHandlers(h).overlayWith; }",
+    "inventory": "public-members.tsv",
+    "symbol": "DecoratorHandlers.overlayWith"
+  },
+  {
+    "phase": "D4a",
+    "id": "public-members-DecoratorHandlers.readOnly",
+    "body": "void probe(OsHandler h) { final member = DecoratorHandlers(h).readOnly; }",
+    "inventory": "public-members.tsv",
+    "symbol": "DecoratorHandlers.readOnly"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBus.channel",
+    "body": "void probe(MessageBus value) { final member = value.channel; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBus.channel"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBus.channelOrNull",
+    "body": "void probe(MessageBus value) { final member = value.channelOrNull; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBus.channelOrNull"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBus.channelsSignal",
+    "body": "void probe(MessageBus value) { final member = value.channelsSignal; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBus.channelsSignal"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBus.close",
+    "body": "void probe(MessageBus value) { final member = value.close; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBus.close"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBus.dispose",
+    "body": "void probe(MessageBus value) { final member = value.dispose; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBus.dispose"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBus.new",
+    "body": "final constructor = MessageBus.new;",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBus.new"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBus.peek",
+    "body": "void probe(MessageBus value) { final member = value.peek; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBus.peek"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBus.recv",
+    "body": "void probe(MessageBus value) { final member = value.recv; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBus.recv"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBus.removeWaiter",
+    "body": "void probe(MessageBus value) { final member = value.removeWaiter; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBus.removeWaiter"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBus.send",
+    "body": "void probe(MessageBus value) { final member = value.send; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBus.send"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBusExtension.bus",
+    "body": "void probe(MessageBusExtension value) { final member = value.bus; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBusExtension.bus"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBusExtension.childPolicy",
+    "body": "void probe(MessageBusExtension value) { final member = value.childPolicy; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBusExtension.childPolicy"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBusExtension.createChildInstance",
+    "body": "void probe(MessageBusExtension value) { final member = value.createChildInstance; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBusExtension.createChildInstance"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBusExtension.functions",
+    "body": "void probe(MessageBusExtension value) { final member = value.functions; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBusExtension.functions"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBusExtension.namespace",
+    "body": "void probe(MessageBusExtension value) { final member = value.namespace; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBusExtension.namespace"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBusExtension.new",
+    "body": "final constructor = MessageBusExtension.new;",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBusExtension.new"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBusExtension.onDispose",
+    "body": "void probe(MessageBusExtension value) { final member = value.onDispose; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBusExtension.onDispose"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageBusExtension.systemPromptContext",
+    "body": "void probe(MessageBusExtension value) { final member = value.systemPromptContext; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageBusExtension.systemPromptContext"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageChannel.close",
+    "body": "void probe(MessageChannel value) { final member = value.close; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageChannel.close"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageChannel.dispose",
+    "body": "void probe(MessageChannel value) { final member = value.dispose; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageChannel.dispose"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageChannel.isClosed",
+    "body": "void probe(MessageChannel value) { final member = value.isClosed; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageChannel.isClosed"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageChannel.new",
+    "body": "final constructor = MessageChannel.new;",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageChannel.new"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageChannel.peek",
+    "body": "void probe(MessageChannel value) { final member = value.peek; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageChannel.peek"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageChannel.recv",
+    "body": "void probe(MessageChannel value) { final member = value.recv; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageChannel.recv"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageChannel.removeWaiter",
+    "body": "void probe(MessageChannel value) { final member = value.removeWaiter; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageChannel.removeWaiter"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageChannel.send",
+    "body": "void probe(MessageChannel value) { final member = value.send; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageChannel.send"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageChannel.snapshot",
+    "body": "void probe(MessageChannel value) { final member = value.snapshot; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageChannel.snapshot"
+  },
+  {
+    "phase": "D2",
+    "id": "public-members-MessageChannel.snapshotSignal",
+    "body": "void probe(MessageChannel value) { final member = value.snapshotSignal; }",
+    "inventory": "public-members.tsv",
+    "symbol": "MessageChannel.snapshotSignal"
+  },
+  {
+    "id": "private-ChildState",
+    "body": "print(ChildState);"
+  },
+  {
+    "id": "private-ChildRunning",
+    "body": "print(ChildRunning);"
+  },
+  {
+    "id": "private-ChildCompleted",
+    "body": "print(ChildCompleted);"
+  },
+  {
+    "id": "private-ChildFailed",
+    "body": "print(ChildFailed);"
+  },
+  {
+    "id": "private-ChildDisposed",
+    "body": "print(ChildDisposed);"
+  },
+  {
+    "id": "private-ChildSandboxException",
+    "body": "print(ChildSandboxException);"
+  },
+  {
+    "id": "removed-WorkerSession",
+    "body": "WorkerSession? value;"
+  },
+  {
+    "id": "removed-SessionWorkerHost",
+    "body": "SessionWorkerHost? value;"
+  },
+  {
+    "id": "removed-MontyRuntime",
+    "body": "MontyRuntime? value;"
+  },
+  {
+    "id": "removed-TelemetryHub",
+    "body": "TelemetryHub? value;"
+  },
+  {
+    "phase": "697",
+    "id": "removed-library-core",
+    "body": "",
+    "imports": "import 'package:dart_monty/core.dart';\n",
+    "missing_library": "core.dart"
+  },
+  {
+    "phase": "720",
+    "id": "ExternalModule-non-string-key",
+    "body": "ExternalModule({1: 42});"
+  },
+  {
+    "phase": "720",
+    "id": "ExternalModule-non-string-attribute-key",
+    "body": "final attrs = <Object?, Object?>{1: 42}; ExternalModule(attrs);"
+  },
+  {
+    "phase": "720",
+    "id": "ExternalModule-factory-non-string-key",
+    "body": "ExternalModule factory() => ExternalModule({1: 'x'}); print(factory);"
+  }
+]

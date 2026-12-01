@@ -1,0 +1,73 @@
+# Upstream Python API names.
+AsyncMonty
+Ellipsis
+Exception
+False
+MemoryError
+ModuleNotFoundError
+MontyError.display
+NameError
+None
+NotImplemented
+OSError
+Opaque
+PermissionError
+Path.rename
+PosixPath
+StopIteration
+RecursionError
+RuntimeError
+TimeoutError
+TypeError
+UnicodeEncodeError
+ValueError
+
+# Upstream protocol names.
+OsCall
+OsCall.import
+OsCall.import_stubs
+ResumeCall
+
+# Dart SDK names.
+ArgumentError
+BigInt
+DateTime
+Duration
+FileStat.changed
+Future
+FutureOr
+HttpClient
+Isolate.resolvePackageUri
+List
+Map
+Object
+Process.run
+Process.start
+RangeError
+StateError
+String
+Uint8List
+UnsupportedError
+
+# Platform environment names and repository filenames.
+AGENTS.md
+CHANGELOG.md
+EXPANDED_CODE_SIGN_IDENTITY
+HOME
+LOCALAPPDATA
+PATH
+SYSTEMROOT
+TEMP
+TMP
+USERPROFILE
+XDG_CACHE_HOME
+# docs/native-worker.md: Windows platform probe.
+Zone.Identifier
+# docs/native-worker.md: worker-cache integrity section.
+WorkerFingerprint
+
+# Browser API names.
+SharedArrayBuffer
+
+# Package names the docs name check cannot read from the export golden.
+TelemetryHub

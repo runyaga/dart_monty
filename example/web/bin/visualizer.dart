@@ -1,7 +1,7 @@
-/// Algorithm Visualizer — demonstrates Monty's iterative execution by running
+/// Algorithm Visualizer: demonstrates Monty's iterative execution by running
 /// Python sorting algorithms step-by-step with animated bar chart rendering.
 ///
-/// Each `yield_state(...)` call suspends the feed (`feedStart`); the demo
+/// Each `yield_state(...)` call suspends the feed (`feedStart`). The demo
 /// draws the state it carries and resumes the snapshot.
 ///
 /// Build & run:
@@ -13,14 +13,6 @@ import 'dart:js_interop';
 import 'dart:math';
 
 import 'package:dart_monty/dart_monty.dart';
-import 'package:dart_monty_core/dart_monty_core.dart'
-    show
-        ExternalReturnValue,
-        FunctionSnapshot,
-        FutureSnapshot,
-        MontyComplete,
-        NameLookupSnapshot;
-
 import 'package:web_example/demo_pool.dart';
 import 'package:web_example/demo_ready.dart';
 

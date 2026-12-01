@@ -9,5 +9,5 @@ const siteBase = new URL('.', document.currentScript.src);
  document.querySelectorAll('#site-nav a').forEach(a => a.href = new URL(a.getAttribute('href'), siteBase));
  document.getElementById('theme').onclick = () => {root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';localStorage.setItem('theme',root.dataset.theme);applyTheme();};
  const meta = await (await fetch(new URL('build-meta.json', siteBase))).json();
- document.querySelectorAll('.version-badge').forEach(n => n.textContent = `dart_monty ${meta.runtime} · dart_monty_core ${meta.coreVersion} (${meta.coreRef}) · upstream ${meta.upstream}`);
+ document.querySelectorAll('.version-badge').forEach(n => n.textContent = `dart_monty ${meta.runtime} · dart_monty ${meta.coreVersion} (${meta.coreRef}) · upstream ${meta.upstream}`);
 })().catch(e => {document.getElementById('site-nav').textContent = e.message;window.__montyDemoError = e.message;});

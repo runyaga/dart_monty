@@ -1,0 +1,14 @@
+[toolchain]
+# Keep contributor and CI worker builds on the same compiler.
+channel = "1.99.0"
+# No `targets` list, deliberately. rustup installs every listed target the
+# first time any cargo/rustc command runs in native/ -- including inside
+# hook/build.dart, so every consumer (and every CI job that runs `dart test`)
+# installs cross-compile standard libraries that the host build does not use.
+#
+# The host target ships with the toolchain, which is all a default build
+# needs. Anything else is added where it is used:
+#   - hook/build.dart: `rustup target add <triple>` for the triple it builds
+#     (a no-op for the host; covers cross-arch desktop builds).
+#   - wasm32-wasip1: tool/prebuild.sh and the `targets:` input of the CI jobs
+#     that build it.

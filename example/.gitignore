@@ -12,4 +12,3 @@ web/web/*.deps
 web/web/fixtures/
 
 !web/web/site.js
-!web/web/runtime-page.js

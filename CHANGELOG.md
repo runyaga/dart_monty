@@ -1,3 +1,98 @@
+## 0.130.0-rc.1
+
+### Breaking
+
+- `package:dart_monty/core.dart` is removed. Import `package:dart_monty/dart_monty.dart`, which exports the full API.
+- `package:dart_monty/dart_monty.dart` contains the core API. Replace imports of `package:dart_monty_core/dart_monty_core.dart` and change the build-hook `user_defines` key from `dart_monty_core` to `dart_monty`.
+- `OsPolicy.sleepSystemMax` accepts the exported `uncappedSleep` value for no cap. Null keeps the 10-second default, while `OSAccess(maxSleep: null)` keeps host sleeps uncapped.
+- `RandomSeed.bytes` accepts `List<int>` instead of `Uint8List`.
+- `OsPolicy.datetime` uses `DateTimePolicy`, replacing string modes and `fixedDatetime`.
+- `OsPolicy.timezone` uses `TimeZonePolicy`, replacing string names and `fixedTimezone`.
+- `OsPolicy.randomStart` uses `RandomStartPolicy`, replacing string modes and `randomSeed`.
+- `TimeZone` is replaced by `MontyTimeZone(offsetSeconds: ..., name: ...)` in `OsPolicy.timezone`, wrapped in `TimeZonePolicy.fixed`.
+- `FakeMontySession.willLookUp` becomes `willLookup`.
+- `FakeMontySession.willCall` and `willCallOs` rename `eager:` to `allowEagerAwait:`.
+- `FakeMontySession.willPrint(text, {stream})` becomes `willPrint(stream, text)`, with both positional and the stream first, as in `CollectStreams.call`.
+- `MontyClassProxy.instanceId` becomes `id`.
+- `MontyNamedTuple.values` and its constructor parameter become `items`.
+- `MontyTime.microsecond` changes from required to optional, with a default of `0`.
+- `ExternalModule` takes `Map<String, Object?>` instead of `Map<Object?, Object?>`.
+- `MontyDateTime` accepts `fold`, defaulting to 0. The Dart wrapper retains it, and the upstream wire value omits it.
+- `MontyDateTime.timezoneName` and `MontyTime.timezoneName` are renamed to `timeZoneName`.
+- `MontyBytes.value` and `dartValue` are unmodifiable `Uint8List`s. Its constructor raises `ArgumentError` for integers outside 0..255, and `MontyValue.fromDart(bytes.dartValue)` produces bytes. `MontyBytes`, `MontyList`, `MontyTuple`, `MontyDict`, `MontySet`, `MontyFrozenSet` and `MontyNamedTuple` copy supplied collections into unmodifiable storage and use non-const constructors. Separately built equal values are distinct, so the arena writer encodes separate containers. `MontyClassProxy.attrs` and `MontyClassTypeProxy.attrs` retain their supplied mutable maps. `ExternalModule` copies its attributes into an unmodifiable internal map. Its `attrs` and `publicAttrs` getters return mutable copies. The attribute values remain shallow shared references.
+- `ExternalModule.attrValue` is removed. Use `publicAttrs` for raw public attributes and `MontyValue.fromDart` for explicit value conversion, leaving nested ExternalModule values unchanged.
+- `DirectorySnapshot` and `DirectorySource.snapshot()` become `DirectoryTree` and `DirectorySource.tree()`.
+- `MountDir.hostPath` changes from `String` to `String?` and returns `null` for source mounts.
+- `MontyFileHandle.binary`, `readable` and `writable` lose `@visibleForTesting` and support production callers.
+- The `DirectoryTree` constructor's `files` and `directories` parameters default to `const {}`.
+- `MemoryFile.content=` is replaced by `MemoryFile.writeContent`.
+- `CallbackFile.read=` is removed. Supply the read callback at construction and keep mutable state in its closure when required.
+- `CallbackFile.write=` is removed. Supply the write callback at construction and keep mutable state in its closure when required.
+- `MontyHostFunction.parity` becomes the const unnamed `MontyHostFunction` constructor. Function, method and `OsHandler` callbacks accept `FutureOr<Object?>` results. Fields, properties and the `ClassType` constructor's `convertValue` callback accept nullable Dart values. All callback families share value conversion and Python refusals.
+- `MontyTelemetry.startSpan` renames `parent` to `context`.
+- The `ClassInstance` constructor's `policies` parameter is optional, with a default that exposes nothing.
+- `MontyTelemetry.currentContext()` becomes the getter `currentContext`.
+- `ClassType` places its named `id` parameter last instead of first.
+- `parityCoroutine` is replaced by `coroutine<Object?>` with `MontyHostFunction` for Dart result conversion.
+- Constructor-only configuration has no public readback. Retain the supplied arguments: `HostClass` (`instance`, `attributes`, `methods`, `construct`), `ClassType` (`policies`, `init`, `instancePolicies`), `ClassInstance` (`policies`) and `MountDir` (`writeBytesLimit`, `memoryUsageLimit`).
+- `MontyHostFunction` and `ExternalModule` provide host integration. Replace `HostFunction`, `MontyExtension` and runtime extension registration with explicit host values passed through `externalLookup` or session modules.
+- `TransportFeatureNotYetSupportedException.transport: String` becomes `backend: MontyBackend`.
+- `SuspendedSnapshot` declares `resumeAuto()`, `dump()`, `position`, `scriptName` and `traceContext()` for callers that handle all suspension types.
+- `Monty.withPool` and `Monty.withSession` accept callbacks returning `FutureOr<T>` instead of `Future<T>`.
+- `FrameTooLargeException` is internal. Catch `MontyRuntimeError` for an oversized session request.
+- `MontySessionChannelPid` and `channelPid` are removed. Use `MontySession.workerPid`.
+- `MontySession` replaces `MontyRuntime`, `MontyBridge` and `WorkerSession` as the execution API. Use `Monty.withPool` and `Monty.withSession`, then call `feedRun` for a result or `feedStart` for resumable execution.
+- `MontyPoolOptions`, `MontySessionOptions` and public `FeedOptions` are removed. Pass their fields as named parameters to `Monty.start`, `withPool`, `checkout`, `withSession`, `MontySession.feedRun` and `feedStart`.
+- `MontySession` requires explicit replacement after a fatal failure. Close the failed session and check out a new session from `Monty`.
+- `MontyValue.dartValue` and public value patterns provide value projection. Replace private projection helpers with these APIs.
+- `MontyBackend` gains `ffiWasm` and `Isolation` gains `wasm`, so an exhaustive `switch` over either enum needs a new case.
+
+### Added
+
+- `Monty.start` and `Monty.withPool` accept `backend` to select `MontyBackend.process`, `MontyBackend.ffi` or the platform default.
+- `MountDir.fromSource`, `DirectorySource` and `MemoryFile` provide in-memory filesystem mounts on process, browser worker and FFI transports.
+- `MontySession.closeBounded` returns an `InterpreterCloseReceipt` within a caller-supplied deadline. `safeCleanup` signals safe host cleanup and `resourceRelease` signals confirmed interpreter release.
+- `Monty.release` refuses new checkouts and waits for all owned workers, including pending starts. `Monty.resourceRelease` exposes that completion.
+- `runWithSessionTelemetry` attributes `MontyTelemetry` records to a logical session and isolates recorder drain from sibling sessions.
+- `MontyBackend.ffiWasm` runs each interpreter as a wasm module inside Wasmtime on a native thread of the host process, with preemptive cancellation and a hard memory ceiling. Its pools report `Isolation.wasm`. The wasm host library comes from the build hook when the root package sets `build_wasm_host: true` under `hooks.user_defines.dart_monty`, or from the path in `DMW_HOST_LIBRARY`.
+- `MontyBackend.ffi` runs on iOS. With `build_worker: true` under `hooks.user_defines.dart_monty`, the build hook compiles the worker library for the iOS device or simulator target and bundles it as a code asset, and the backend loads that asset in-process with `Isolation.none`. The worker builds from `native/worker`, which the pub.dev archive omits, so iOS apps depend on the repository through git or a path.
+
+### Changed
+
+- `dart_monty.dart` exports `PrintCallback` and `SuspendedSnapshot`. `dart_monty_testing.dart` exports `FakeAnswer` and the types in its session signatures: `DirectoryTree`, `DirectorySource`, `ExternalResult`, `InterpreterCloseReceipt`, `MontySession`, `MontySnapshot`, `MontyValue`, `MountDir`, `OsHandler` and `PrintCallback`. `unsafe_callback_file.dart` exports `AbstractFile`.
+- `MontySession` runs Python with upstream monty 1.3.0 on desktop, server, Chrome and Firefox, iOS with in-process FFI, and Safari under dart2js.
+- Python's `functools` provides `lru_cache` and `cache`. The type of a cached function reaches the host as the builtin type proxy named `functools._lru_cache_wrapper`.
+- A type-checked feed beyond the parser's nesting limit is rejected with the syntax error `Source is too deeply nested`.
+- Host calls can suspend inside a user `__iter__` reached by `iter()`, a user `__next__` reached by `next(it, default)`, a `functools.reduce()` callback and a `functools.lru_cache` miss.
+- A host call from a `for` loop over a user `__next__` or a `sorted(key=)` callback raises `NotImplementedError` when it tries to suspend. The message is `external function '<name>' cannot suspend in this synchronous context`, or `OS function '<name>' cannot suspend in this synchronous context` for an OS call.
+- The upstream compatibility corpus contains 703 cases.
+- A session dump can only tighten the loader's resource limits. Feed and turn duration limits remain in force after restore. A dump cannot downgrade these ceilings or its format version. An incompatible format is rejected with a message such as `dump format version 12 is older than 13`.
+- `MontySession` keeps Dart host callbacks in the caller's isolate while Python runs in a process, browser worker or native interpreter thread.
+- `ResourceLimits` controls FFI execution duration without an implicit 30-second session-host limit.
+- `Monty.start` takes `checkoutTimeout` as an optional argument, like `Monty.withPool`. Null, the default, waits forever for a free worker.
+- `dart_monty` requires `hooks` ^2.2.0 and `code_assets` ^2.2.0. Packages that need `hooks` 2, such as `sqlite3` 3.6 and later, can depend on `dart_monty`.
+
+### Fixed
+
+- `Monty` retains a crashed worker's capacity reservation until the transport confirms release, preventing replacement workers from exceeding pool limits.
+- `MontySession.safeCleanup` makes host resources eligible for cleanup only after session telemetry drains.
+- `MountDir.fromSource` reports the FFI backend in `TransportFeatureNotYetSupportedException` for unsupported mixed mounts.
+- `MontyValue.fromDart` converts repeated equal strings and repeated `NaN` in linear time. Equal strings that are not identical, on the VM, and `NaN`, under dart2js, each convert to one shared value.
+- `MontySession.close` cancels a queued FFI turn. The pool shuts down an FFI worker by waiting for its native thread to release, and kills the worker when that wait times out.
+- An iOS build under Xcode compiles the worker's host build scripts with `/usr/bin/cc` and `/usr/bin/c++` so host dependencies resolve the macOS SDK.
+- On iOS, `MontyBackend.ffiWasm` honours a `DMW_HOST_LIBRARY` set as a launch environment variable. The lookup falls back to C `getenv`, because `Platform.environment` does not contain launch variables there.
+- A macOS build under Xcode compiles the worker with `/usr/bin/cc` and `/usr/bin/c++` so worker builds resolve the macOS SDK.
+- Native mount overlays account for their buffers outside an FFI session's memory limit. Overlay writes avoid false `MemoryError` failures in the in-process interpreter.
+- A host callback that checks out a session from its own pool while every worker is held throws `ReentrantPoolExhaustedError` at once.
+- On Windows, `MountDir.hostPath` reports the host directory without the `\\?\` extended-length prefix. An extended UNC path is reported as `\\server\share\...`.
+- On Windows, a process worker has one second to exit after a fatal error before it is killed, so a worker that exits on its own reports its exit code. Other platforms keep 100 ms.
+
+### Removed
+
+- `SandboxExtension`, `EventLoopExtension` and workspace policy leave the core package. Compose application policy over `MontySession` explicitly.
+- `WorkerSession` and the session host are removed along with packaged off-page Dart hosting, forced dart2wasm callback semantics, application registry generation or validation, caller/split RPC, or heartbeat watchdogs.
+- `TelemetryHub` is removed. Install a `MontyTelemetry` adapter with `instrumentTelemetry` for application routing.
+
 ## 0.120.1 - 2026-10-30
 
 - Require dart_monty_core 0.120.1, which fixes the Windows build hook when

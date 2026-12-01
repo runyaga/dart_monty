@@ -15,7 +15,7 @@ from core_root import core_root
 class CoreRootTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.core = self.tmp / 'pub cache' / 'dart_monty_core-1.0.0'
+        self.core = self.tmp / 'pub cache' / 'dart_monty-1.0.0'
         (self.core / 'lib').mkdir(parents=True)
         self.app = self.tmp / 'app'
         (self.app / '.dart_tool').mkdir(parents=True)
@@ -24,7 +24,7 @@ class CoreRootTest(unittest.TestCase):
     def write(self, root_uri):
         self.config.write_text(json.dumps({'packages': [
             {'name': 'other', 'rootUri': '../'},
-            {'name': 'dart_monty_core', 'rootUri': root_uri},
+            {'name': 'dart_monty', 'rootUri': root_uri},
         ]}))
 
     def test_hosted_absolute_file_uri_is_a_native_existing_path(self):
@@ -37,7 +37,7 @@ class CoreRootTest(unittest.TestCase):
 
     def test_path_dependency_resolves_against_the_config_file(self):
         # pub writes a path dependency relative to .dart_tool/.
-        self.write('../../pub%20cache/dart_monty_core-1.0.0/')
+        self.write('../../pub%20cache/dart_monty-1.0.0/')
         root = core_root(self.config)
         self.assertEqual(root.resolve(), self.core.resolve())
 

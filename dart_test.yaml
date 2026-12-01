@@ -1,13 +1,26 @@
 tags:
-  cell:
-    description: Runs in the default unit run and again in every platform cell (tool/test_cell.sh).
+  unit: {}
+  cap-os_request_inspection: {}
+  cap-call_python_function: {}
+  vm-only: {}
   integration:
     skip: "Skipped by default (slow). Run: dart test --run-skipped --tags=integration"
+  example:
+    skip: "Example smoke tests. Run: dart test -p vm --run-skipped --tags=example"
   ladder:
     skip: "Skipped by default (slow). Run: dart test --run-skipped --tags=ladder"
+  worker: {}
+  wasm-host: {}
+  corpus-worker: {}
+  pending-futures:
+    skip: "Pending feat/repl-future-capable. Run with --run-skipped --tags=pending-futures to confirm the spec is still failing."
+  cell:
+    description: Runs in the default unit run and again in every platform cell (tool/test_cell.sh).
   acceptance:
-    skip: "Skipped by default (real worker). Run: dart test test/acceptance --run-skipped --tags=acceptance (-p chrome,firefox -c dart2js,dart2wasm in a browser)"
-  example:
-    skip: "Skipped by default (boots FFI dylib). Run: dart test --run-skipped --tags=example"
+    skip: 'Real workers. Run: dart test test/acceptance
+      --run-skipped --tags=acceptance.
+      Browser cells use -p chrome,firefox -c dart2js,dart2wasm.'
   demo:
-    skip: "Skipped by default (builds the site + drives headless Chrome). Run: bash tool/check_demo_pages.sh"
+    skip: 'Run public API demos with: bash tool/demo_tests.sh .'
+  browser:
+    description: Demo supports the browser worker cells.

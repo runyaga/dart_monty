@@ -1,50 +1,162 @@
-# Deployment and Bundling
+# Deploy workers and assets
 
-`dart_monty_core` supplies the Web Worker assets and native build hook used by
-this package. Dependency setup is in [Installation](install.md).
+Release checks cover desktop and server VM on Linux x64 and arm64,
+macOS arm64 and Windows x64, Chrome and Firefox under dart2js and dart2wasm,
+iOS with the in-process FFI backend, and Safari under dart2js.
+iOS release checks run on the simulator. Android is outside the release checks.
+A browser on a desktop uses the browser backend. Process and FFI backends
+are unsupported on web, and the browser backend is unsupported in native
+applications. An unsupported selection raises `MontyBackendException`
+without creating resources.
+
+See [installation](install.md) for dependencies and browser assets, and
+[native worker provisioning](../native-worker.md) for native artifacts.
+
+## Process worker on desktop
+
+`MontyBackend.process` runs Python in a separate process. It is the native
+default. Each channel starts a worker process, and `workerLocation` can
+select an explicit executable.
+
+This follows the pool lifecycle in
+[`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/01_one_shot.dart) and bounded execution
+in [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/09_session_settings.dart).
+
+```dart
+import 'package:dart_monty/dart_monty.dart';
+
+Future<void> main() async {
+  final value = await Monty.withPool(
+    (pool) => pool.withSession(
+      (session) => session.feedRun('6 * 7'),
+      limits: const ResourceLimits(maxTurnDuration: Duration(seconds: 2)),
+    ),
+    maxProcesses: 1,
+    checkoutTimeout: const Duration(seconds: 5),
+    backend: MontyBackend.process,
+  );
+  print(value.dartValue);
+}
+```
+
+Output: `42`. [`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/test/demo/pool_test.dart) covers backend
+selection, bounded execution, and closure.
+[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/test/demo/isolation_test.dart) covers process
+isolation and PID reporting.
+
+## Process worker on server
+
+Use the [desktop process recipe](#process-worker-on-desktop) on native servers.
+Provision the executable for the server's OS and architecture. The same
+`MontyBackend.process`, `workerLocation`, and pool capacity settings apply.
+[`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/test/demo/pool_test.dart) and
+[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/test/demo/isolation_test.dart) cover this backend.
+
+## FFI on desktop
+
+`MontyBackend.ffi` runs Python in a native thread inside the application
+process. Each checkout requires `maxFeedDuration` or `maxTurnDuration`.
+A checkout without either raises `MontyBackendException`.
+
+The build hook installs the FFI library with the prebuilt worker when
+`build_worker: true` is set and the bundled manifest lists the host target
+and its library. Without `workerLocation`, FFI loads the library beside the
+package worker at `lib/src/bin/<os>-<arch>/` when the package URI resolves,
+or uses the bundled native asset when it does not. Otherwise, pass
+`workerLocation` as the path to the shared library file:
+`libdart_monty_worker.dylib` on macOS, `libdart_monty_worker.so` on Linux,
+or `dart_monty_worker.dll` on Windows. The path must name the library file,
+not its directory or the worker executable.
+
+This adapts [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/09_session_settings.dart)
+to the FFI backend and takes the library path as its only command-line argument.
+
+```dart
+import 'package:dart_monty/dart_monty.dart';
+
+Future<void> main(List<String> args) async {
+  final value = await Monty.withPool(
+    (pool) => pool.withSession(
+      (session) => session.feedRun('6 * 7'),
+      limits: const ResourceLimits(maxTurnDuration: Duration(seconds: 2)),
+    ),
+    workerLocation: args.single,
+    maxProcesses: 1,
+    checkoutTimeout: const Duration(seconds: 5),
+    backend: MontyBackend.ffi,
+  );
+  print(value.dartValue);
+}
+```
+
+Output: `42`. FFI duration and memory limits are cooperative. A native abort
+can end the application. Use process workers for process isolation or hard
+interpreter memory bounds. See [memory accounting](../reference/execution-model.md#in-process-memory-limits).
+[`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/test/demo/pool_test.dart) and
+[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/test/demo/isolation_test.dart) cover FFI selection
+and its lack of transport isolation.
+
+## FFI on server
+
+Use the [desktop FFI recipe](#ffi-on-desktop) with a library for the server's
+OS and architecture. The build hook supplies the prebuilt library under the
+same manifest and `build_worker: true` conditions as on desktop. Otherwise,
+pass the shared library file path as `workerLocation`. The same duration requirement and cooperative memory
+limits apply. [`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/test/demo/pool_test.dart) and
+[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/test/demo/isolation_test.dart) cover this backend.
+
+## FFI on iOS
+
+Select `MontyBackend.ffi` and set `build_worker: true` under
+`hooks.user_defines.dart_monty` in the root pubspec. The build hook compiles
+the library from `native/worker` for the device or simulator target and
+bundles it as a code asset. iOS has no prebuilt library. The pub.dev archive
+omits `native/`, so depend on `dart_monty` through a git or path dependency on
+the repository, and install the Rust toolchain pinned in
+`native/rust-toolchain.toml` with the iOS targets. The build runs on the Mac
+that builds the app, and the app contains only the compiled library. Other
+platforms use the pub.dev package and its prebuilt workers. The backend loads the
+library in-process with `Isolation.none`. Each checkout requires
+`maxFeedDuration` or `maxTurnDuration` in `ResourceLimits`.
+Release checks use the iOS simulator.
+
+## Browser worker on web
+
+Browser pools select `MontyBackend.browser` by default. Serve the worker
+JavaScript and WASM assets together, or pass their directory URL as
+`workerLocation`. See [plain Dart web setup](install.md#plain-dart-web).
+
+| Browser | Dart compilation targets |
+|---|---|
+| Chrome | dart2js, dart2wasm |
+| Firefox | dart2js, dart2wasm |
+| Safari | dart2js |
+
+[`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/test/demo/pool_test.dart) covers browser backend
+selection. [`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/test/demo/isolation_test.dart) covers
+Web Worker isolation.
 
 ## Flutter Web
 
-Bundle the worker assets declared by core's `flutter.assets` stanza as
-described in [installation](install.md#flutter-web). Core's asset lookup
-supports Flutter and plain Dart package paths without a separate initialization
-step.
+Flutter bundles the worker assets declared by the package's `flutter.assets`
+stanza. Asset lookup tries `assets/packages/dart_monty/lib/assets`, then
+`packages/dart_monty/assets`. See [Flutter web installation](install.md#flutter-web).
 
-### Required security headers
+### Browser worker messaging
 
-The WASM worker uses `SharedArrayBuffer`. Browsers only permit it on pages
-served with:
+The worker transfers response buffers through `postMessage` and uses
+unshared WASM memory. It requires neither `SharedArrayBuffer` nor COOP/COEP
+headers for cross-origin isolation.
 
-```text
-Cross-Origin-Opener-Policy: same-origin
-Cross-Origin-Embedder-Policy: require-corp
-```
+## Native assets
 
-GitHub Pages cannot set these headers. A standard hosting target
-(nginx, Cloudflare Workers, S3+CloudFront with edge functions) can.
-
-## Plain Dart web (no Flutter)
-
-Serve the worker assets from core's package asset path, or configure the pool
-with their directory URL. Look in core's public pool declaration for the
-worker-location option.
-
-## Native (FFI)
-
-For desktop / server / Flutter desktop / Flutter mobile targets,
-`dart_monty_core/hook/build.dart` downloads and installs the verified prebuilt host worker from the
-core GitHub release during `dart run`, `dart test`, or `dart build`. Dart's
-native-assets toolchain bundles the mount library into compiled output when the
-root package opts in for `MountDir`.
-
-Run `dart pub get` before a command that invokes the hook.
+The build hook installs verified workers for manifest targets. Native mounts
+also require the mount library. Dart's native-assets toolchain bundles it
+when the root package opts in. Run `dart pub get`, then invoke the build.
+See the [build hook configuration](../native-worker.md#build-hook).
 
 ### AOT-compiled standalone binaries
 
-Self-contained executables need core's worker-build opt-in and child-process
-entrypoint so the binary can relaunch itself as the worker. Look in core's
-public library for that entrypoint and in its build hook for the opt-in. Dart's
-native-assets tooling handles mount library staging for an opted-in package.
-See the
-[Dart native-assets documentation](https://dart.dev/interop/c-interop/native-assets)
-for the current layout.
+Use the complete [self-relaunch recipe](../native-worker.md#self-relaunch).
+Ship the generated bundle's `bin/` and `lib/` directories together.
+For a Flutter macOS bundle, use the [helper embedding recipe](../native-worker.md#flutter-macos).

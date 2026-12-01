@@ -1,14 +1,10 @@
 name: dart_monty_examples
 description: Examples for dart_monty.
 publish_to: none
-
 environment:
   sdk: ^3.10.0
-
 dependencies:
   dart_monty:
-    path: ../
-
+    path: ..
 dev_dependencies:
-  dart_monty_core: ^0.120.1
-  very_good_analysis: ^10.0.0
+  very_good_analysis: ^10.3.0

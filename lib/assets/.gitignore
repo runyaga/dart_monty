@@ -1,0 +1,3 @@
+# dart_monty_worker.js is hand-written and tracked. dart_monty_worker.wasm is
+# built with `bash tool/build_worker_wasm.sh` and not tracked. Lives under lib/
+# so Flutter resolves the assets via `packages/dart_monty/assets/...`.

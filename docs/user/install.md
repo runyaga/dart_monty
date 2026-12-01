@@ -1,6 +1,6 @@
 # Installation
 
-Install from pub.dev:
+Use Dart `^3.10.0`. Install from pub.dev:
 
 ```bash
 dart pub add dart_monty
@@ -10,53 +10,68 @@ Or add to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  dart_monty: ^0.120.1
+  dart_monty: ^0.130.0
 ```
 
-`dart_monty` depends on `dart_monty_core 0.120.0` from pub.dev, wrapping
-upstream pydantic/monty 1.2.0. If you import core directly, also declare
-`dart_monty_core: ^0.120.1` under `dependencies`.
+`dart_monty` 0.130.0 targets upstream pydantic/monty 1.3.0.
 
 Run `dart pub get` after editing `pubspec.yaml`.
 
-Import `package:dart_monty/dart_monty.dart` for the supported high-level
-surface. [dart_monty.dart](https://github.com/runyaga/dart_monty/blob/main/lib/dart_monty.dart)
-lists its exports. Import `package:dart_monty_core/dart_monty_core.dart` for
-core declarations outside that facade.
+Import `package:dart_monty/dart_monty.dart` for the supported API. The
+[export list](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/dart_monty.dart)
+contains the application declarations.
 
-For local worktree development, use `path:` dependencies for both packages.
+Continue with [Run Python from Dart](getting-started.md).
 
 ## Platform Requirements
 
-### Native (Desktop, Server, and Flutter)
+See [Deployment](deployment.md) for supported platforms, backend selection and
+platform requirements. Release checks cover desktop and server VM on Linux x64 and arm64,
+macOS arm64 and Windows x64, Chrome and Firefox under dart2js and dart2wasm,
+iOS with the in-process FFI backend, and Safari under dart2js.
+iOS release checks run on the simulator. Android is outside the release checks.
 
-Core's build hook downloads the prebuilt native worker from its GitHub
-release during `dart run`, `dart test`, or `dart build`.
+### Native desktop and server
 
-Core's public pool declaration describes how to select an explicit worker
-location. `MountDir` also needs the native mount library; see
-[Deployment](deployment.md).
+The build hook installs a verified prebuilt worker when the bundled manifest
+lists the target. For another target, supply a worker executable with
+`Monty.withPool(workerLocation: ...)` or `Monty.start(workerLocation: ...)`.
+See [native worker provisioning](../native-worker.md#worker-selection) for
+an explicit-location example and repository build instructions.
+
+Published packages omit the repository worker-build script. Native mounts
+also need the mount library. See [Deployment](deployment.md#native-assets).
+
+### iOS
+
+Set `build_worker: true` under `hooks.user_defines.dart_monty` in the root
+pubspec and select `MontyBackend.ffi`. The build hook bundles the in-process
+worker library for the iOS device or simulator target. It builds from
+source on the Mac that builds the app, so depend on the repository through
+git or a path and install the pinned Rust toolchain. Other platforms use the
+pub.dev package.
+Supply a feed or turn duration limit at checkout. See
+[iOS deployment](deployment.md#ffi-on-ios).
 
 ### Browser assets
 
-The browser needs no extra build or download. Core's committed `lib/assets`
-contains the Web Worker and WASM assets; serve or bundle them as below.
+The browser needs no extra build or download. The package's `lib/assets` contains
+the Web Worker and WASM assets. The module is built with
+`bash tool/build_worker_wasm.sh` and not tracked in git. Serve or bundle
+them as below.
 
 ### Flutter Web
 
-Include the assets declared by core when bundling a Flutter application:
+Flutter bundles the assets declared in the package’s `pubspec.yaml`
+automatically. The application needs no additional asset stanza.
 
-```yaml
-flutter:
-  assets:
-    - package: dart_monty_core
-```
-
-The worker loads when a pool starts. [Deployment](deployment.md) lists the
-required web security headers.
+The worker loads when a pool starts. [Deployment](deployment.md) describes
+browser worker messaging.
 
 ### Plain Dart web
 
-Serve `dart_monty_core_worker.js` and `dart_monty_core_worker.wasm` from
-core's `lib/assets` directory at `packages/dart_monty_core/assets`. Core's
-public pool declaration describes how to select another location.
+Serve `dart_monty_worker.js` and `dart_monty_worker.wasm` from
+the package's `lib/assets` directory at the URL path
+`packages/dart_monty/assets/`.
+To serve another directory, pass its URL as `workerLocation` to
+`Monty.start` or `Monty.withPool`. Keep both assets in that directory.

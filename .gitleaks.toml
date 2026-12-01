@@ -2,16 +2,10 @@
 useDefault = true
 
 [allowlist]
-description = "Allowlist for placeholder tokens and excluded paths"
+description = "Exact placeholder strings used in examples"
 regexTarget = "match"
 regexes = [
-    '''your-api-key''',
-    '''your-token''',
-    '''your-password''',
-]
-paths = [
-    '''.venv''',
-    '''\.venv''',
-    '''\.pytest_cache''',
-    '''native/target''',
+    '''^your-api-key$''',
+    '''^your-token$''',
+    '''^your-password$''',
 ]

@@ -1,76 +1,127 @@
-/// Runs restricted Python through native and web workers.
+/// Runs restricted Python through a process worker, in-process FFI, or a
+/// browser Web Worker. In-process FFI provides no process isolation.
 ///
 /// The package does not follow semantic versioning. The package expects to
 /// stabilize its API and adopt semantic versioning within one to three months.
+///
+/// ## Quick start
+///
+/// ```dart
+/// import 'package:dart_monty/dart_monty.dart';
+///
+/// final value = await Monty.withPool(
+///   (monty) => monty.withSession((session) async {
+///     await session.feedRun('x = 42');
+///     return session.feedRun('x + 1');
+///   }),
+/// );
+/// print(value); // MontyInt(43)
+/// ```
+///
+/// `OsHandler` names OS callbacks.
+/// `PrintCallback` names print callbacks.
+/// Host functions use function shapes directly.
 library;
 
-/// Re-exports core primitives.
-export 'package:dart_monty_core/dart_monty_core.dart'
-        // Keep the order of the approved 26-name facade.
-        // ignore: combinators_ordering
-        show
-        Monty,
-        MontySession,
-        MontyValue,
-        MontyNone,
-        MontyError,
-        ResourceLimits,
-        OsHandler,
-        OsCallNotHandledException,
-        ExternalException,
-        ExternalModule,
-        OSAccess,
-        MontyBool,
-        MontyInt,
-        MontyFloat,
-        MontyString,
-        MontyList,
-        MontyTuple,
-        MontyDict,
-        MontyBytes,
+// Every export line names what it exports, so a name added to a file under
+// src/ stays internal until it is listed here.
+
+export 'src/core/collect_streams.dart' show CollectStreams, CollectString;
+export 'src/core/host_answers.dart' show OsHandler, coroutine;
+export 'src/core/monty.dart' show Monty;
+export 'src/core/monty_session.dart' show MontySession;
+export 'src/core/mount/abstract_file.dart' show AbstractFile;
+export 'src/core/mount/directory_source.dart' show DirectorySource;
+export 'src/core/mount/memory_file.dart' show MemoryFile;
+export 'src/core/mount/mount_dir.dart' show MountDir;
+export 'src/core/mount/os_access.dart' show OSAccess;
+export 'src/core/mount/stat_result.dart' show StatResult;
+export 'src/core/os_policy.dart'
+    show
+        DateTimePolicy,
+        OsPolicy,
+        RandomSeed,
+        RandomStartPolicy,
+        TimeZonePolicy,
+        uncappedSleep;
+export 'src/core/proto_session.dart' show PrintCallback;
+export 'src/core/reentrant_pool_exhausted_error.dart'
+    show ReentrantPoolExhaustedError;
+export 'src/core/resource_limits.dart' show ResourceLimits;
+
+export 'src/protocol/host_objects.dart'
+    show ClassInstance, ClassType, HostClass;
+export 'src/protocol/interpreter_close_receipt.dart'
+    show InterpreterCloseReceipt;
+export 'src/protocol/monty_backend.dart'
+    show Isolation, MontyBackend, MontyBackendException;
+export 'src/protocol/monty_error.dart'
+    show
         Frame,
+        MontyCrashedError,
+        MontyError,
         MontyRuntimeError,
         MontySyntaxError,
-        MontyTypingError,
-        MontyCrashedError,
-        MontyExceptionValue,
-        FrameTooLargeException;
+        MontyTypingError;
+export 'src/protocol/monty_snapshot.dart'
+    show
+        ExternalException,
+        ExternalFuture,
+        ExternalResult,
+        ExternalReturnValue,
+        ExternalSettledResult,
+        FunctionSnapshot,
+        FutureSnapshot,
+        MontyComplete,
+        MontySnapshot,
+        NameLookupSnapshot,
+        SourceRange,
+        SuspendedSnapshot;
+export 'src/protocol/mount/directory_tree.dart' show DirectoryTree;
 
-export 'src/bridge/bridge.dart' show MontyBridge;
-export 'src/bridge/event.dart'
+export 'src/protocol/transport_feature_not_yet_supported_exception.dart'
+    show TransportFeatureNotYetSupportedException;
+export 'src/protocol/values/monty_value.dart'
     show
-        BridgeCallFinished,
-        BridgeCallStarted,
-        BridgeChildEvent,
-        BridgeEvent,
-        BridgeFunctionCallArgs,
-        BridgeFunctionCallEnd,
-        BridgeFunctionCallResult,
-        BridgeFunctionCallStart,
-        BridgeFunctionEmit,
-        BridgeOsCallResult,
-        BridgeOsCallStart,
-        BridgeRunError,
-        BridgeRunFinished,
-        BridgeRunStarted;
-export 'src/bridge/logger.dart' show BridgeLogger;
-export 'src/extension/attach_context.dart' show AttachContext;
-export 'src/extension/extension.dart'
-    show ChildPolicy, ChildSpawnContext, MontyExtension;
-export 'src/extensions/event_loop.dart' show EventLoopExtension;
-export 'src/extensions/run_script.dart' show buildRunScriptFunction;
-export 'src/extensions/sandbox.dart' show SandboxExtension;
-export 'src/host/context.dart' show HostContext, HostSubExecutor;
-export 'src/host/function.dart'
+        ExternalModule,
+        MontyBigInt,
+        MontyBool,
+        MontyBytes,
+        MontyClassProxy,
+        MontyClassTypeProxy,
+        MontyComplex,
+        MontyDate,
+        MontyDateTime,
+        MontyDict,
+        MontyEllipsis,
+        MontyExceptionValue,
+        MontyFileHandle,
+        MontyFloat,
+        MontyFrozenSet,
+        MontyHostFunction,
+        MontyInt,
+        MontyList,
+        MontyNamedTuple,
+        MontyNone,
+        MontyNotImplemented,
+        MontyPath,
+        MontySet,
+        MontyStdTypeProxy,
+        MontyString,
+        MontyTime,
+        MontyTimeDelta,
+        MontyTimeZone,
+        MontyTuple,
+        MontyValue;
+export 'src/protocol/values/os_call_not_handled_exception.dart'
+    show OsCallNotHandledException;
+
+export 'src/transport/telemetry/telemetry.dart'
     show
-        DispatchMode,
-        HostFunction,
-        HostFunctionHandler,
-        ParityHostFunctionHandler;
-export 'src/host/param.dart' show HostParam;
-export 'src/host/param_type.dart' show HostParamType;
-export 'src/host/schema.dart' show HostFunctionSchema;
-export 'src/runtime/backend_kind.dart' show MontyBackendKind;
-export 'src/runtime/execution_handle.dart' show CancelToken, ExecutionHandle;
-export 'src/runtime/runtime.dart' show MontyRuntime;
-export 'src/runtime/runtime_ref.dart' show HostParentRef;
+        MontyMetric,
+        MontyTelemetry,
+        instrumentTelemetry,
+        runWithSessionTelemetry;
+export 'src/transport/worker/self_relaunch_stub.dart'
+    if (dart.library.ffi) 'src/transport/worker/self_relaunch.dart'
+    show runMontyWorkerIfChild;

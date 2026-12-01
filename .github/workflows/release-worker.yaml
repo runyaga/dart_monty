@@ -1,0 +1,172 @@
+name: Release worker assets
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-worker-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+    working-directory: .
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  native:
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            runner: [self-hosted, Linux, X64, shared]
+          - target: linux-arm64
+            runner: [self-hosted, Linux, ARM64, shared]
+          - target: macos-arm64
+            runner: [self-hosted, macOS, ARM64, shared]
+          # The repository has no Windows self-hosted runner.
+          - target: windows-x64
+            runner: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check release tag and package version
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+          test "$(sed -n 's/^version: //p' pubspec.yaml)" = "${TAG#v}"
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+        with:
+          sdk: 3.14.0
+      - name: Require a stable tag ref
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+      - run: dart pub get
+      - name: Check Python version
+        run: python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
+      - run: bash tool/check_build_prerequisites.sh
+      - run: bash tool/build_worker.sh
+      - name: Pack executable and library
+        env:
+          TARGET: ${{ matrix.target }}
+        run: dart run tool/worker_release.dart pack --target "$TARGET" --bin-dir "lib/src/bin/$TARGET" --out dist/native
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: native-${{ matrix.target }}
+          path: dist/native
+          if-no-files-found: error
+          retention-days: 1
+
+  wasm:
+    # The pinned wasm build runs directly on Linux ARM64.
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: [self-hosted, Linux, ARM64, shared]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check release tag and package version
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+          test "$(sed -n 's/^version: //p' pubspec.yaml)" = "${TAG#v}"
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+        with:
+          sdk: 3.14.0
+      - name: Require a stable tag ref
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+      - name: Check Python version
+        run: python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
+      - run: bash tool/check_build_prerequisites.sh wasm
+      - run: bash tool/build_worker_wasm.sh
+      - run: bash tool/check_asset_freshness.sh
+      - name: Prepare browser assets and hashes
+        run: |
+          mkdir -p dist/browser
+          cp lib/assets/dart_monty_worker.{js,wasm} dist/browser/
+          cd dist/browser
+          sha256sum dart_monty_worker.js dart_monty_worker.wasm > browser-worker-sha256.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: browser-worker
+          path: dist/browser
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    needs: [native, wasm]
+    runs-on: [self-hosted, Linux, shared]
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check release tag and package version
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+          test "$(sed -n 's/^version: //p' pubspec.yaml)" = "${TAG#v}"
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+        with:
+          sdk: 3.14.0
+      - run: dart pub get
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: native-*
+          path: dist/native
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: browser-worker
+          path: dist/browser
+      - run: |
+          python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
+      - name: Assemble and verify native manifest
+        run: |
+          dart run tool/worker_release.dart manifest --tag "$TAG" --fragments dist/native --out dist/native/worker-manifest.json
+          rm dist/native/*.fragment.json
+          dart run tool/worker_release.dart verify --manifest dist/native/worker-manifest.json --assets dist/native --tag "$TAG"
+          (cd dist/browser && sha256sum --check browser-worker-sha256.txt)
+      - name: Create or resume a draft release
+        run: |
+          if gh release view "$TAG" --json isDraft > release.json; then
+            python3 -c 'import json; assert json.load(open("release.json"))["isDraft"], "release is already public"'
+          else
+            prerelease=()
+            if [[ "$TAG" == *-rc.* ]]; then prerelease=(--prerelease); fi
+            gh release create "$TAG" --verify-tag --draft "${prerelease[@]}" --title "$TAG" --notes "Worker assets for $TAG"
+          fi
+      - name: Upload and verify served assets
+        run: |
+          gh release upload "$TAG" dist/native/* dist/browser/* --clobber
+          mkdir -p served/native served/browser
+          gh release download "$TAG" --dir served/native --pattern '*.gz' --pattern worker-manifest.json
+          gh release download "$TAG" --dir served/browser --pattern '*.js' --pattern '*.wasm' --pattern browser-worker-sha256.txt
+          dart run tool/worker_release.dart verify --manifest served/native/worker-manifest.json --assets served/native --tag "$TAG"
+          (cd served/browser && sha256sum --check browser-worker-sha256.txt)
+      - name: Make verified assets public
+        run: gh release edit "$TAG" --draft=false

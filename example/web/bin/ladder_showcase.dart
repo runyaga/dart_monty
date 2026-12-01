@@ -1,4 +1,4 @@
-/// Ladder Showcase — runs all Python ladder fixtures in-browser with visual
+/// Ladder Showcase: runs all Python ladder fixtures in-browser with visual
 /// pass/fail output to the DOM.
 ///
 /// Results have three states:
@@ -14,19 +14,6 @@ import 'dart:convert';
 import 'dart:js_interop';
 
 import 'package:dart_monty/dart_monty.dart';
-import 'package:dart_monty_core/dart_monty_core.dart'
-    show
-        ExternalFuture,
-        ExternalResult,
-        ExternalReturnValue,
-        ExternalSettledResult,
-        FunctionSnapshot,
-        FutureSnapshot,
-        MontyComplete,
-        MontyFrozenSet,
-        MontySet,
-        NameLookupSnapshot;
-
 import 'package:web_example/demo_pool.dart';
 import 'package:web_example/demo_ready.dart';
 
@@ -328,29 +315,28 @@ Future<Map<String, dynamic>> _runFixture(Map<String, dynamic> fixture) async {
 Future<T> _onSession<T>(
   Map<String, dynamic> fixture,
   Future<T> Function(MontySession session) body,
-) =>
-    _pool.withSession(
-      body,
-      scriptName: fixture['scriptName'] as String? ?? 'main.py',
-    );
+) => _pool.withSession(
+  body,
+  scriptName: fixture['scriptName'] as String? ?? 'main.py',
+);
 
 /// [value] in the fixtures' JSON shape: tuples and sets tagged with
 /// `__type`, containers converted element by element.
 Object? _shape(MontyValue value) => switch (value) {
-      MontyList(:final items) => [for (final item in items) _shape(item)],
-      MontyTuple(:final items) => {
-          '__type': 'tuple',
-          'value': [for (final item in items) _shape(item)],
-        },
-      MontySet(:final items) || MontyFrozenSet(:final items) => {
-          '__type': 'set',
-          'value': [for (final item in items) _shape(item)],
-        },
-      MontyDict(:final pairs) => {
-          for (final (key, item) in pairs) '${key.dartValue}': _shape(item),
-        },
-      _ => value.dartValue,
-    };
+  MontyList(:final items) => [for (final item in items) _shape(item)],
+  MontyTuple(:final items) => {
+    '__type': 'tuple',
+    'value': [for (final item in items) _shape(item)],
+  },
+  MontySet(:final items) || MontyFrozenSet(:final items) => {
+    '__type': 'set',
+    'value': [for (final item in items) _shape(item)],
+  },
+  MontyDict(:final pairs) => {
+    for (final (key, item) in pairs) '${key.dartValue}': _shape(item),
+  },
+  _ => value.dartValue,
+};
 
 /// A Python error as the fixtures' detail text: its type and message.
 String _describe(MontyError error) =>
@@ -388,7 +374,8 @@ Future<Map<String, dynamic>> _runExpectError(
 
     return {
       'status': 'warn',
-      'detail': 'Expected error but got value: ${_shape(value)}'
+      'detail':
+          'Expected error but got value: ${_shape(value)}'
           ' — WASM Monty may handle this differently than CPython',
     };
   } on MontyError catch (e) {
@@ -470,8 +457,7 @@ Future<Map<String, dynamic>> _runAsync(Map<String, dynamic> fixture) async {
             snapshot = await call.resume(const ExternalFuture());
           case final FutureSnapshot wait:
             final results = <int, ExternalSettledResult>{
-              for (final id in wait.pendingCallIds)
-                if (answerFor(id) case final result?) id: result,
+              for (final id in wait.pendingCallIds) id: ?answerFor(id),
             };
             if (results.isEmpty) {
               return {
@@ -516,7 +502,8 @@ Map<String, dynamic> _compareResult(
 
     return {
       'status': 'warn',
-      'detail': 'Value: $str'
+      'detail':
+          'Value: $str'
           ' — expected to contain "$expectedContains"'
           ' (WASM Monty behavioral difference)',
     };
@@ -531,7 +518,8 @@ Map<String, dynamic> _compareResult(
 
     return {
       'status': 'warn',
-      'detail': 'Value: $actual'
+      'detail':
+          'Value: $actual'
           ' — expected (sorted): $expected'
           ' (WASM Monty behavioral difference)',
     };
@@ -543,7 +531,8 @@ Map<String, dynamic> _compareResult(
 
   return {
     'status': 'warn',
-    'detail': 'Value: $actual'
+    'detail':
+        'Value: $actual'
         ' — expected: $expected'
         ' (WASM Monty behavioral difference)',
   };

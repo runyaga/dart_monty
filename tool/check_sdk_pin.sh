@@ -14,7 +14,7 @@
 # Usage: bash tool/check_sdk_pin.sh
 # =============================================================================
 set -uo pipefail
-cd "$(git rev-parse --show-toplevel)"
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 PINS=$(grep -hE '^[[:space:]]*sdk:[[:space:]]*[0-9]' .github/workflows/*.y*ml \
   | sed -E 's/^[[:space:]]*sdk:[[:space:]]*([^[:space:]#]+).*/\1/' | sort -u)

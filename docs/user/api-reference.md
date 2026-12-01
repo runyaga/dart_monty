@@ -1,75 +1,208 @@
-# API selection
+# Configure execution
 
-Use `MontyRuntime` when code needs registered Dart capabilities, extensions,
-execution events, or state that persists between calls. Its session mode lets
-the application choose persistent globals or independently scheduled calls.
+`Monty` owns a worker pool. A checkout reserves one interpreter for a
+`MontySession`, and each feed runs code in that session's namespace.
+`Monty.withPool` and `Monty.withSession` close their resources after the
+callback settles. Start with the [walkthrough](getting-started.md) for a
+complete program.
 
-Use core's `Monty` and `MontySession` directly when an application needs only
-pool ownership and session feeds.
+| Scope | Configuration | Purpose |
+|---|---|---|
+| Pool | `backend`, `requestTimeout`, `maxProcesses`, `checkoutTimeout`, `workerLocation` | Backend, worker capacity, acquisition wait, and worker location |
+| Checkout | `ResourceLimits`, `OsPolicy`, `typeCheck`, `printFlushInterval`, `externalModules` | Execution budgets, OS defaults, type checking, and importable host modules |
+| Feed | `inputs`, `externalLookup`, `printCallback`, `mount`, `cwd`, `os`, `skipTypeCheck` | Data, host callbacks, output, mounts, OS handler, and type-check override |
 
-Use `HostFunction` for one Python-callable Dart capability and
-`MontyExtension` when capabilities share attachment, child policy, OS-call
-contributions, or disposal. Use `HostContext.subExecute` for nested Python
-work so a suspended handler does not re-enter its bridge.
+Native pools default to process workers. Browser pools default to Web Workers.
+FFI requires an explicit feed or turn duration. Unsupported backend selections
+raise `MontyBackendException` before acquisition. See
+[deployment](deployment.md) and the [execution model](../reference/execution-model.md).
 
-Use `OSAccess` for an in-memory namespace. Use native mounts only when Python
-must access host-backed files and the deployment can include core's native
-mount library.
+## Bound execution and set OS defaults
 
-The supported declarations are exported from
-[dart_monty.dart](https://github.com/runyaga/dart_monty/blob/main/lib/dart_monty.dart).
-[MontyRuntime](https://github.com/runyaga/dart_monty/blob/main/lib/src/runtime/runtime.dart),
-[HostFunction](https://github.com/runyaga/dart_monty/blob/main/lib/src/host/function.dart),
-[MontyExtension](https://github.com/runyaga/dart_monty/blob/main/lib/src/extension/extension.dart),
-and [BridgeEvent](https://github.com/runyaga/dart_monty/blob/main/lib/src/bridge/event.dart)
-define runtime, capability, extension, and event behavior.
-
-See [Runtime concurrency](../deep-dives/bridge-concurrency.md),
-[Extension system](../deep-dives/extension-system.md), and
-[Failure propagation](../deep-dives/error-hierarchy.md) for cross-call
-guarantees.
-
-## Host modules
-
-The facade exports `ExternalModule`, `Monty`, and `MontyRuntime`. An
-`ExternalModule` gives Python an importable module of host attributes,
-including values, callables, and nested modules. Its constructor makes a
-shallow copy of the attributes; names starting with `_` are protected.
-Optional `stubs` supplies `.pyi` source for type checking. Pass modules through
-`externalModules`, not as ordinary execution inputs.
-
-`Monty.checkout(externalModules:)` and `Monty.withSession(externalModules:)`
-accept a map from module names to `ExternalModule` values or zero-argument
-factories returning modules. A factory may return a future. Core reads the
-map live; successful factory results are cached for the session, and failed
-factories can be retried by the next request.
-
-`MontyRuntime.start(externalModules:)` supplies the map to root sessions:
-the shared session, fresh sessions with `sandbox: true`, and replacement
-sessions after state clearing or session loss. `HostContext.subExecute`
-receives no modules. Sandbox children receive only
-`SandboxExtension.childExternalModules`; they never inherit the parent
-runtime's map. The child map accepts the same module values and factories,
-and defaults to no modules.
+Follows [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/09_session_settings.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
 
-Future<void> main() async {
-  final runtime = await MontyRuntime.start(
-    externalModules: {'settings': ExternalModule({'answer': 42})},
-  );
-  try {
-    final result = await runtime
-        .execute('import settings\nsettings.answer')
-        .result;
-    assert(result.dartValue == 42, 'The module supplies its answer');
-  } finally {
-    await runtime.dispose();
-  }
-}
+Future<void> main() => Monty.withPool(
+  (pool) => pool.withSession(
+    (session) async {
+      final result = await session.feedRun('''
+import datetime, time
+start = time.time()
+time.sleep(30)
+(str(datetime.datetime.now()), time.time() - start, sum(range(10)))
+''');
+      print(result.dartValue);
+    },
+    limits: const ResourceLimits(
+      maxFeedDuration: Duration(seconds: 1),
+      maxMemory: 4 << 20,
+      maxRecursionDepth: 50,
+      maxSuspensions: 20,
+    ),
+    osPolicy: OsPolicy(
+      datetime: DateTimePolicy.fixed(DateTime.utc(2030, 1, 2, 3, 4, 5)),
+      timezone: TimeZonePolicy.utc(),
+      sleep: 'zero',
+      randomStart: RandomStartPolicy.seeded(RandomSeed.integer(BigInt.from(42))),
+    ),
+  ),
+  maxProcesses: 2,
+  checkoutTimeout: const Duration(seconds: 5),
+);
 ```
 
-See core's [ExternalModule API comments](https://github.com/runyaga/dart_monty_core/blob/v0.120.0/lib/src/platform/monty_value_structured.dart#L497),
-[checkout and withSession API comments](https://github.com/runyaga/dart_monty_core/blob/v0.120.0/lib/src/worker/monty.dart#L105),
-and [module divergence and dispatch rules](https://github.com/runyaga/dart_monty_core/blob/v0.120.0/docs/reference/upstream-divergences.md#external-modules-the-dart-model).
+Output: `[2030-01-02 03:04:05, 0.0, 45]`.
+
+`maxFeedDuration` excludes suspension time. `maxTurnDuration` bounds a feed
+or resume turn. `maxSuspensions` and `maxTotalSleep` apply across the entire
+checkout. Host calls, name lookups, and future-resolution waits consume the
+suspension budget. `gcInterval` sets the allocation interval between garbage
+collections.
+
+The OS policy fixes the clock and timezone, selects sleep behavior, and seeds
+random generation. It grants no filesystem access. Supply files through
+[OS handlers or mounts](../reference/os-access.md). `sleepSystemMax` caps one
+system sleep: null keeps the 10-second default, and `uncappedSleep` removes
+the cap.
+
+Interpreter limit errors raise `MontyRuntimeError` and leave the session
+usable. Allocator termination and duration backstops finish the session.
+See [failure handling](../deep-dives/error-hierarchy.md) before retrying work.
+
+## Type-check feeds
+
+Follows [`13_type_check.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/13_type_check.dart).
+
+```dart
+import 'package:dart_monty/dart_monty.dart';
+
+Future<void> main() => Monty.withPool(
+  (pool) => pool.withSession(
+    (session) async {
+      final result = await session.feedRun(
+        'total: float = fetch_price("A1") * 2\ntotal',
+        externalLookup: {
+          'fetch_price': MontyHostFunction(
+            'fetch_price',
+            (_, _) => const MontyFloat(9.5),
+          ),
+        },
+      );
+      print(result.dartValue);
+      try {
+        await session.feedRun('fetch_price(42)');
+      } on MontyTypingError catch (error) {
+        print(
+          error.display().isNotEmpty
+              ? 'type check rejected feed'
+              : 'no diagnostics',
+        );
+      }
+      final unchecked = await session.feedRun('total', skipTypeCheck: true);
+      print(unchecked.dartValue);
+    },
+    typeCheck: true,
+    typeCheckStubs: 'def fetch_price(sku: str) -> float: ...',
+    typeCheckFormat: 'concise',
+  ),
+);
+```
+
+Output:
+
+```text
+19.0
+type check rejected feed
+19.0
+```
+
+The checker sees definitions from earlier feeds. `typeCheckStubs` describes
+host-provided names, including inputs and functions. Stubs supply types, not
+implementations. A rejected feed throws `MontyTypingError` before its code
+runs and leaves the session usable. `display()` returns worker diagnostics
+in the configured format. `skipTypeCheck` bypasses the check for one feed.
+See [host module stubs](../reference/host-modules.md) for imports.
+
+## Capture Python output
+
+Follows [`11_print_callback.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/11_print_callback.dart).
+
+```dart
+import 'package:dart_monty/dart_monty.dart';
+
+Future<void> main() => Monty.withPool(
+  (pool) => pool.withSession((session) async {
+    final text = CollectString(maxBytes: 1024);
+    await session.feedRun(
+      'print("hello")\nprint("world")',
+      printCallback: text.call,
+    );
+    print(text.output.trimRight());
+    final streams = CollectStreams(maxBytes: 1024);
+    await session.feedRun(
+      'import sys\nprint("out")\nprint("err", file=sys.stderr)',
+      printCallback: streams.call,
+    );
+    for (final (stream, fragment) in streams.output) {
+      print('$stream: ${fragment.trimRight()}');
+    }
+  }),
+);
+```
+
+Output:
+
+```text
+hello
+world
+stdout: out
+stderr: err
+```
+
+`printCallback` receives ordered `(stream, text)` fragments. A fragment can
+contain several lines. A callback's future completes before the next fragment
+is delivered. Without a callback, output goes to native standard streams or
+the browser console. `Monty.checkout(printFlushInterval:)` configures print
+flushing.
+
+Process workers can stream output within a turn. Browser and FFI workers
+buffer it until the turn completes. A long uninterrupted turn on those
+backends cannot report live progress through this callback. Collectors cap
+retained UTF-8 bytes with `maxBytes`. `CollectStreams` also charges 64 bytes
+per fragment. Overflow raises `MontyRuntimeError`
+with `MemoryError`. A collector cap does not bound worker-side buffering.
+
+## Choose automatic or manual execution
+
+`feedRun` answers host interactions and returns the final value. `feedStart`
+returns completion or a suspension for the caller to answer. See
+[suspension and restoration](suspend-and-restore.md) for manual driving,
+`dump`, `loadSession`, and `loadSnapshot`.
+
+Supply `MontyHostFunction` values through each feed's `externalLookup`.
+Its const unnamed constructor accepts a callback returning
+`FutureOr<Object?>`. `fn` converts Dart results and validates them for direct
+calls. Methods and OS handlers share this return contract. Fields, properties,
+class attributes and the `convertValue` callback supplied to `ClassType`
+return `Object?`. The conversion hook also accepts nullable input. Null becomes
+Python `None`, existing `MontyValue` objects pass through, and unconvertible
+results raise Python `TypeError`.
+Checkout's live `externalModules` map holds modules or lazy factories.
+Successful factories cache per session. Failed factories retry on the next
+request. See [host functions](../tutorials/host-functions-intro.md) and
+[host modules](../reference/host-modules.md).
+
+Each feed accepts mounts, cwd, and an OS callback. `OSAccess.call` serves
+memory files. `DirectorySource` and `MountDir.fromSource` supply directory
+capabilities on all three transports. Native `MountDir` capabilities expose
+host directories. Mount overlays and write budgets end with each feed.
+
+Pool close refuses new checkouts and closes idle workers. Callers close their
+checked-out sessions. See [concurrency](../deep-dives/session-concurrency.md)
+for active work and close behavior.
+
+Import `package:dart_monty/dart_monty.dart` for the supported API.
+`dart_monty_testing.dart` exports `FakeMontySession`, `FakeAnswer` and the types
+in their public signatures for [host-side tests](../reference/fake-session.md).
