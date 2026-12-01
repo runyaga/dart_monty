@@ -12,8 +12,8 @@ answer. A feed can span several turns because host interaction suspends it.
 This distinction determines queueing, deadlines, callback timing, dumps, and
 close behavior.
 
-[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/src/core/monty_session.dart) defines the complete
-turn and close contract. [`MontySnapshot`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/src/protocol/monty_snapshot.dart)
+[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/monty_session.dart) defines the complete
+turn and close contract. [`MontySnapshot`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/protocol/monty_snapshot.dart)
 defines manual and automatic suspension handling.
 
 ## Choose an isolation boundary
@@ -25,8 +25,8 @@ defines manual and automatic suspension handling.
 | **In-process FFI** | native thread | no | no: duration checks are cooperative |
 
 A memory fault inside a process or browser worker ends that worker. An FFI
-abort can end the host application. [`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/src/core/monty_session.dart)
-defines its session outcome, and [`Monty`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/src/core/monty.dart)
+abort can end the host application. [`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/monty_session.dart)
+defines its session outcome, and [`Monty`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/monty.dart)
 defines worker replacement.
 
 `Monty.isolation` reports `Isolation.process`, `Isolation.webWorker`, or
@@ -41,7 +41,7 @@ An FFI checkout requires `ResourceLimits.maxFeedDuration` or
 worker acquisition. `checkoutTimeout` bounds the wait for pool capacity,
 independently of execution duration limits.
 
-[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/src/core/monty_session.dart) defines the distinct
+[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/monty_session.dart) defines the distinct
 failure paths for worker allocation and interpreter resource limits.
 
 ## Workers isolate interpreter faults
@@ -82,9 +82,9 @@ dedicates one worker to each session. Sessions can therefore run in parallel,
 while one session serializes its turns on its worker. The pool reuses or retires
 a worker after session close.
 
-[`Monty`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/src/core/monty.dart) defines pool ownership, checkout,
+[`Monty`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/monty.dart) defines pool ownership, checkout,
 cleanup, and the nested-checkout hazard. The
-[`Monty.start`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/src/core/monty.dart) defines sizing, waiting,
+[`Monty.start`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/monty.dart) defines sizing, waiting,
 startup, request, and recycling limits.
 
 A session's host module map answers Python imports and caches successful

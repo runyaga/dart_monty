@@ -18,7 +18,7 @@ dependencies:
 Run `dart pub get` after editing `pubspec.yaml`.
 
 Import `package:dart_monty/dart_monty.dart` for the supported API. The
-[export list](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/lib/dart_monty.dart)
+[export list](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/dart_monty.dart)
 contains the application declarations.
 
 Continue with [Run Python from Dart](getting-started.md).

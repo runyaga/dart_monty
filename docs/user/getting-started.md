@@ -29,7 +29,7 @@ dart run bin/main.dart
 
 ## Run an expression
 
-Follows [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/01_one_shot.dart).
+Follows [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/01_one_shot.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -51,7 +51,7 @@ representation.
 
 ## Keep state across feeds
 
-Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/02_stateful.dart).
+Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/02_stateful.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -77,7 +77,7 @@ for conversion and [restoration](suspend-and-restore.md) for saved state.
 
 ## Call a Dart function
 
-Follows [`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/03_externals_and_os.dart).
+Follows [`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/03_externals_and_os.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -113,7 +113,7 @@ lookup ownership and asynchronous callbacks.
 
 ## Supply an in-memory file
 
-Follows [`14_file_io.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/14_file_io.dart).
+Follows [`14_file_io.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/14_file_io.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -143,7 +143,7 @@ for host files and directory sources.
 
 ## Handle a Python error
 
-Follows [`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/08_all_errors.dart).
+Follows [`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/08_all_errors.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -211,7 +211,7 @@ This ordinary Python error leaves the session usable. Worker allocator
 failure also raises `MontyRuntimeError`, but ends the session. See
 [execution failures](../deep-dives/error-hierarchy.md) for recovery rules.
 
-The [combined example](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/example.dart) also demonstrates
+The [combined example](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/example.dart) also demonstrates
 result chaining. Continue with [execution settings](api-reference.md),
 [host functions](../tutorials/host-functions-intro.md),
 [files](../reference/os-access.md), and [suspension and restoration](suspend-and-restore.md).

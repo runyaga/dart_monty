@@ -17,7 +17,7 @@ not cover Dart argument, state, or conversion errors.
 
 ## Catch and format Python errors
 
-Follows [`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/08_all_errors.dart).
+Follows [`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/08_all_errors.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -54,7 +54,7 @@ rendered diagnostics and takes no format argument.
 
 ## Distinguish limits from worker death
 
-Follows [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/09_session_settings.dart).
+Follows [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/09_session_settings.dart).
 
 An interpreter memory limit raises Python `MemoryError` with a traceback and
 leaves the session usable. Worker allocator termination exits with code 65,
@@ -72,7 +72,7 @@ for transport isolation and cooperative FFI limits.
 
 ## Separate host failures from Python failures
 
-Follows [`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/example/core/03_externals_and_os.dart).
+Follows [`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/03_externals_and_os.dart).
 
 A host callback can throw `ExternalException` to select a known Python
 exception. Other Dart throws become Python `Exception`. Python can catch the

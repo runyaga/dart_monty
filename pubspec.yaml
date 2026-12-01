@@ -2,7 +2,7 @@ name: dart_monty
 description: >-
   Sandboxed Python sessions for Dart with process, browser and FFI transports,
   host functions, resource limits, filesystem mounts and interpreter pools.
-version: 0.130.0-rc.1
+version: 0.130.0-rc.2
 homepage: https://github.com/runyaga/dart_monty
 repository: https://github.com/runyaga/dart_monty
 issue_tracker: https://github.com/runyaga/dart_monty/issues

@@ -462,16 +462,19 @@ def run_public(command, args, opener=urllib.request.urlopen, runner=subprocess.r
                                   '/main/release-source.json', opener)
         validate_provenance(release_provenance)
         runs = github_items('/actions/runs?head_sha=' + sha, opener, 'workflow_runs')
-        required = {'Public package checks', 'GitHub Pages', 'Runner check'}
+        # Runs are keyed by workflow file: runner-check runs carry their id in the run name.
+        runner_check = '.github/workflows/runner-check.yaml'
+        required = {'.github/workflows/ci.yaml', '.github/workflows/pages.yaml', runner_check}
         matching = [run for run in runs if run.get('head_sha') == sha and
                     run.get('conclusion') == 'success' and run.get('status') == 'completed']
-        by_name = {run.get('name'): run for run in matching}
-        if not required.issubset(by_name):
+        by_path = {str(run.get('path', '')).split('@', 1)[0]: run for run in matching}
+        if not required.issubset(by_path):
             raise ValueError('successful main CI, Pages and runner checks are incomplete')
         for run in matching:
             jobs = github_items(f'/actions/runs/{run["id"]}/jobs', opener, 'jobs')
+            is_runner_check = str(run.get('path', '')).split('@', 1)[0] == runner_check
             prepublication_runner = (
-                run.get('name') == 'Runner check' and
+                is_runner_check and
                 run.get('event') == 'workflow_dispatch' and
                 run.get('display_title') == f'Runner check {run["id"]}')
             # A disabled consumer job skips before matrix expansion.
@@ -479,7 +482,7 @@ def run_public(command, args, opener=urllib.request.urlopen, runner=subprocess.r
                     prepublication_runner and job.get('name') == 'consumer' and
                     job.get('conclusion') == 'skipped') for job in jobs):
                 raise ValueError('a required public workflow job failed or skipped')
-            if run.get('name') == 'Runner check':
+            if is_runner_check:
                 require_toolchain_lanes(jobs)
         return
     if command == 'assets':

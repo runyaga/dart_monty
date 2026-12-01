@@ -3,7 +3,7 @@
 **dart_monty 0.130.0 · monty 1.3.0**
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/runyaga/dart_monty/v0.130.0-rc.1/docs/assets/dart_monty.jpg" alt="dart_monty" width="280">
+  <img src="https://raw.githubusercontent.com/runyaga/dart_monty/v0.130.0-rc.2/docs/assets/dart_monty.jpg" alt="dart_monty" width="280">
 </p>
 
 [![CI](https://github.com/runyaga/dart_monty/actions/workflows/ci.yaml/badge.svg)](https://github.com/runyaga/dart_monty/actions/workflows/ci.yaml)
@@ -34,8 +34,8 @@ Future<void> main() => Monty.withPool(
 );
 ```
 
-Continue with [Run Python from Dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/user/getting-started.md) for inputs,
-host functions, files, and error handling. [Configure execution](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/user/api-reference.md)
+Continue with [Run Python from Dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/docs/user/getting-started.md) for inputs,
+host functions, files, and error handling. [Configure execution](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/docs/user/api-reference.md)
 covers pool, session, and feed options.
 
 ## Platform support
@@ -43,7 +43,7 @@ covers pool, session, and feed options.
 Native desktop and server targets use process workers by default. The build
 hook installs a verified prebuilt worker when the manifest lists the target.
 Otherwise, supply a worker executable through `workerLocation`. See
-[Installation](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/user/install.md) and [Native worker](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/native-worker.md).
+[Installation](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/docs/user/install.md) and [Native worker](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/docs/native-worker.md).
 
 Release checks cover desktop and server VM on Linux x64 and arm64,
 macOS arm64 and Windows x64, Chrome and Firefox under dart2js and dart2wasm,
@@ -56,16 +56,16 @@ pass their directory URL as `workerLocation`. iOS uses `MontyBackend.ffi`
 with `build_worker: true` under `hooks.user_defines.dart_monty`.
 
 In-process FFI requires a feed or turn duration limit and uses cooperative
-memory checks. See [Deployment](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/user/deployment.md) for backend recipes
-and [Execution model](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/reference/execution-model.md) for fault boundaries.
+memory checks. See [Deployment](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/docs/user/deployment.md) for backend recipes
+and [Execution model](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/docs/reference/execution-model.md) for fault boundaries.
 
 ## Documentation
 
-[Documentation](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/README.md)
+[Documentation](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/docs/README.md)
 
-[Execution API](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/docs/user/api-reference.md)
+[Execution API](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/docs/user/api-reference.md)
 covers the public API and the opt-in testing library.
 
 ## License
 
-The package uses the [MIT License](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.1/LICENSE).
+The package uses the [MIT License](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/LICENSE).
