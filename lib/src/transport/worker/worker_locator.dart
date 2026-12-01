@@ -340,10 +340,10 @@ Future<WorkerLaunch> _packageExecutable(
   final tried = cachePath == null ? packageTried : '$cachePath, $packageTried';
 
   throw spawnError(
-    'No dart_monty worker executable found. Tried: $tried. Build one '
-    'with tool/build_worker.sh, run `dart run` again so the build hook can '
-    'install a published worker, or set workerLocation to the path of a '
-    'worker executable.',
+    'No dart_monty worker executable found. Tried: $tried. Run `dart run` '
+    'again so the build hook can install a published worker, or set '
+    'workerLocation to the path of a worker executable. A repository '
+    'checkout builds one with tool/build_worker.sh.',
   );
 }
 

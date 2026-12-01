@@ -15,3 +15,5 @@
 /requirements-docs.txt
 /requirements-docs.lock
 /lib/src/bin/
+/example/web/
+/dart_test.yaml

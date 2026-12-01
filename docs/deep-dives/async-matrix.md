@@ -6,9 +6,9 @@ as a Python awaitable, or `feedStart` to settle calls manually.
 
 ## Await host calls automatically
 
-This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/03_externals_and_os.dart)
+This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/03_externals_and_os.dart)
 and the pending-call example in
-[06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/06_futures_and_lookups.dart).
+[06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/06_futures_and_lookups.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -50,7 +50,7 @@ for that simpler case. Host-module functions use the same dispatch rules.
 
 ## Settle pending calls manually
 
-This follows [06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/06_futures_and_lookups.dart).
+This follows [06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/06_futures_and_lookups.dart).
 Each `ExternalFuture` keeps its call ID pending. The loop answers one pending
 ID per resume to demonstrate partial settlement and Python exception handling.
 

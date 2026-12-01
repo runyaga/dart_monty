@@ -648,8 +648,8 @@ T _wrappedValue<T extends Object>(Object wrapper) =>
         })
         as T;
 
-/// [ClassType]'s dispatch members, which the session calls (HOST1: internal,
-/// item 68). The public show list leaves this extension out.
+/// [ClassType]'s dispatch members, which the session calls. The public show
+/// list leaves this extension out.
 extension ClassTypeInternal<T extends Object> on ClassType<T> {
   /// The eager class attributes, converted.
   Map<String, Object?> eagerAttributes() => _eagerAttributes();
@@ -665,8 +665,8 @@ extension ClassTypeInternal<T extends Object> on ClassType<T> {
   ) => _callMethod(name, args, kwargs);
 }
 
-/// [ClassInstance]'s dispatch members, which the session calls (HOST1:
-/// internal, item 68). The public show list leaves this extension out.
+/// [ClassInstance]'s dispatch members, which the session calls. The public
+/// show list leaves this extension out.
 extension ClassInstanceInternal<T extends Object> on ClassInstance<T> {
   /// The eager instance attributes, converted.
   Map<String, Object?> eagerAttributes() => _eagerAttributes();

@@ -15,7 +15,7 @@ then tries the verified per-user cache and the package-relative executable.
 AOT applications use self-relaunch when the entrypoint arms it and the bundled
 library resolves. An unresolved worker raises `MontyCrashedError`.
 
-This adapts [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/01_one_shot.dart). Save it as
+This adapts [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/01_one_shot.dart). Save it as
 `bin/main.dart` and pass the worker executable path as its only argument.
 
 ```dart
@@ -83,7 +83,7 @@ Source: `hook/build.dart`, `lib/src/transport/worker/worker_manifest.dart`, `lib
 
 ## Self-relaunch
 
-Follows [`example.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/example.dart). Call
+Follows [`example.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/example.dart). Call
 `runMontyWorkerIfChild(args)` as the first application operation.
 Save this complete entrypoint as `bin/main.dart`:
 
@@ -161,8 +161,8 @@ with a valid signature.
 
 The hook installs a manifest-selected archive into a per-user cache. A
 manifest with an empty targets map installs no prebuilt worker.
-[`workerCacheRoot`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/transport/worker/worker_cache.dart) defines
-cache placement, and [`WorkerFingerprint`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/transport/worker/worker_fingerprint.dart)
+[`workerCacheRoot`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/transport/worker/worker_cache.dart) defines
+cache placement, and [`WorkerFingerprint`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/transport/worker/worker_fingerprint.dart)
 defines its fingerprint.
 
 ## Downloaded workers

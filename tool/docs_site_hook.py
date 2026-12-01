@@ -1,6 +1,6 @@
 """Create legacy documentation routes after Zensical builds the site."""
 
-from html import escape
+from html import escape, unescape
 import json
 import os
 import gzip
@@ -242,6 +242,27 @@ def check_endpoints(root, docs='docs'):
         raise FileNotFoundError('missing documentation endpoints: ' + ', '.join(missing))
 
 
+def add_social_meta(root):
+    """Add the Open Graph tags that link previews read, with the logo as the image."""
+    _, site_url, _ = site_identity()
+    image = site_url + 'assets/dart_monty.jpg'
+    for page in Path(root).rglob('*.html'):
+        content = page.read_text(encoding='utf-8')
+        if 'property="og:image"' in content or '</head>' not in content:
+            continue
+        values = [('og:type', 'website'), ('og:site_name', 'dart_monty'), ('og:image', image)]
+        for prop, pattern in (('og:title', r'<title>(.*?)</title>'),
+                              ('og:description', r'<meta name="description" content="([^"]*)"'),
+                              ('og:url', r'<link rel="canonical" href="([^"]*)"')):
+            match = re.search(pattern, content, re.S)
+            if match:
+                values.append((prop, unescape(match.group(1)).strip()))
+        tags = ''.join(f'<meta property="{prop}" content="{escape(value, quote=True)}">\n'
+                       for prop, value in values)
+        tags += '<meta name="twitter:card" content="summary">\n'
+        page.write_text(content.replace('</head>', tags + '</head>', 1), encoding='utf-8')
+
+
 def main():
     import argparse
 
@@ -253,6 +274,7 @@ def main():
         retarget_site(args.site_dir)
         return
     build_site_routes(args.site_dir)
+    add_social_meta(args.site_dir)
     check_endpoints(args.site_dir)
 
 

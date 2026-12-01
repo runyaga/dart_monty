@@ -6,7 +6,7 @@ Python imports. Register modules with `externalModules` on `withSession` or
 
 ## Import a module
 
-This follows [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/15_host_module.dart).
+This follows [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/15_host_module.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -41,7 +41,7 @@ their converted contents.
 
 ## Register nested modules
 
-This also follows [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/15_host_module.dart).
+This also follows [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/15_host_module.dart).
 A nested `ExternalModule` becomes a submodule under its parent's dotted path.
 
 ```dart
@@ -146,7 +146,7 @@ Built-in modules such as `json` and `math` resolve inside the interpreter.
 routes those sleeps to mounts and the OS handler. Other OS calls also reach
 mounts before the fallback handler. See [OS access](os-access.md).
 
-[15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/15_host_module.dart) also demonstrates
+[15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/15_host_module.dart) also demonstrates
 module identity, protected attributes, invalid names and host exceptions.
 See [Suspend and restore execution](../user/suspend-and-restore.md) for restored
 bindings, debugger examples and durable workflows.
