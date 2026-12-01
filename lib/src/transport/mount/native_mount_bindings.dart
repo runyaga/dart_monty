@@ -229,8 +229,10 @@ NativeMountBindings _packageBindings(
 
   throw UnsupportedError(
     'MountDir needs the native mount service. Set hooks: user_defines: '
-    'dart_monty: build_worker: true in the root pubspec, '
-    'or run tool/build_worker.sh for this package checkout.',
+    'dart_monty: build_worker: true in the root pubspec. '
+    'https://runyaga.github.io/dart_monty/user/deployment.html lists the '
+    'targets that install a prebuilt library and those that build it '
+    'from source.',
   );
 }
 

@@ -6,7 +6,7 @@ and subtype matching when Python type distinctions matter.
 
 ## Convert data and inspect results
 
-Follows [`07_all_values.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/07_all_values.dart).
+Follows [`07_all_values.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/07_all_values.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -68,7 +68,7 @@ projections. Use `MontyBigInt` explicitly for a Dart `BigInt`.
 
 ## Read Python class instances
 
-Follows [`10_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/10_dataclasses.dart).
+Follows [`10_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/10_dataclasses.dart).
 A Python instance arrives as `MontyClassProxy`. Its `classType` identifies
 the class, `id` identifies the instance, and `attrs` contains its
 attributes. Construct application objects explicitly.
@@ -111,7 +111,7 @@ register Dart methods with Python.
 
 ## Expose a Dart object
 
-Follows [`20_host_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/20_host_dataclasses.dart).
+Follows [`20_host_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/20_host_dataclasses.dart).
 `HostClass` declares fields, properties, methods, and construction.
 `ClassType` and `ClassInstance` expose only the members allowed by their
 policies. These wrappers grant access to live Dart objects.

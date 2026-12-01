@@ -46,7 +46,7 @@ item
 ```
 
 Generated code should rely only on failures documented by the application.
-[Host dispatch](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/host_answers.dart)
+[Host dispatch](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/host_answers.dart)
 defines error translation.
 
 ## Filesystem

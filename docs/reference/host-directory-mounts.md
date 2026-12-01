@@ -2,14 +2,14 @@
 
 `MountDir` maps an opened native host directory to a virtual path. Import
 `package:dart_monty/dart_monty.dart` to use it and `OSAccess`.
-[`DirectorySource`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/mount/directory_source.dart) holds a
+[`DirectorySource`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/mount/directory_source.dart) holds a
 directory tree in memory, and `MountDir.fromSource` maps that tree to a
 virtual path on process, FFI and browser transports. See
 [In-memory directory sources](#in-memory-directory-sources).
 
 ## A mount reads a host directory
 
-This follows [12_mount_dir.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/12_mount_dir.dart).
+This follows [12_mount_dir.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/12_mount_dir.dart).
 The example mounts a host directory and reads it through the sandbox. An OS
 handler answers calls outside the mount. Native mount setup is described in
 [Platforms and discovery](#platforms-and-discovery).
@@ -57,17 +57,17 @@ Overlay writes remain visible within their feed and leave the host files unchang
 
 ## Construction and lifetime
 
-[`MountDir`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/mount/mount_dir.dart) defines construction,
+[`MountDir`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/mount/mount_dir.dart) defines construction,
 capability ownership, access modes, budgets, close behavior, and finalization.
 
 ## In-memory directory sources
 
-[`DirectorySource`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/mount/directory_source.dart) holds a
+[`DirectorySource`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/mount/directory_source.dart) holds a
 directory tree in memory. It is exported by
 `package:dart_monty/dart_monty.dart`.
 
-This follows [19_browser_directory_source.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/19_browser_directory_source.dart)
-and [13_browser_mounts.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/13_browser_mounts.dart).
+This follows [19_browser_directory_source.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/19_browser_directory_source.dart)
+and [13_browser_mounts.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/13_browser_mounts.dart).
 The read-write mount retains Python writes in the source.
 
 ```dart
@@ -146,7 +146,7 @@ storage bound is checked before the source copies anything.
 Construction copies the caller's collections and bytes. A tree copies the
 bytes again and publishes unmodifiable collections, so a later change to the
 caller's map or buffer cannot reach the tree. A
-[`DirectoryTree`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/protocol/mount/directory_tree.dart)
+[`DirectoryTree`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/protocol/mount/directory_tree.dart)
 maps each file path to its bytes and lists the directory paths. Tree paths are
 canonical root-relative paths, the root directory is `''`, and every parent
 directory appears in the tree.
@@ -181,7 +181,7 @@ that budget fails with `MemoryError`.
 Mixed native/source mount lists raise
 `TransportFeatureNotYetSupportedException` with feature
 `browser-directory-mounts` before acquisition or execution. Native-only
-mounts use [`MountDir`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/mount/mount_dir.dart) with its
+mounts use [`MountDir`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/mount/mount_dir.dart) with its
 `hostPath`. The refusal names the resolved transport, including `ffi` for
 an FFI session. OPFS and user directory selection are separate capabilities.
 
@@ -194,18 +194,18 @@ The caller closes session-owned mounts and sources after interpreter work ends.
 Each feed receives its mounts explicitly. Source storage and OS callbacks run
 in the isolate that owns the session. Python runs in the selected interpreter.
 
-[19_browser_directory_source.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/19_browser_directory_source.dart) builds a source, reads its
-tree and closes it. [13_browser_mounts.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/13_browser_mounts.dart) shows the three
+[19_browser_directory_source.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/19_browser_directory_source.dart) builds a source, reads its
+tree and closes it. [13_browser_mounts.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/13_browser_mounts.dart) shows the three
 modes on process, FFI and browser transports.
 
 ## Routing, snapshots and cwd
 
-[`MontySession.feedRun`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/monty_session.dart),
-[`OsHandler`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/host_answers.dart), and
-[`FunctionSnapshot.resumeAuto`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/protocol/monty_snapshot.dart)
+[`MontySession.feedRun`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/monty_session.dart),
+[`OsHandler`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/host_answers.dart), and
+[`FunctionSnapshot.resumeAuto`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/protocol/monty_snapshot.dart)
 define routing and suspension behavior.
 
-[`MontySession.loadSnapshot`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/monty_session.dart) defines
+[`MontySession.loadSnapshot`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/monty_session.dart) defines
 how restored feeds receive new mount capabilities and preserve session state.
 The same declaration defines working-directory establishment and validation.
 
@@ -217,11 +217,11 @@ before it type checks a feed, before the mount sees them. See
 ## Platforms and discovery
 
 The class and session signatures compile on every backend.
-[`MountDir`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/mount/mount_dir.dart) defines native-only
-construction behavior. [`OSAccess`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/mount/os_access.dart) remains
+[`MountDir`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/mount/mount_dir.dart) defines native-only
+construction behavior. [`OSAccess`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/mount/os_access.dart) remains
 available on browser backends.
 
-[`MountDir`](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/lib/src/core/mount/mount_dir.dart) defines native service
+[`MountDir`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/mount/mount_dir.dart) defines native service
 discovery and constructor failure behavior.
 
 Sandbox filesystem exceptions retain upstream types and messages. Mixed-list

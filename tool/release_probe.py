@@ -470,7 +470,9 @@ def run_public(command, args, opener=urllib.request.urlopen, runner=subprocess.r
         by_path = {str(run.get('path', '')).split('@', 1)[0]: run for run in matching}
         if not required.issubset(by_path):
             raise ValueError('successful main CI, Pages and runner checks are incomplete')
-        for run in matching:
+        # Release runs on a tagged merge commit are not part of the merge's checks.
+        for run in [run for run in matching
+                    if str(run.get('path', '')).split('@', 1)[0] in required]:
             jobs = github_items(f'/actions/runs/{run["id"]}/jobs', opener, 'jobs')
             is_runner_check = str(run.get('path', '')).split('@', 1)[0] == runner_check
             prepublication_runner = (

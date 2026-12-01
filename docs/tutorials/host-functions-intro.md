@@ -8,8 +8,8 @@ pass through. An unconvertible result raises Python `TypeError`.
 
 ## Validate positional and keyword arguments
 
-This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/03_externals_and_os.dart),
-with argument validation from [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/15_host_module.dart).
+This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/03_externals_and_os.dart),
+with argument validation from [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/15_host_module.dart).
 The callback accepts one integer and an optional integer `factor` keyword.
 
 ```dart
@@ -59,7 +59,7 @@ Dart as `MontyRuntimeError`. See [Execution failures](../deep-dives/error-hierar
 
 ## Return a Dart future
 
-This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0-rc.2/example/core/03_externals_and_os.dart).
+This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/03_externals_and_os.dart).
 An unmarked callback can perform asynchronous Dart work. The driver awaits its
 future before returning the value to Python, so Python calls it without `await`.
 
