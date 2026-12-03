@@ -1,8 +1,8 @@
 # Execution model and its fault boundary
 
-`dart_monty` runs each session in a child process, a Web Worker, or a native
-thread inside the host process. `Monty.start(backend:)` selects the
-transport at pool startup. The default is a process worker on native
+`dart_monty` runs each session in a child process, a Web Worker, a native
+thread inside the host process, or an in-process WASM instance.
+`Monty.start(backend:)` selects the transport at pool startup. The default is a process worker on native
 platforms and a Web Worker in browsers.
 
 ## Feeds and protocol turns have different boundaries
@@ -12,8 +12,8 @@ answer. A feed can span several turns because host interaction suspends it.
 This distinction determines queueing, deadlines, callback timing, dumps, and
 close behavior.
 
-[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/core/monty_session.dart) defines the complete
-turn and close contract. [`MontySnapshot`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/protocol/monty_snapshot.dart)
+[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.140.0/lib/src/core/monty_session.dart) defines the complete
+turn and close contract. [`MontySnapshot`](https://github.com/runyaga/dart_monty/blob/v0.140.0/lib/src/protocol/monty_snapshot.dart)
 defines manual and automatic suspension handling.
 
 ## Choose an isolation boundary
@@ -25,12 +25,12 @@ defines manual and automatic suspension handling.
 | **In-process FFI** | native thread | no | no: duration checks are cooperative |
 
 A memory fault inside a process or browser worker ends that worker. An FFI
-abort can end the host application. [`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/core/monty_session.dart)
-defines its session outcome, and [`Monty`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/core/monty.dart)
+abort can end the host application. [`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.140.0/lib/src/core/monty_session.dart)
+defines its session outcome, and [`Monty`](https://github.com/runyaga/dart_monty/blob/v0.140.0/lib/src/core/monty.dart)
 defines worker replacement.
 
-`Monty.isolation` reports `Isolation.process`, `Isolation.webWorker`, or
-`Isolation.none` for the selected transport. It is fixed for the pool.
+`Monty.isolation` reports `Isolation.process`, `Isolation.webWorker`,
+`Isolation.none`, or `Isolation.wasm` for the selected transport. It is fixed for the pool.
 The `MontySession.workerPid` getter reports a process
 worker PID and returns null for web and FFI sessions. It also returns null
 after the session finishes and while a protocol turn is in flight.
@@ -41,7 +41,7 @@ An FFI checkout requires `ResourceLimits.maxFeedDuration` or
 worker acquisition. `checkoutTimeout` bounds the wait for pool capacity,
 independently of execution duration limits.
 
-[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/core/monty_session.dart) defines the distinct
+[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.140.0/lib/src/core/monty_session.dart) defines the distinct
 failure paths for worker allocation and interpreter resource limits.
 
 ## Workers isolate interpreter faults
@@ -53,12 +53,15 @@ killed until that call returns.
 
 ## Limits and deadlines use different failure paths
 
+Try it live: [sandbox and worker pool](https://runyaga.github.io/dart_monty/demos/index.html).
+
 `ResourceLimits` configures cooperative interpreter limits. A memory limit
 raises `MontyRuntimeError` with Python `MemoryError` and a traceback, while
 cooperative duration limits raise Python `TimeoutError`. These failures leave
 the session usable. Suspension and total-sleep budgets span the checkout.
 Feed duration excludes suspensions, and turn duration bounds each run or
-resume. See the [settings example](../user/api-reference.md#bound-execution-and-set-os-defaults).
+resume. See the [settings example](../user/api-reference.md#bound-execution-and-set-os-defaults)
+and the [default limits](../user/api-reference.md#default-limits).
 
 Process and web transports also enforce an allocator boundary. Allocator
 termination raises `MontyRuntimeError` with `MemoryError`, no traceback, and
@@ -82,9 +85,9 @@ dedicates one worker to each session. Sessions can therefore run in parallel,
 while one session serializes its turns on its worker. The pool reuses or retires
 a worker after session close.
 
-[`Monty`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/core/monty.dart) defines pool ownership, checkout,
+[`Monty`](https://github.com/runyaga/dart_monty/blob/v0.140.0/lib/src/core/monty.dart) defines pool ownership, checkout,
 cleanup, and the nested-checkout hazard. The
-[`Monty.start`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/core/monty.dart) defines sizing, waiting,
+[`Monty.start`](https://github.com/runyaga/dart_monty/blob/v0.140.0/lib/src/core/monty.dart) defines sizing, waiting,
 startup, request, and recycling limits.
 
 A session's host module map answers Python imports and caches successful

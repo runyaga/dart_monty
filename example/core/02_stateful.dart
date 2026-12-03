@@ -11,28 +11,36 @@
 // Covers: Monty.start, checkout, feedRun, inputs, dump, loadSession,
 //         session isolation, close.
 //
+// Docs: https://runyaga.github.io/dart_monty/user/getting-started.html#keep-state-across-feeds
 // Run: dart run example/core/02_stateful.dart
 
 import 'package:dart_monty/dart_monty.dart';
 
 Future<void> main() async {
+  // Two workers: the original session stays checked out while restored opens.
   final monty = await Monty.start(maxProcesses: 2);
   try {
     final session = await monty.checkout();
     try {
       // ── State persists across feeds ───────────────────────────────────────
+      // feedRun returns the final expression as a MontyValue. Assignments and
+      // function definitions return MontyNone(). Integers print as MontyInt(n).
+      // MontyValue equality compares represented values.
       await session.feedRun('x = 10');
       await session.feedRun('y = 20');
-      final r = await session.feedRun('x + y');
-      print('x + y = $r');
-      _check(r == const MontyInt(30), 'x + y');
+      final sum = await session.feedRun('x + y');
+      print('x + y = $sum');
+      _check(sum == const MontyInt(30), 'x + y');
 
       await session.feedRun('def square(n): return n * n');
-      final sq = await session.feedRun('square(7)');
-      print('square(7) = $sq');
-      _check(sq == const MontyInt(49), 'square(7)');
+      final squared = await session.feedRun('square(7)');
+      print('square(7) = $squared');
+      _check(squared == const MontyInt(49), 'square(7)');
 
-      // ── Inputs are bound as globals ───────────────────────────────────────
+      // ── Inputs bind persistent Python globals, replacing existing names ───
+      // sum is a Python builtin.
+      // fromDart converts the Dart list to a Python list of integers, and
+      // inputs binds it to numbers before the code runs.
       await session.feedRun(
         'total = sum(numbers)',
         inputs: {
@@ -45,7 +53,10 @@ Future<void> main() async {
 
       // ── dump / loadSession ────────────────────────────────────────────────
       await session.feedRun('counter = 2');
+      // dump leaves this session usable and captures its state at this point.
+      // Later mutations do not change saved: counter = 2 and square stay.
       final saved = await session.dump();
+      // Prints: dump: <n> bytes (n varies with the library version)
       print('dump: ${saved.length} bytes');
 
       await session.feedRun('counter += 100'); // changes this session only
@@ -54,8 +65,8 @@ Future<void> main() async {
       _check(mutated == const MontyInt(102), 'mutated');
 
       // Restore into a fresh session: it starts where the dump was taken.
-      final restored = await monty.checkout();
-      try {
+      // This checkout needs the second worker because session is still open.
+      await monty.withSession((restored) async {
         await restored.loadSession(saved);
         final counter = await restored.feedRun('counter');
         print('restored: $counter');
@@ -64,16 +75,17 @@ Future<void> main() async {
           await restored.feedRun('square(3)') == const MontyInt(9),
           'restored function',
         );
-      } finally {
-        await restored.close();
-      }
+      });
     } finally {
       await session.close();
     }
 
     // ── Sessions are isolated ───────────────────────────────────────────────
-    final other = await monty.withSession(
-      (s) => s.feedRun('''
+    // A new session does not inherit the previous session's globals.
+    // withSession awaits its callback, returns the result, then closes.
+    // An undefined name lookup raises Python's builtin NameError.
+    final seesX = await monty.withSession(
+      (session) => session.feedRun('''
 try:
     x
     seen = True
@@ -82,8 +94,10 @@ except NameError:
 seen
 '''),
     );
-    print('a new session sees x: $other');
-    _check(other == const MontyBool(false), 'isolation');
+    // Python False becomes MontyBool(false), so this prints
+    // a new session sees x: MontyBool(false)
+    print('a new session sees x: $seesX');
+    _check(seesX == const MontyBool(false), 'isolation');
   } finally {
     await monty.close();
   }

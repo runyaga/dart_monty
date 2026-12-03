@@ -1,6 +1,16 @@
 /// Algorithm Visualizer: runs Python sorting algorithms step-by-step via
-/// `yield_state(...)` host-call suspensions, including mid-sort `.monty`
-/// snapshot download and resume.
+/// `yield_state(...)` host-call suspensions, including mid-sort
+/// `call.dump()` and `session.loadSnapshot()` resume.
+///
+/// Run with `web/visualizer.html`, which supplies the JavaScript callbacks
+/// below and starts each sort through `waitForStart`. The Python templates are
+/// in `web/examples.json` with setup `visualizer`. The `algorithm` field
+/// supplies the display title and `code` supplies the program that runs.
+///
+/// Suspended snapshot bytes need `loadSnapshot`. Idle `session.dump()` bytes,
+/// as in the snapshots demo, need `loadSession`. The `.monty` files of the two
+/// demos are not interchangeable and the wrong loader throws `StateError`.
+/// See https://github.com/runyaga/dart_monty/blob/main/docs/user/suspend-and-restore.md.
 library;
 
 import 'dart:convert';
@@ -8,9 +18,12 @@ import 'dart:js_interop';
 import 'dart:math';
 
 import 'package:dart_monty/dart_monty.dart';
+import 'package:web_example/demo_bridge.dart';
 import 'package:web_example/demo_pool.dart';
 import 'package:web_example/demo_ready.dart';
 
+// Unlike `SnapshotsDemo` and `VfsDemo`, this page supplies global callbacks
+// and a `waitForStart` request loop instead of an object of async actions.
 @JS('onVisualizerReady')
 external void _onReady();
 
@@ -61,10 +74,32 @@ const _algorithmNames = {
   'sleep': 'Sleep Sort',
 };
 
+// 100000 raises the default suspension limit of 1000 for sorting steps.
+// Duration and memory are uncapped, so a loop without suspensions can occupy
+// the worker indefinitely.
 const _sortLimits = ResourceLimits(maxSuspensions: 100000);
 
-Map<String, Object?> _parseConfig(String json) =>
-    jsonDecode(json) as Map<String, Object?>;
+typedef _SortConfig = ({
+  String? resumeBase64,
+  String algorithm,
+  String code,
+  int size,
+  int runId,
+  bool descending,
+});
+
+_SortConfig _parseConfig(String json) {
+  final config = decodeJsonObject(json);
+
+  return (
+    resumeBase64: jsonOptionalString(config, 'resumeBase64'),
+    algorithm: jsonStringField(config, 'algorithm', 'bubble'),
+    code: jsonStringField(config, 'code'),
+    size: jsonIntField(config, 'size', 25),
+    runId: jsonIntField(config, 'runId', 0),
+    descending: config['descending'] == true,
+  );
+}
 
 List<int> _generateArray(int size, {bool descending = false}) {
   if (descending) return List.generate(size, (i) => size - i);
@@ -78,35 +113,21 @@ JSArray<JSNumber> _toJsArray(List<Object?> list) => [
     if (item is num) item.toJS,
 ].toJS;
 
-Future<MontySnapshot> _resumeAutoSnapshot(MontySnapshot snapshot) =>
-    switch (snapshot) {
-      final FunctionSnapshot call => call.resumeAuto(),
-      final NameLookupSnapshot lookup => lookup.resumeAuto(),
-      final FutureSnapshot wait => wait.resumeAuto(),
-      MontyComplete() => throw StateError('unreachable'),
-    };
-
+/// Reads the positional arguments `(list, int, int, str)` of `yield_state`.
+/// The templates use the actions `compare`, `swap` and `done`.
 ({List<Object?> arr, int i, int j, String action})? _parseYieldArgs(
   List<MontyValue> args,
-) {
-  if (args case [
-    final rawArr,
-    final rawI,
-    final rawJ,
-    final rawAction,
+) => switch (args) {
+  [
+    MontyValue(dartValue: final List<Object?> arr),
+    MontyInt(value: final i),
+    MontyInt(value: final j),
+    MontyString(value: final action),
     ...,
-  ]) {
-    final arr = rawArr.dartValue;
-    final i = rawI.dartValue;
-    final j = rawJ.dartValue;
-    final action = rawAction.dartValue;
-    if (arr is List<Object?> && i is int && j is int && action is String) {
-      return (arr: arr, i: i, j: j, action: action);
-    }
-  }
-
-  return null;
-}
+  ] =>
+    (arr: arr, i: i, j: j, action: action),
+  _ => null,
+};
 
 bool _haltIfStopped(JSNumber jsRunId) {
   if (!_isStopped(jsRunId).toDart) return false;
@@ -126,73 +147,108 @@ Future<bool> _driveSortLoop(MontySnapshot initial, int runId) async {
   var snapshot = initial;
   while (snapshot is! MontyComplete) {
     if (_haltIfStopped(jsRunId)) return false;
-    if (snapshot is! FunctionSnapshot ||
-        snapshot.functionName != 'yield_state') {
-      snapshot = await _resumeAutoSnapshot(snapshot);
-      continue;
-    }
-    final step = _parseYieldArgs(snapshot.args);
-    if (step == null) return false;
-    final jsArr = _toJsArray(step.arr);
-    _onStep(jsArr, step.i.toJS, step.j.toJS, step.action.toJS, jsRunId);
+    switch (snapshot) {
+      case final FunctionSnapshot call when call.functionName == 'yield_state':
+        final step = _parseYieldArgs(call.args);
+        if (step == null) {
+          _onError('yield_state expects (list, int, int, str)'.toJS, jsRunId);
 
-    if (step.action == 'done') {
-      _onDone(jsArr, jsRunId);
+          return false;
+        }
+        final jsArr = _toJsArray(step.arr);
+        _onStep(jsArr, step.i.toJS, step.j.toJS, step.action.toJS, jsRunId);
 
-      return true;
-    }
-    if (_isSnapshotRequested(jsRunId).toDart) {
-      final bytes = await snapshot.dump();
-      _onSnapshot(base64Encode(bytes).toJS, bytes.length.toJS, jsRunId);
+        if (step.action == 'done') {
+          // `done` ends the visualizer without resuming this call, so Python
+          // code after it never runs. `withSession` closes the suspended
+          // session. Without a `done` step, `MontyComplete` supplies the list.
+          _onDone(jsArr, jsRunId);
 
-      return false;
+          return true;
+        }
+        if (_isSnapshotRequested(jsRunId).toDart) {
+          final bytes = await call.dump();
+          _onSnapshot(base64Encode(bytes).toJS, bytes.length.toJS, jsRunId);
+
+          return false;
+        }
+        if (await _delayThenStopped(jsRunId)) return false;
+        snapshot = await call.resume(const ExternalReturnValue(MontyNone()));
+      case final FunctionSnapshot call:
+        // Function, name-lookup and future suspensions of other names use the
+        // package's automatic handlers.
+        snapshot = await call.resumeAuto();
+      case final NameLookupSnapshot lookup:
+        snapshot = await lookup.resumeAuto();
+      case final FutureSnapshot wait:
+        snapshot = await wait.resumeAuto();
+      case MontyComplete():
+        break;
     }
-    if (await _delayThenStopped(jsRunId)) return false;
-    snapshot = await snapshot.resume(const ExternalReturnValue(MontyNone()));
   }
-  final value = snapshot.output.dartValue;
-  _onDone(_toJsArray(value is List<Object?> ? value : const []), jsRunId);
+  // `output` is the value of the last Python expression as a `MontyValue`, or
+  // `MontyNone()` when the code ends in a statement. A template that ends in
+  // the sorted list yields a `MontyList`.
+  final output = switch (snapshot.output) {
+    MontyValue(dartValue: final List<Object?> items) => items,
+    _ => const <Object?>[],
+  };
+  _onDone(_toJsArray(output), jsRunId);
 
   return true;
 }
 
-String _sortTitle(Map<String, Object?> config) {
-  final resume = config['resumeBase64'] as String?;
+String _sortTitle(_SortConfig config) {
+  final resume = config.resumeBase64;
   if (resume != null && resume.isNotEmpty) return 'Resumed .monty Sort';
-  final algorithm = config['algorithm'] as String? ?? 'bubble';
 
-  return _algorithmNames[algorithm] ?? algorithm;
+  return _algorithmNames[config.algorithm] ?? config.algorithm;
 }
 
 Future<MontySnapshot> _startOrRestoreSort(
   MontySession session,
-  Map<String, Object?> config,
+  _SortConfig config,
 ) {
-  final resumeBase64 = config['resumeBase64'] as String?;
+  final resumeBase64 = config.resumeBase64;
   if (resumeBase64 != null && resumeBase64.isNotEmpty) {
+    // Restoring re-announces the saved suspension, so `_driveSortLoop` draws
+    // and counts that step again before it resumes.
     return session.loadSnapshot(base64Decode(resumeBase64));
   }
-  final size = (config['size'] as num?)?.toInt() ?? 25;
-  final template = config['code'] as String? ?? '';
-  final arr = _generateArray(size, descending: config['descending'] == true);
+  final arr = _generateArray(config.size, descending: config.descending);
 
-  return session.feedStart(template.replaceAll('INPUT_ARRAY', arr.toString()));
+  // `INPUT_ARRAY` is replaced in the source text before execution. It is not
+  // an `inputs:` binding. The feed installs no `printCallback`, so Python
+  // printing goes to the platform default sink, the browser console on web.
+  // `feedStart` exposes suspensions so Dart can draw each step. A direct call
+  // to the undefined global `yield_state` suspends as a `FunctionSnapshot`
+  // without registration. It resumes with `MontyNone`. Other suspensions use
+  // `resumeAuto`, and an unresolved call such as `other_fn(1)` raises
+  // `NameError`. See
+  // https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#host-calls-without-registration.
+  return session.feedStart(
+    config.code.replaceAll('INPUT_ARRAY', arr.toString()),
+  );
 }
 
-Future<void> _runSort(Monty pool, Map<String, Object?> config) async {
-  final size = (config['size'] as num?)?.toInt() ?? 25;
-  final runId = (config['runId'] as num?)?.toInt() ?? 0;
-  final jsRunId = runId.toJS;
-  _onSortStarted(_sortTitle(config).toJS, size.toJS, jsRunId);
-
+Future<void> _runSort(Monty pool, String configJson) async {
+  JSNumber? jsRunId;
   try {
+    final config = _parseConfig(configJson);
+    jsRunId = config.runId.toJS;
+    _onSortStarted(_sortTitle(config).toJS, config.size.toJS, jsRunId);
+
+    // The session lasts for one sort or pause. Leaving the callback closes it,
+    // including any suspended computation.
     await pool.withSession(limits: _sortLimits, (session) async {
       final initial = await _startOrRestoreSort(session, config);
-      await _driveSortLoop(initial, runId);
+      await _driveSortLoop(initial, config.runId);
     });
   } on MontyError catch (e) {
-    _onError('${e.exception.excType}: ${e.exception.message}'.toJS, jsRunId);
-  } on Object catch (e) {
+    _onError(formatDemoError(e).toJS, jsRunId);
+  } on FormatException catch (e) {
+    _onError('Invalid snapshot or config: $e'.toJS, jsRunId);
+  } on Exception catch (e) {
     _onError('Exception: $e'.toJS, jsRunId);
   }
 }
@@ -200,8 +256,9 @@ Future<void> _runSort(Monty pool, Map<String, Object?> config) async {
 Future<void> main() async {
   final Monty pool;
   try {
+    // The loop awaits one sort at a time, so one session is in use at once.
     pool = await startDemoPool();
-  } on Object catch (e) {
+  } on Exception catch (e) {
     _onError('Failed to start the Monty worker: $e'.toJS);
     montyDemoFailed('visualizer', 'Monty.start failed: $e');
 
@@ -211,8 +268,12 @@ Future<void> main() async {
   _onReady();
   montyDemoReady('visualizer');
 
-  while (true) {
-    final configJson = (await _waitForStart().toDart).toDart;
-    await _runSort(pool, _parseConfig(configJson));
+  try {
+    while (true) {
+      final configJson = (await _waitForStart().toDart).toDart;
+      await _runSort(pool, configJson);
+    }
+  } finally {
+    await pool.close();
   }
 }

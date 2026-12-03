@@ -6,12 +6,15 @@
 // Python's open() builtin, with read, write and append modes, binary mode
 // and `with open(...) as f:`, goes through the same OsHandler as pathlib.
 // Here OSAccess serves it. OS errors reach Python as their
-// real exception classes, so scripts catch FileNotFoundError or
-// PermissionError by name.
+// real exception classes, so scripts catch errors such as
+// FileNotFoundError or IsADirectoryError by name.
 //
 // Covers: open() read/write/append, `with open(...)`, binary mode, typed
 //         OS exceptions, the MontyFileHandle value.
 //
+// Docs: https://runyaga.github.io/dart_monty/reference/os-access.html#read-write-and-append
+// Setup and how results print:
+// https://runyaga.github.io/dart_monty/user/getting-started.html
 // Run: dart run example/core/14_file_io.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -33,8 +36,15 @@ Future<void> _readWriteAppend(MontySession session) async {
   print('\n── open(): read / write / append ──');
 
   final poem = MemoryFile('/data/poem.txt', 'roses are red\n');
+  // OSAccess builds a virtual filesystem from these files and their parent
+  // directories. It reads no host files. Passing os: os.call connects a feed
+  // to it. Writes update the supplied MemoryFile objects, so reusing os keeps
+  // their contents across feeds.
   final os = OSAccess(files: [poem]);
 
+  // feedRun returns the value of the last expression as a MontyValue, or
+  // MontyNone() when the code ends in a statement. The switch below extracts
+  // the wrapped string. MontyString and MontyBytes compare by content.
   final read = await session.feedRun(
     '''
 f = open("/data/poem.txt")
@@ -44,7 +54,11 @@ text
 ''',
     os: os.call,
   );
-  print('read:     ${(read.dartValue?.toString() ?? 'null').trim()}');
+  final readText = switch (read) {
+    MontyString(:final value) => value,
+    _ => throw StateError('expected a string, got $read'),
+  };
+  print('read:     ${readText.trim()}');
   _check(read == const MontyString('roses are red\n'), 'read');
 
   // 'w' truncates, then each write appends within the same handle.
@@ -57,8 +71,11 @@ f.close()
 ''',
     os: os.call,
   );
-  final rewritten = poem.content as String;
-  print('rewrote:  ${rewritten.trim().split("\n")}');
+  final rewritten = switch (poem.content) {
+    final String text => text,
+    final other => throw StateError('expected text content, got $other'),
+  };
+  print('rewrote:  ${rewritten.trim().split('\n')}');
   _check(rewritten == 'violets are blue\nmonty runs python\n', 'w');
 
   // 'a' keeps the existing content.
@@ -70,8 +87,11 @@ f.close()
 ''',
     os: os.call,
   );
-  final appended = poem.content as String;
-  print('appended: ${appended.trim().split("\n").lastOrNull}');
+  final appended = switch (poem.content) {
+    final String text => text,
+    final other => throw StateError('expected text content, got $other'),
+  };
+  print('appended: ${appended.trim().split('\n').lastOrNull}');
   _check(appended.endsWith('and so do you\n'), 'a');
 }
 
@@ -82,7 +102,8 @@ Future<void> _withBlock(MontySession session) async {
   final log = MemoryFile('/data/log.txt', '');
   final os = OSAccess(files: [log]);
 
-  final r = await session.feedRun(
+  // write returns the number of characters written: 11, with the newline.
+  final result = await session.feedRun(
     r'''
 with open("/data/log.txt", "w") as f:
     n = f.write("first line\n")
@@ -91,10 +112,24 @@ with open("/data/log.txt", "w") as f:
 ''',
     os: os.call,
   );
-  final [count, inside, closed] = r.dartValue! as List<Object?>;
+  final (count, inside, closed) = switch (result) {
+    MontyTuple(
+      items: [
+        MontyInt(value: final count),
+        MontyBool(value: final inside),
+        MontyBool(value: final closed),
+      ],
+    ) =>
+      (count, inside, closed),
+    _ => throw StateError('expected (int, bool, bool), got $result'),
+  };
   print('wrote $count chars; closed inside=$inside after=$closed');
-  print('file:     ${(log.content as String).trim()}');
-  _check(inside == false && closed == true, 'closed after the block');
+  final logText = switch (log.content) {
+    final String text => text,
+    final other => throw StateError('expected text content, got $other'),
+  };
+  print('file:     ${logText.trim()}');
+  _check(!inside && closed, 'closed after the block');
 }
 
 // ── Binary mode (rb / wb) ────────────────────────────────────────────────────
@@ -102,10 +137,11 @@ with open("/data/log.txt", "w") as f:
 Future<void> _binary(MontySession session) async {
   print('\n── binary (rb / wb) ──');
 
+  // Opening with 'wb' replaces this text seed with an empty Uint8List.
   final blob = MemoryFile('/data/blob.bin', '');
   final os = OSAccess(files: [blob]);
 
-  final r = await session.feedRun(
+  final data = await session.feedRun(
     r'''
 with open("/data/blob.bin", "wb") as f:
     f.write(b"\x00\x01\xffPNG")
@@ -115,16 +151,22 @@ data
 ''',
     os: os.call,
   );
-  print('round trip: $r');
+  print('round trip: $data');
   print('stored:     ${blob.content}');
-  _check(r == MontyBytes(const [0, 1, 255, 80, 78, 71]), 'binary round trip');
+  // round trip: MontyBytes(6 bytes)
+  // stored:     [0, 1, 255, 80, 78, 71]
+  _check(
+    data == MontyBytes(const [0, 1, 255, 80, 78, 71]),
+    'binary round trip',
+  );
 }
 
 // ── Typed OS exceptions ──────────────────────────────────────────────────────
 Future<void> _typedErrors(MontySession session) async {
   print('\n── typed exceptions ──');
 
-  final os = OSAccess(files: [MemoryFile('/ro/secret.txt', 'sk-123')]);
+  // No files are supplied, so this filesystem holds only the root '/'.
+  final os = OSAccess();
 
   final missing = await session.feedRun(
     '''
@@ -138,6 +180,7 @@ out
     os: os.call,
   );
   print('missing:  ${missing.dartValue}');
+  // missing:  caught FileNotFoundError: [Errno 2] No such file or directory: '/data/missing.txt'
 
   // Uncaught, it reaches Dart with its Python type.
   try {
@@ -155,21 +198,23 @@ out
 
 // ── The MontyFileHandle value ────────────────────────────────────────────────
 // Returning an open file gives a MontyFileHandle (path, mode, position).
+// This is a virtual value, not a live host OS handle.
+// With no mode supplied, this example returns mode=r and position=0.
 Future<void> _fileHandleValue(MontySession session) async {
   print('\n── MontyFileHandle ──');
 
   final os = OSAccess(files: [MemoryFile('/data/poem.txt', 'hello')]);
 
-  final v = await session.feedRun(
+  final handle = await session.feedRun(
     'open("/data/poem.txt")',
     os: os.call,
   );
-  switch (v) {
+  switch (handle) {
     case MontyFileHandle(:final path, :final mode, :final position):
       print('handle:   path=$path mode=$mode position=$position');
       _check(path == '/data/poem.txt', 'handle path');
     default:
-      throw StateError('expected a MontyFileHandle, got $v');
+      throw StateError('expected a MontyFileHandle, got $handle');
   }
 }
 

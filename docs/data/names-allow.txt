@@ -1,22 +1,31 @@
 # Upstream Python API names.
 AsyncMonty
+AttributeError
 Ellipsis
 Exception
 False
+FileNotFoundError
+IsADirectoryError
 MemoryError
 ModuleNotFoundError
 MontyError.display
 NameError
 None
 NotImplemented
+NotImplementedError
 OSError
 Opaque
 PermissionError
+Path.append_bytes
+Path.append_text
+Path.read_bytes
+Path.read_text
 Path.rename
 PosixPath
 StopIteration
 RecursionError
 RuntimeError
+SyntaxError
 TimeoutError
 TypeError
 UnicodeEncodeError
@@ -31,6 +40,7 @@ ResumeCall
 # Dart SDK names.
 ArgumentError
 BigInt
+BigInt.zero
 DateTime
 Duration
 FileStat.changed
@@ -46,6 +56,7 @@ Process.start
 RangeError
 StateError
 String
+TimeoutException
 Uint8List
 UnsupportedError
 

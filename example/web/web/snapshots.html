@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dart_monty — Time-Travel &amp; Portable Snapshots</title>
+  <title>dart_monty: Time-Travel &amp; Portable Snapshots</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="site.css">
   <script defer src="site.js"></script>
@@ -14,7 +14,7 @@
     <section class="dm-page-head">
       <div>
         <h1>Time-Travel &amp; Portable State Snapshots</h1>
-        <p>Every Python run dumps portable bytes with <code>session.dump()</code>. Download a <code>.monty</code> file, completely destroy the WASM worker, upload it back (even in another browser or on native Dart CLI), and keep running from the exact state.</p>
+        <p>Every successful Python run dumps idle session bytes with <code>session.dump()</code>. Download a <code>.monty</code> file, completely destroy the WASM worker, upload it back (even in another browser or on native Dart CLI), and keep running from the exact state.</p>
       </div>
       <div class="dm-pills">
         <span class="dm-pill accent" id="snap-status">Booting worker...</span>
@@ -75,7 +75,7 @@ f"{len(ledger)} entries, total=${balance()}"</textarea>
           </div>
           <div>
             <div class="dm-card-title" style="margin-bottom:6px;">Resume this exact browser file on native Dart CLI</div>
-            <pre class="dm-pre">final bytes = File('monty-state.monty').readAsBytesSync();
+            <pre class="dm-pre">final bytes = File('monty-v1.monty').readAsBytesSync();
 await pool.withSession((session) async {
   await session.loadSession(bytes);
   print((await session.feedRun('balance()')).dartValue);
@@ -285,7 +285,7 @@ f"{len(ledger)} entries, total=\${balance()}"`,
       try {
         const res = JSON.parse(await window.SnapshotsDemo.destroyWorker());
         stepOut.className = 'dm-pre warn';
-        stepOut.textContent = res.message + ' Try querying `balance()` — it will raise NameError until you upload or rewind a snapshot.';
+        stepOut.textContent = res.message + ' Try querying `balance()`. It raises NameError until you upload or rewind a snapshot.';
         statusEl.textContent = 'Worker wiped (empty)';
         statusEl.className = 'dm-pill warn';
         return res;

@@ -6,7 +6,7 @@ throws `StateError`. Sessions checked out before installation remain uninstrumen
 
 ## Install an adapter and attribute a session
 
-This uses the feed from [01_one_shot.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/01_one_shot.dart).
+This uses the feed from [01_one_shot.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/01_one_shot.dart).
 The adapter collects metrics and carries context through Dart zones. It ignores
 spans and logs. Replace those methods with calls to an application telemetry SDK.
 

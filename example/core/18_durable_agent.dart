@@ -3,18 +3,20 @@
 //
 // 18: a durable agent loop
 //
-// A typed agent script parks on a human approval and survives its host
-// process exiting: the suspension is dumped to disk, every tool effect is
-// journaled, and a later Dart process rebuilds the modules, loads the dump
-// and finishes the run, replaying recorded answers instead of rerunning
-// the tools. The launcher runs the three phases as child processes, keeps
-// no pool of its own, and prints one PASS line per property it verified.
+// A typed agent script parks on a simulated human approval and survives its
+// host process exiting. Tool effects here are journal rows, and the launcher
+// records a fixed approval between child processes. A later process rebuilds
+// the modules and restores the suspension. Callbacks replay recorded
+// outcomes for repeated operation IDs. Enrich and publish run for the first
+// time after the restore. The launcher keeps no pool of its own and prints
+// one PASS line per property it verified.
 //
 // Covers: ExternalModule stubs under typeCheck, coroutine-marked host
 //         functions, feedStart drive loops over FunctionSnapshot and
 //         FutureSnapshot, FunctionSnapshot.dump and loadSnapshot across a
 //         process restart, ResourceLimits ceilings a dump keeps.
 //
+// Docs: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#persist-a-workflow-across-process-restarts
 // Run: dart run example/core/18_durable_agent.dart
 
 import 'dart:async';
@@ -25,7 +27,11 @@ import 'package:dart_monty/dart_monty.dart';
 
 // ── The fixed scripts, stubs and operation specifications ────────────────────
 
-const String _agentSource = '''
+// asyncio is supplied by the interpreter. tools and human are host modules
+// registered by _openSession, not Python files on disk.
+// Monty feeds accept top-level await. The final Python expression becomes
+// MontyComplete.output. Here it is the report string, not printed stdout.
+const _agentSource = '''
 import asyncio
 import tools
 import human
@@ -54,30 +60,34 @@ receipt = tools.publish("publish:1", draft)
 draft + "|" + receipt
 ''';
 
-const String _toolsStubs =
-    'async def search(operation_id: str, query: str) -> str: ...\n'
-    'def enrich(operation_id: str) -> str: ...\n'
-    'def publish(operation_id: str, report: str) -> str: ...\n';
+const _toolsStubs = '''
+async def search(operation_id: str, query: str) -> str: ...
+def enrich(operation_id: str) -> str: ...
+def publish(operation_id: str, report: str) -> str: ...
+''';
 
-const String _humanStubs =
-    'def approve(operation_id: str, summary: str) -> str: ...\n';
+const _humanStubs = '''
+def approve(operation_id: str, summary: str) -> str: ...
+''';
 
-const String _probeSource = 'tools.publish("publish:probe", 3)';
+const _probeSource = 'tools.publish("publish:probe", 3)';
 
-const String _expectedDraft =
+const _expectedDraft =
     'alpha-hit|beta-hit|approved|alpha-hit|fallback:catalog offline';
 
-const String _expectedReport = '$_expectedDraft|published';
+const _expectedReport = '$_expectedDraft|published';
 
-const List<String> _approvalArgs = ['approve:1', 'alpha-hit|beta-hit'];
+const _approvalArgs = ['approve:1', 'alpha-hit|beta-hit'];
 
 String _depthScript(int depth) =>
-    'def depth(n: int) -> int:\n'
-    '    if n == 0:\n'
-    '        return 0\n'
-    '    return 1 + depth(n - 1)\n'
-    '\n'
-    'depth($depth)\n';
+    '''
+def depth(n: int) -> int:
+    if n == 0:
+        return 0
+    return 1 + depth(n - 1)
+
+depth($depth)
+''';
 
 /// One fixed operation specification, as a record value.
 typedef _OpSpec = ({
@@ -126,24 +136,13 @@ const List<_OpSpec> _opSpecs = [
 
 // ── Shapes shared across the phases, as record types ─────────────────────────
 
-/// A journal: its file and the decoded version-1 document it holds.
-typedef _JournalState = ({File file, Map<String, Object?> data});
-
 /// The rebuilt modules, the callbacks wired into them, and their counters.
 typedef _AgentState = ({
-  _JournalState journal,
+  _Journal journal,
   Map<String, int> invocations,
   ExternalModule tools,
   ExternalModule human,
   MontyHostFunction search,
-});
-
-/// One feedStart drive loop: what it captured and what it counted.
-typedef _DriverState = ({
-  MontyHostFunction search,
-  Map<int, (List<MontyValue>, Map<String, MontyValue>)> captures,
-  Map<String, int> counters,
-  List<int> batchWidths,
 });
 
 /// Everything the launcher gathers before it starts checking.
@@ -156,8 +155,8 @@ typedef _Evidence = ({
   bool parkedOnlySearches,
   String offlineAnswer,
   int snapshotBytes,
-  _JournalState baselineJournal,
-  _JournalState restartJournal,
+  _Journal baselineJournal,
+  _Journal restartJournal,
 });
 
 // ── Entry point: the launcher, or one of the three child phases ──────────────
@@ -178,10 +177,8 @@ Future<void> main(List<String> arguments) async {
       default:
         throw ArgumentError.value(arguments, 'arguments', 'unknown phase');
     }
-  } on Object catch (error, stackTrace) {
-    stderr
-      ..writeln('durable agent: $error')
-      ..writeln(stackTrace.toString());
+  } on _CheckFailure catch (failure) {
+    stderr.writeln('durable agent: $failure');
     exitCode = 1;
   }
 }
@@ -203,10 +200,8 @@ Future<bool> _launch() async {
   var ok = true;
   try {
     _verify(await _gatherEvidence(root));
-  } on Object catch (error, stackTrace) {
-    stderr
-      ..writeln('durable agent: $error')
-      ..writeln(stackTrace.toString());
+  } on _CheckFailure catch (failure) {
+    stderr.writeln('durable agent: $failure');
     ok = false;
   } finally {
     ok = await _deleteRoot(root) && ok;
@@ -259,13 +254,13 @@ Future<_Evidence> _gatherEvidence(Directory root) async {
     parkedOnlySearches: offline.onlySearches,
     offlineAnswer: offline.answer,
     snapshotBytes: await File(_path(restartDir.path, 'snapshot.bin')).length(),
-    baselineJournal: await _journalOpen(baselineJournal),
-    restartJournal: await _journalOpen(restartJournal),
+    baselineJournal: await _Journal.open(baselineJournal),
+    restartJournal: await _Journal.open(restartJournal),
   );
 }
 
 /// Spawns this script as one child phase and loads its result file. A child
-/// must exit 0 and write no stdout; its stderr belongs to the diagnostics.
+/// must exit 0 and write no stdout. Its stderr belongs to the diagnostics.
 Future<({int exitCode, Map<String, Object?> result})> _childRun(
   List<String> arguments,
   String kind,
@@ -275,7 +270,11 @@ Future<({int exitCode, Map<String, Object?> result})> _childRun(
     Platform.script.toFilePath(),
     ...arguments,
   ]);
-  if (run.exitCode != 0 || (run.stdout as String).isNotEmpty) {
+  final hasStdout = switch (run.stdout) {
+    final String text => text.isNotEmpty,
+    _ => true,
+  };
+  if (run.exitCode != 0 || hasStdout) {
     _reportChildFailure(kind, run.exitCode, run.stdout, run.stderr);
   }
   final file = File(resultPath);
@@ -309,7 +308,7 @@ void _reportChildFailure(
       ..writeln('--- $kind stderr ---')
       ..write(errText);
   }
-  throw StateError('$kind child failed');
+  throw _CheckFailure('$kind child failed');
 }
 
 /// With the park child gone and no launcher pool, answers the parked
@@ -317,13 +316,12 @@ void _reportChildFailure(
 Future<({bool onlySearches, String answer})> _approveOffline(
   File journalFile,
 ) async {
-  final journal = await _journalOpen(journalFile);
-  final onlySearches = _sameStringSets(
-    _operationsOf(journal).keys.toSet(),
+  final journal = await _Journal.open(journalFile);
+  final onlySearches = _setsEqual(
+    journal.operations.keys.toSet(),
     const {'search:a', 'search:b'},
   );
-  final answer = await _journalExecute(
-    journal,
+  final answer = await journal.execute(
     'approve:1',
     'human.approve',
     _approvalArgs,
@@ -340,7 +338,7 @@ Future<bool> _deleteRoot(Directory root) async {
     await root.delete(recursive: true);
 
     return true;
-  } on Object catch (error) {
+  } on FileSystemException catch (error) {
     stderr.writeln('durable agent: could not delete ${root.path}: $error');
 
     return false;
@@ -420,21 +418,21 @@ void _checkModuleStubs(_Evidence evidence) {
 
 void _checkSearchFanout(_Evidence evidence) {
   _require(
-    _intListsEqual(
+    _listsEqual(
       _intsAt(evidence.baseline['batchWidths'], 'baseline batch widths'),
       const [2, 1],
     ),
     'the baseline batch widths differ',
   );
   _require(
-    _intListsEqual(
+    _listsEqual(
       _intsAt(evidence.park['batchWidths'], 'park batch widths'),
       const [2],
     ),
     'the park batch widths differ',
   );
   _require(
-    _intListsEqual(
+    _listsEqual(
       _intsAt(evidence.resume['batchWidths'], 'resume batch widths'),
       const [1],
     ),
@@ -461,7 +459,7 @@ void _checkParkedAtApproval(_Evidence evidence) {
     'the checkpoint is not the approval call',
   );
   _require(
-    _stringListsEqual(
+    _listsEqual(
       _stringsAt(checkpoint['args'], 'checkpoint args'),
       _approvalArgs,
     ),
@@ -477,7 +475,7 @@ void _checkParkedAtApproval(_Evidence evidence) {
     'the checkpoint has pending searches',
   );
   _require(
-    _intListsEqual(
+    _listsEqual(
       _intsAt(checkpoint['batchWidths'], 'checkpoint batch widths'),
       const [2],
     ),
@@ -538,7 +536,7 @@ void _checkRestoredApproval(_Evidence evidence) {
     'the restored call id differs from the checkpoint',
   );
   _require(
-    _stringListsEqual(
+    _listsEqual(
       _stringsAt(restored['args'], 'restored args'),
       _stringsAt(checkpoint['args'], 'checkpoint args'),
     ),
@@ -564,8 +562,8 @@ void _checkRestoredApproval(_Evidence evidence) {
 }
 
 void _checkJournalReplay(_Evidence evidence) {
-  final requests = _countsOf(evidence.baselineJournal, 'requests');
-  final replays = _countsOf(evidence.baselineJournal, 'replays');
+  final requests = evidence.baselineJournal.counts('requests');
+  final replays = evidence.baselineJournal.counts('replays');
   _require(
     _intAt(requests['search:a'], 'baseline requests search:a') == 2,
     'baseline search:a requests differ',
@@ -584,8 +582,8 @@ void _checkJournalReplay(_Evidence evidence) {
       'baseline $opId replays differ',
     );
   }
-  final restartRequests = _countsOf(evidence.restartJournal, 'requests');
-  final restartReplays = _countsOf(evidence.restartJournal, 'replays');
+  final restartRequests = evidence.restartJournal.counts('requests');
+  final restartReplays = evidence.restartJournal.counts('replays');
   _require(
     _intAt(restartRequests['search:a'], 'restart requests search:a') == 2,
     'restart search:a requests differ',
@@ -616,7 +614,7 @@ void _checkJournalReplay(_Evidence evidence) {
 
 void _checkEffectsOnce(_Evidence evidence) {
   for (final journal in [evidence.baselineJournal, evidence.restartJournal]) {
-    final operations = _operationsOf(journal);
+    final operations = journal.operations;
     _require(
       operations.length == _opSpecs.length,
       'a journal holds ${operations.length} operations',
@@ -627,7 +625,7 @@ void _checkEffectsOnce(_Evidence evidence) {
         'operation ${spec.id} differs from its specification',
       );
     }
-    final effects = _effectsOf(journal);
+    final effects = journal.effects;
     _require(
       effects.length == _opSpecs.length,
       'a journal holds ${effects.length} effect rows',
@@ -644,7 +642,7 @@ void _checkRestoredToolError(_Evidence evidence) {
   );
   final outcome = _objectAt(
     _objectAt(
-      _operationsOf(evidence.restartJournal)['enrich:1'],
+      evidence.restartJournal.operations['enrich:1'],
       'operation enrich:1',
     )['outcome'],
     'the enrich outcome',
@@ -702,21 +700,37 @@ void _checkLooseLimitControl(_Evidence evidence) {
 
 // ── The sessions and pools every child uses ──────────────────────────────────
 
-const ResourceLimits _sourceLimits = ResourceLimits(
+const _sourceLimits = ResourceLimits(
   maxRecursionDepth: 50,
   maxSuspensions: 100,
 );
 
-const ResourceLimits _destinationLimits = ResourceLimits(
+const _destinationLimits = ResourceLimits(
   maxRecursionDepth: 500,
   maxSuspensions: 1000,
 );
 
-Future<Monty> _startPool() => Monty.start(
-  maxProcesses: 1,
-  requestTimeout: const Duration(seconds: 30),
+Future<T> _withAgentPool<T>(FutureOr<T> Function(Monty monty) body) =>
+    Monty.withPool(
+      body,
+      maxProcesses: 1,
+      requestTimeout: const Duration(seconds: 30),
+    );
+
+Future<T> _withAgentSession<T>(
+  Monty monty,
+  _AgentState agent,
+  FutureOr<T> Function(MontySession session) body, {
+  required bool destination,
+}) => monty.withSession(
+  body,
+  externalModules: {'tools': agent.tools, 'human': agent.human},
+  limits: destination ? _destinationLimits : _sourceLimits,
+  typeCheck: true,
 );
 
+/// The park child closes its session by hand: it reads the worker pid again
+/// once the session is closed.
 Future<MontySession> _openSession(
   Monty monty,
   _AgentState agent, {
@@ -730,50 +744,46 @@ Future<MontySession> _openSession(
 // ── The baseline child: an uninterrupted run ─────────────────────────────────
 
 Future<Map<String, Object?>> _runBaseline(String directory) async {
-  final journal = await _journalCreate(File(_path(directory, 'journal.json')));
+  final journal = await _Journal.create(File(_path(directory, 'journal.json')));
   final agent = _buildAgent(journal);
-  final monty = await _startPool();
-  try {
-    final session = await _openSession(monty, agent, destination: false);
-    try {
-      final driver = _startDriver(agent.search);
-      final done = await _drive(driver, await session.feedStart(_agentSource));
+
+  return _withAgentPool(
+    (monty) => _withAgentSession(monty, agent, destination: false, (
+      session,
+    ) async {
+      final driver = _Driver(agent.search);
+      final done = await driver.drive(await session.feedStart(_agentSource));
       final workerPid = _positiveWorkerPid(session.workerPid, 'baseline');
 
       return {
         'version': 1,
         'kind': 'baseline',
         ..._stubChecks(agent),
-        'imports': _count(driver, 'import'),
-        'importStubs': _count(driver, 'import_stubs'),
+        'imports': driver.count('import'),
+        'importStubs': driver.count('import_stubs'),
         'invocations': Map.of(agent.invocations),
         'batchWidths': [...driver.batchWidths],
-        'setChecks': _count(driver, 'set_checks'),
+        'setChecks': driver.count('set_checks'),
         'hostPid': pid,
         'workerPid': workerPid,
         'report': _reportText(done),
       };
-    } finally {
-      await session.close();
-    }
-  } finally {
-    await monty.close();
-  }
+    }),
+  );
 }
 
 // ── The park child: stop at the approval, dump, release the worker ───────────
 
 Future<Map<String, Object?>> _runPark(String directory) async {
-  final journal = await _journalCreate(File(_path(directory, 'journal.json')));
+  final journal = await _Journal.create(File(_path(directory, 'journal.json')));
   final agent = _buildAgent(journal);
-  final monty = await _startPool();
-  try {
+
+  return _withAgentPool((monty) async {
     final session = await _openSession(monty, agent, destination: false);
-    Map<String, Object?> result;
+    final Map<String, Object?> result;
     try {
-      final driver = _startDriver(agent.search);
-      final parked = await _drive(
-        driver,
+      final driver = _Driver(agent.search);
+      final parked = await driver.drive(
         await session.feedStart(_agentSource),
         stopAtApproval: true,
       );
@@ -790,11 +800,11 @@ Future<Map<String, Object?>> _runPark(String directory) async {
         'version': 1,
         'kind': 'park',
         ..._stubChecks(agent),
-        'imports': _count(driver, 'import'),
-        'importStubs': _count(driver, 'import_stubs'),
+        'imports': driver.count('import'),
+        'importStubs': driver.count('import_stubs'),
         'invocations': Map.of(agent.invocations),
         'batchWidths': [...driver.batchWidths],
-        'setChecks': _count(driver, 'set_checks'),
+        'setChecks': driver.count('set_checks'),
         'hostPid': pid,
         'workerPid': workerPid,
       };
@@ -804,9 +814,7 @@ Future<Map<String, Object?>> _runPark(String directory) async {
     result['closedWorkerPid'] = session.workerPid;
 
     return result;
-  } finally {
-    await monty.close();
-  }
+  });
 }
 
 FunctionSnapshot _approvalSnapshot(MontySnapshot parked) {
@@ -818,13 +826,13 @@ FunctionSnapshot _approvalSnapshot(MontySnapshot parked) {
 
     return approval;
   }
-  throw StateError('the feed did not park on the approval call');
+  throw const _CheckFailure('the feed did not park on the approval call');
 }
 
 Map<String, Object?> _checkpoint(
   FunctionSnapshot approval,
   int workerPid,
-  _DriverState driver,
+  _Driver driver,
 ) => {
   'version': 1,
   'functionName': approval.functionName,
@@ -842,9 +850,9 @@ Map<String, Object?> _checkpoint(
 // ── The resume child: load the dump, finish, prove the limits ────────────────
 
 Future<Map<String, Object?>> _runResume(String directory) async {
-  final journal = await _journalOpen(File(_path(directory, 'journal.json')));
+  final journal = await _Journal.open(File(_path(directory, 'journal.json')));
   final approvalRequests = _intAt(
-    _countsOf(journal, 'requests')['approve:1'],
+    journal.counts('requests')['approve:1'],
     'requests approve:1',
   );
   _require(
@@ -852,8 +860,8 @@ Future<Map<String, Object?>> _runResume(String directory) async {
     'approve:1 was requested $approvalRequests times before the restore',
   );
   final agent = _buildAgent(journal);
-  final monty = await _startPool();
-  try {
+
+  return _withAgentPool((monty) async {
     final result = await _restoredRun(
       monty,
       agent,
@@ -863,9 +871,7 @@ Future<Map<String, Object?>> _runResume(String directory) async {
     result['freshDepth100'] = await _freshDepth100(monty, agent);
 
     return result;
-  } finally {
-    await monty.close();
-  }
+  });
 }
 
 /// The restored session's own run: load the dump, finish the agent, prove
@@ -875,52 +881,52 @@ Future<Map<String, Object?>> _restoredRun(
   _AgentState agent,
   String directory,
   int approvalRequests,
-) async {
-  final session = await _openSession(monty, agent, destination: true);
-  try {
-    final restored = await _loadParkedApproval(session, directory);
-    final workerPid = _positiveWorkerPid(session.workerPid, 'restored');
-    final driver = _startDriver(agent.search);
-    final done = await _drive(driver, restored.approval);
-    final probeRejected = await _probeRejected(session, agent);
-    final depth100Rejected = await _depth100Rejected(session, agent);
-    final depth40 = await _depthResult(session, agent, 40);
+) => _withAgentSession(monty, agent, destination: true, (session) async {
+  final restored = await _loadParkedApproval(session, directory);
+  final workerPid = _positiveWorkerPid(session.workerPid, 'restored');
+  final driver = _Driver(agent.search);
+  final done = await driver.drive(restored.approval);
+  // These are later feeds in the restored session. They keep the dump's
+  // recursion limit, so depth(100) fails and depth(40) returns 40. The
+  // expected typing and runtime errors leave the session usable. A fresh
+  // destination without the dump returns 100 for depth(100).
+  final probeRejected = await _probeRejected(session, agent);
+  final depth100Rejected = await _depth100Rejected(session, agent);
+  final depth40 = await _depthResult(session, agent, 40);
 
-    return {
-      'version': 1,
-      'kind': 'resume',
-      ..._stubChecks(agent),
-      'imports': _count(driver, 'import'),
-      'importStubs': _count(driver, 'import_stubs'),
-      'invocations': Map.of(agent.invocations),
-      'batchWidths': [...driver.batchWidths],
-      'setChecks': _count(driver, 'set_checks'),
-      'hostPid': pid,
-      'workerPid': workerPid,
-      'report': _reportText(done),
-      'approvalRequestsAtRestore': approvalRequests,
-      'restored': restored.metadata,
-      'probeRejected': probeRejected,
-      'depth100Rejected': depth100Rejected,
-      'depth40': depth40,
-    };
-  } finally {
-    await session.close();
-  }
-}
+  return {
+    'version': 1,
+    'kind': 'resume',
+    ..._stubChecks(agent),
+    'imports': driver.count('import'),
+    'importStubs': driver.count('import_stubs'),
+    'invocations': Map.of(agent.invocations),
+    'batchWidths': [...driver.batchWidths],
+    'setChecks': driver.count('set_checks'),
+    'hostPid': pid,
+    'workerPid': workerPid,
+    'report': _reportText(done),
+    'approvalRequestsAtRestore': approvalRequests,
+    'restored': restored.metadata,
+    'probeRejected': probeRejected,
+    'depth100Rejected': depth100Rejected,
+    'depth40': depth40,
+  };
+});
 
 /// A fresh destination session, without a restore, keeps the loose limit.
-Future<int> _freshDepth100(Monty monty, _AgentState agent) async {
-  final fresh = await _openSession(monty, agent, destination: true);
-  try {
-    return await _depthResult(fresh, agent, 100);
-  } finally {
-    await fresh.close();
-  }
-}
+Future<int> _freshDepth100(Monty monty, _AgentState agent) => _withAgentSession(
+  monty,
+  agent,
+  destination: true,
+  (fresh) => _depthResult(fresh, agent, 100),
+);
 
 /// Loads snapshot.bin into a fresh destination session and checks it
-/// against checkpoint.json.
+/// against checkpoint.json. _openSession registers newly built tools and
+/// human modules before the load. The dump restores the Python imports,
+/// variables and pending approval, and host callbacks come from those new
+/// registrations. The imported tools binding stays available to later feeds.
 Future<({FunctionSnapshot approval, Map<String, Object?> metadata})>
 _loadParkedApproval(MontySession session, String directory) async {
   final dumpFile = File(_path(directory, 'snapshot.bin'));
@@ -947,7 +953,7 @@ _loadParkedApproval(MontySession session, String directory) async {
       },
     );
   }
-  throw StateError('the restored snapshot is not a function call');
+  throw const _CheckFailure('the restored snapshot is not a function call');
 }
 
 /// The approval's string arguments, after checking the restored call
@@ -976,7 +982,7 @@ List<String> _checkpointedArgs(
     for (final arg in approval.args) _stringValue(arg, 'approval argument'),
   ];
   _require(
-    _stringListsEqual(args, _stringsAt(checkpoint['args'], 'checkpoint args')),
+    _listsEqual(args, _stringsAt(checkpoint['args'], 'checkpoint args')),
     'the restored approval args differ',
   );
   _require(
@@ -1012,7 +1018,7 @@ Future<void> _requireTypingError(
   } on MontyTypingError {
     return;
   }
-  throw StateError('the restored session accepted $what');
+  throw _CheckFailure('the restored session accepted $what');
 }
 
 /// depth(100) still hits the dump's recursion ceiling of 50.
@@ -1025,7 +1031,7 @@ Future<bool> _depth100Rejected(MontySession session, _AgentState agent) async {
 
     return true;
   }
-  throw StateError('depth(100) completed in the restored session');
+  throw const _CheckFailure('depth(100) completed in the restored session');
 }
 
 Future<int> _depthResult(
@@ -1033,9 +1039,8 @@ Future<int> _depthResult(
   _AgentState agent,
   int depth,
 ) async {
-  final driver = _startDriver(agent.search);
-  final done = await _drive(
-    driver,
+  final driver = _Driver(agent.search);
+  final done = await driver.drive(
     await session.feedStart(_depthScript(depth)),
   );
 
@@ -1051,24 +1056,39 @@ typedef _HostCallback =
 /// One journaling callback for [function]: it validates the call, records
 /// the invocation, and answers from the journal.
 _HostCallback _journalCallback(
-  _JournalState journal,
+  _Journal journal,
   Map<String, int> invocations,
   String function,
 ) => (args, kwargs) {
-  _require(kwargs.isEmpty, '$function received keyword arguments');
+  if (kwargs.isNotEmpty) {
+    throw ExternalException(
+      'TypeError',
+      '$function does not accept keyword arguments',
+    );
+  }
   final values = [
-    for (final arg in args) _stringValue(arg, '$function argument'),
+    for (final arg in args)
+      switch (arg) {
+        MontyString(:final value) => value,
+        _ => throw ExternalException(
+          'TypeError',
+          '$function arguments must be strings',
+        ),
+      },
   ];
-  final opId = _headOf(values, function);
-  _bump(invocations, opId);
+  if (values case [final opId, ...]) {
+    _bump(invocations, opId);
 
-  return _journalExecute(journal, opId, function, values);
+    return journal.execute(opId, function, values);
+  }
+  throw ExternalException('TypeError', '$function requires an operation id');
 };
 
-_AgentState _buildAgent(_JournalState journal) {
+_AgentState _buildAgent(_Journal journal) {
   final invocations = <String, int>{};
   _HostCallback callback(String function) =>
       _journalCallback(journal, invocations, function);
+  // coroutine lets asyncio.gather run several search calls concurrently.
   final search = MontyHostFunction(
     'search',
     coroutine(callback('tools.search')),
@@ -1092,351 +1112,364 @@ _AgentState _buildAgent(_JournalState journal) {
 
 // ── The feedStart drive loop every phase runs ────────────────────────────────
 
-_DriverState _startDriver(MontyHostFunction search) => (
-  search: search,
-  captures: <int, (List<MontyValue>, Map<String, MontyValue>)>{},
-  counters: <String, int>{},
-  batchWidths: <int>[],
-);
+/// One feedStart drive loop: it captures searches and counts what it sees.
+final class _Driver {
+  _Driver(this.search);
 
-/// Drives [first] to completion, or to the approval when [stopAtApproval].
-Future<MontySnapshot> _drive(
-  _DriverState driver,
-  MontySnapshot first, {
-  bool stopAtApproval = false,
-}) async {
-  var snapshot = first;
-  while (snapshot is! MontyComplete) {
-    final next = await _driveStep(driver, snapshot, stopAtApproval);
-    if (next == null) {
-      return snapshot;
+  final MontyHostFunction search;
+  final captures =
+      <int, ({List<MontyValue> args, Map<String, MontyValue> kwargs})>{};
+  final counters = <String, int>{};
+  final batchWidths = <int>[];
+
+  int count(String key) => counters[key] ?? 0;
+
+  /// Drives [first] to completion, or to the approval when [stopAtApproval].
+  Future<MontySnapshot> drive(
+    MontySnapshot first, {
+    bool stopAtApproval = false,
+  }) async {
+    var snapshot = first;
+    while (snapshot is! MontyComplete) {
+      final next = await _driveStep(snapshot, stopAtApproval);
+      if (next == null) {
+        return snapshot;
+      }
+      snapshot = next;
     }
-    snapshot = next;
-  }
-  _require(driver.captures.isEmpty, 'the feed completed with pending searches');
+    _require(captures.isEmpty, 'the feed completed with pending searches');
 
-  return snapshot;
-}
-
-Future<MontySnapshot?> _driveStep(
-  _DriverState driver,
-  MontySnapshot snapshot,
-  bool stopAtApproval,
-) {
-  switch (snapshot) {
-    case final FunctionSnapshot call:
-      return _driveCall(driver, call, stopAtApproval);
-    case final FutureSnapshot futures:
-      return _driveFutures(driver, futures);
-    case final NameLookupSnapshot lookup:
-      throw StateError('unexpected name lookup: ${lookup.variableName}');
-    case MontyComplete():
-      return Future<MontySnapshot?>.value(snapshot);
-  }
-}
-
-Future<MontySnapshot?> _driveCall(
-  _DriverState driver,
-  FunctionSnapshot call,
-  bool stopAtApproval,
-) {
-  if (call.isOsFunction) {
-    return _driveOsCall(driver, call);
-  }
-  switch (call.functionName) {
-    case 'tools.search':
-      return _captureSearch(driver, call);
-    case 'human.approve':
-      return _answerApproval(driver, call, stopAtApproval);
-    case 'tools.enrich':
-      return _answerPlainTool(call, 'tools.enrich');
-    case 'tools.publish':
-      return _answerPlainTool(call, 'tools.publish');
-    default:
-      throw StateError('unexpected function snapshot: ${call.functionName}');
-  }
-}
-
-/// Imports are OS function snapshots; resumeAuto supplies the configured
-/// module values and stubs. Anything else is unexpected.
-Future<MontySnapshot> _driveOsCall(_DriverState driver, FunctionSnapshot call) {
-  final name = call.functionName;
-  _require(
-    name == 'import' || name == 'import_stubs',
-    'unexpected OS function snapshot: $name',
-  );
-  _bump(driver.counters, name);
-
-  return call.resumeAuto();
-}
-
-/// A search becomes a pending future, so asyncio.gather fans out: capture
-/// the call, keyed by its call id, and settle it at the futures snapshot.
-Future<MontySnapshot> _captureSearch(
-  _DriverState driver,
-  FunctionSnapshot call,
-) {
-  _require(call.kwargs.isEmpty, 'tools.search received keyword arguments');
-  _require(
-    !driver.captures.containsKey(call.callId),
-    'duplicate tools.search call id ${call.callId}',
-  );
-  driver.captures[call.callId] = (List.of(call.args), Map.of(call.kwargs));
-
-  return call.resume(const ExternalFuture());
-}
-
-Future<MontySnapshot?> _answerApproval(
-  _DriverState driver,
-  FunctionSnapshot call,
-  bool stopAtApproval,
-) {
-  _require(!call.isOsFunction, 'the approval arrived as an OS call');
-  _require(call.kwargs.isEmpty, 'human.approve received keyword arguments');
-  final args = [
-    for (final arg in call.args) _stringValue(arg, 'human.approve argument'),
-  ];
-  _require(
-    _stringListsEqual(args, _approvalArgs),
-    'human.approve args differ: ${jsonEncode(args)}',
-  );
-  _require(
-    driver.captures.isEmpty,
-    'the approval arrived with pending searches',
-  );
-  if (stopAtApproval) {
-    return Future<MontySnapshot?>.value();
+    return snapshot;
   }
 
-  return call.resumeAuto();
-}
+  Future<MontySnapshot?> _driveStep(
+    MontySnapshot snapshot,
+    bool stopAtApproval,
+  ) async => switch (snapshot) {
+    final FunctionSnapshot call => await _driveCall(call, stopAtApproval),
+    final FutureSnapshot futures => await _driveFutures(futures),
+    final NameLookupSnapshot lookup => throw _CheckFailure(
+      'unexpected name lookup: ${lookup.variableName}',
+    ),
+    MontyComplete() => snapshot,
+  };
 
-Future<MontySnapshot> _answerPlainTool(FunctionSnapshot call, String name) {
-  _require(call.kwargs.isEmpty, '$name received keyword arguments');
+  Future<MontySnapshot?> _driveCall(
+    FunctionSnapshot call,
+    bool stopAtApproval,
+  ) {
+    if (call.isOsFunction) {
+      return _driveOsCall(call);
+    }
 
-  return call.resumeAuto();
-}
-
-/// Every task waits on the captured searches: run the rebuilt callbacks
-/// together, then settle each pending future with its value. The pending
-/// ids are compared as sets, never in order.
-Future<MontySnapshot> _driveFutures(
-  _DriverState driver,
-  FutureSnapshot futures,
-) async {
-  final pending = futures.pendingCallIds;
-  _require(pending.isNotEmpty, 'a futures snapshot with no pending calls');
-  final pendingSet = Set.of(pending);
-  _require(
-    pendingSet.length == pending.length,
-    'duplicate pending call ids: $pending',
-  );
-  _require(
-    _sameIntSets(pendingSet, driver.captures.keys.toSet()),
-    'the pending call ids do not match the captured searches',
-  );
-  driver.batchWidths.add(pending.length);
-  _bump(driver.counters, 'set_checks');
-  final values = await Future.wait([
-    for (final id in pending) _searchAnswer(driver, id),
-  ]);
-  final answers = <int, ExternalSettledResult>{};
-  final settled = values.iterator;
-  for (final id in pending) {
-    settled.moveNext();
-    answers[id] = ExternalReturnValue(settled.current);
-  }
-  driver.captures.clear();
-
-  return futures.resume(answers);
-}
-
-Future<MontyValue> _searchAnswer(_DriverState driver, int id) {
-  final call = driver.captures[id];
-  if (call == null) {
-    throw StateError('no captured search for call $id');
+    // Host-module calls arrive with qualified names, such as tools.search.
+    return switch (call.functionName) {
+      'tools.search' => _captureSearch(call),
+      'human.approve' => _answerApproval(call, stopAtApproval),
+      'tools.enrich' => _answerPlainTool(call, 'tools.enrich'),
+      'tools.publish' => _answerPlainTool(call, 'tools.publish'),
+      _ => throw _CheckFailure(
+        'unexpected function snapshot: ${call.functionName}',
+      ),
+    };
   }
 
-  return Future.sync(() => driver.search.fn(call.$1, call.$2));
+  /// Imports are OS function snapshots. resumeAuto supplies the configured
+  /// module values and stubs. Anything else is unexpected.
+  Future<MontySnapshot> _driveOsCall(FunctionSnapshot call) {
+    final name = call.functionName;
+    _require(
+      name == 'import' || name == 'import_stubs',
+      'unexpected OS function snapshot: $name',
+    );
+    _bump(counters, name);
+
+    return call.resumeAuto();
+  }
+
+  /// A search becomes a pending future, so asyncio.gather fans out: capture
+  /// the call, keyed by its call id, and settle it at the futures snapshot.
+  /// ExternalFuture marks the call pending without running its callback.
+  /// _driveFutures invokes the captured callbacks and settles their call IDs.
+  /// The first gather makes a batch of two. The later search makes a batch of
+  /// one.
+  Future<MontySnapshot> _captureSearch(FunctionSnapshot call) {
+    _require(call.kwargs.isEmpty, 'tools.search received keyword arguments');
+    _require(
+      !captures.containsKey(call.callId),
+      'duplicate tools.search call id ${call.callId}',
+    );
+    captures[call.callId] = (
+      args: List.of(call.args),
+      kwargs: Map.of(call.kwargs),
+    );
+
+    return call.resume(const ExternalFuture());
+  }
+
+  // feedStart pauses before invoking this registered host callback. Parking
+  // leaves it uncalled. resumeAuto invokes the callback and awaits its answer
+  // before Python continues.
+  Future<MontySnapshot?> _answerApproval(
+    FunctionSnapshot call,
+    bool stopAtApproval,
+  ) async {
+    _require(!call.isOsFunction, 'the approval arrived as an OS call');
+    _require(call.kwargs.isEmpty, 'human.approve received keyword arguments');
+    final args = [
+      for (final arg in call.args) _stringValue(arg, 'human.approve argument'),
+    ];
+    _require(
+      _listsEqual(args, _approvalArgs),
+      'human.approve args differ: ${jsonEncode(args)}',
+    );
+    _require(captures.isEmpty, 'the approval arrived with pending searches');
+    if (stopAtApproval) {
+      return null;
+    }
+
+    return call.resumeAuto();
+  }
+
+  // resumeAuto invokes the registered callback. Its ExternalException becomes
+  // a Python exception: enrich raises ValueError("catalog offline") and the
+  // script catches it to produce "fallback:catalog offline".
+  Future<MontySnapshot> _answerPlainTool(FunctionSnapshot call, String name) {
+    _require(call.kwargs.isEmpty, '$name received keyword arguments');
+
+    return call.resumeAuto();
+  }
+
+  /// Every task waits on the captured searches: run the rebuilt callbacks
+  /// together, then settle each pending future with its value. The pending
+  /// ids are compared as sets, never in order.
+  Future<MontySnapshot> _driveFutures(FutureSnapshot futures) async {
+    final pending = futures.pendingCallIds;
+    _require(pending.isNotEmpty, 'a futures snapshot with no pending calls');
+    final pendingSet = Set.of(pending);
+    _require(
+      pendingSet.length == pending.length,
+      'duplicate pending call ids: $pending',
+    );
+    _require(
+      _setsEqual(pendingSet, captures.keys.toSet()),
+      'the pending call ids do not match the captured searches',
+    );
+    batchWidths.add(pending.length);
+    _bump(counters, 'set_checks');
+    final values = await Future.wait([
+      for (final id in pending) _searchAnswer(id),
+    ]);
+    final answers = <int, ExternalSettledResult>{
+      for (final (index, id) in pending.indexed)
+        id: ExternalReturnValue(values[index]),
+    };
+    captures.clear();
+
+    return futures.resume(answers);
+  }
+
+  Future<MontyValue> _searchAnswer(int id) async {
+    final call = captures[id];
+    if (call == null) {
+      throw _CheckFailure('no captured search for call $id');
+    }
+
+    return search.fn(call.args, call.kwargs);
+  }
 }
 
 // ── The journal: version-1 JSON, effects committed with their answers ────────
 
-Future<_JournalState> _journalCreate(File file) async {
-  final journal = (
-    file: file,
-    data: <String, Object?>{
+/// A journal: its file and the decoded version-1 document it holds.
+final class _Journal {
+  _Journal._(this.file, this._data);
+
+  /// Writes a new, empty journal to [file].
+  static Future<_Journal> create(File file) async {
+    final journal = _Journal._(file, <String, Object?>{
       'version': 1,
       'operations': <String, Object?>{},
       'effects': <Object?>[],
       'requests': <String, Object?>{},
       'replays': <String, Object?>{},
-    },
-  );
-  _journalValidate(journal);
-  await _journalCommit(journal);
+    }).._validate();
+    await journal._commit();
 
-  return journal;
-}
-
-Future<_JournalState> _journalOpen(File file) async {
-  _require(file.existsSync(), 'the journal ${file.path} is missing');
-  final journal = (
-    file: file,
-    data: _objectAt(jsonDecode(await file.readAsString()), 'the journal root'),
-  );
-  _journalValidate(journal);
-
-  return journal;
-}
-
-/// Answers [opId] as [function] called with [args]. A repeat verifies the
-/// call against the stored specification, increments requests and replays,
-/// and replays the persisted outcome; a first call stores the operation and
-/// exactly one matching effect row. Either way the effect and its answer
-/// are committed together, before the answer is used. Operations on one
-/// journal serialize, so concurrently awaited callbacks commit in turn.
-Future<MontyValue> _journalExecute(
-  _JournalState journal,
-  String opId,
-  String function,
-  List<String> args,
-) => _withJournalTurn(journal.file.path, () async {
-  final spec = _specOf(opId);
-  _require(
-    spec.function == function && _stringListsEqual(spec.args, args),
-    'operation $opId was called as $function ${jsonEncode(args)}',
-  );
-  final operations = _operationsOf(journal);
-  final requests = _countsOf(journal, 'requests');
-  final replays = _countsOf(journal, 'replays');
-  if (operations.containsKey(opId)) {
-    requests[opId] = _intAt(requests[opId], 'requests $opId') + 1;
-    replays[opId] = _intAt(replays[opId], 'replays $opId') + 1;
-  } else {
-    final record = _specRecord(spec);
-    operations[opId] = record;
-    _effectsOf(journal).add({'id': opId, ...record});
-    requests[opId] = 1;
-    replays[opId] = 0;
+    return journal;
   }
-  _journalValidate(journal);
-  await _journalCommit(journal);
 
-  return _outcomeAnswer(
-    _objectAt(operations[opId], 'operation $opId')['outcome'],
-  );
-});
+  /// Reads and validates the journal in [file].
+  static Future<_Journal> open(File file) async {
+    _require(file.existsSync(), 'the journal ${file.path} is missing');
+    final journal = _Journal._(
+      file,
+      _objectAt(jsonDecode(await file.readAsString()), 'the journal root'),
+    ).._validate();
 
-/// The pending turn of each journal, by path.
-final Map<String, Future<void>> _journalTurns = <String, Future<void>>{};
+    return journal;
+  }
 
-/// Runs [action] alone among the operations on one journal: each turn
-/// awaits the previous one, and always releases the next.
-Future<T> _withJournalTurn<T>(String path, Future<T> Function() action) async {
-  final waiting = _journalTurns[path];
-  final release = Completer<void>();
-  _journalTurns[path] = release.future;
-  try {
-    if (waiting != null) {
-      await waiting;
+  final File file;
+  final Map<String, Object?> _data;
+
+  /// The pending turn on this journal: each operation awaits the previous.
+  Future<void>? _pendingTurn;
+
+  Map<String, Object?> get operations =>
+      _objectAt(_data['operations'], 'operations');
+
+  List<Object?> get effects => switch (_data['effects']) {
+    final List<Object?> list => list,
+    _ => throw const _CheckFailure('the journal effects are not a list'),
+  };
+
+  /// The `requests` or `replays` counts, by operation id.
+  Map<String, Object?> counts(String key) => _objectAt(_data[key], key);
+
+  /// Answers [opId] as [function] called with [args]. A repeat verifies the
+  /// call against the stored specification, increments requests and replays,
+  /// and replays the persisted outcome. A first call stores the operation and
+  /// exactly one matching effect row. Either way the effect and its answer
+  /// are committed together, before the answer is used. Operations on one
+  /// journal serialize, so concurrently awaited callbacks commit in turn.
+  Future<MontyValue> execute(
+    String opId,
+    String function,
+    List<String> args,
+  ) => _withTurn(() async {
+    final spec = _specOf(opId);
+    _require(
+      spec.function == function && _listsEqual(spec.args, args),
+      'operation $opId was called as $function ${jsonEncode(args)}',
+    );
+    final operations = this.operations;
+    final requests = counts('requests');
+    final replays = counts('replays');
+    if (operations.containsKey(opId)) {
+      requests[opId] = _intAt(requests[opId], 'requests $opId') + 1;
+      replays[opId] = _intAt(replays[opId], 'replays $opId') + 1;
+    } else {
+      final record = _specRecord(spec);
+      operations[opId] = record;
+      effects.add({'id': opId, ...record});
+      requests[opId] = 1;
+      replays[opId] = 0;
     }
+    _validate();
+    await _commit();
 
-    return await action();
-  } finally {
-    release.complete();
+    return _outcomeAnswer(
+      _objectAt(operations[opId], 'operation $opId')['outcome'],
+    );
+  });
+
+  /// Runs [action] alone among the operations on this journal: each turn
+  /// awaits the previous one, and always releases the next.
+  Future<T> _withTurn<T>(Future<T> Function() action) async {
+    final waiting = _pendingTurn;
+    final release = Completer<void>();
+    _pendingTurn = release.future;
+    try {
+      if (waiting != null) {
+        await waiting;
+      }
+
+      return await action();
+    } finally {
+      release.complete();
+    }
   }
-}
 
-/// The journal transaction: write the whole document to a sibling temporary
-/// file with a disk flush, and replace the journal by rename, so an effect
-/// and its answer land together.
-Future<void> _journalCommit(_JournalState journal) async {
-  final temp = File('${journal.file.path}.tmp');
-  await temp.writeAsString(
-    const JsonEncoder.withIndent('  ').convert(journal.data),
-    flush: true,
-  );
-  await temp.rename(journal.file.path);
-}
+  /// The journal transaction: write the whole document to a sibling
+  /// temporary file with a disk flush, and replace the journal by rename, so
+  /// an effect and its answer land together.
+  Future<void> _commit() async {
+    final temp = File('${file.path}.tmp');
+    await temp.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(_data),
+      flush: true,
+    );
+    await temp.rename(file.path);
+  }
 
-void _journalValidate(_JournalState journal) {
-  _require(
-    _intAt(journal.data['version'], 'journal version') == 1,
-    'the journal version differs',
-  );
-  final operations = _operationsOf(journal);
-  _require(
-    operations.keys.every(_isKnownId),
-    'the journal holds unknown operation ids',
-  );
-  _require(
-    _sameStringSets(
-          operations.keys.toSet(),
-          _countsOf(journal, 'requests').keys.toSet(),
-        ) &&
-        _sameStringSets(
-          operations.keys.toSet(),
-          _countsOf(journal, 'replays').keys.toSet(),
-        ),
-    'operations, requests and replays key sets differ',
-  );
-  for (final spec in _opSpecs) {
-    final stored = operations[spec.id];
-    if (stored != null) {
+  void _validate() {
+    _require(
+      _intAt(_data['version'], 'journal version') == 1,
+      'the journal version differs',
+    );
+    final operations = this.operations;
+    _require(
+      operations.keys.every(_isKnownId),
+      'the journal holds unknown operation ids',
+    );
+    _require(
+      _setsEqual(
+            operations.keys.toSet(),
+            counts('requests').keys.toSet(),
+          ) &&
+          _setsEqual(
+            operations.keys.toSet(),
+            counts('replays').keys.toSet(),
+          ),
+      'operations, requests and replays key sets differ',
+    );
+    for (final spec in _opSpecs) {
+      final stored = operations[spec.id];
+      if (stored != null) {
+        _require(
+          _jsonEquals(stored, _specRecord(spec)),
+          'operation ${spec.id} differs from its specification',
+        );
+      }
+    }
+    _validateCounts();
+    _validateEffects();
+  }
+
+  void _validateCounts() {
+    final requests = counts('requests');
+    final replays = counts('replays');
+    for (final entry in requests.entries) {
+      final count = _intAt(entry.value, 'requests ${entry.key}');
+      _require(count >= 1, 'requests ${entry.key} is not positive');
       _require(
-        _jsonEquals(stored, _specRecord(spec)),
-        'operation ${spec.id} differs from its specification',
+        _intAt(replays[entry.key], 'replays ${entry.key}') == count - 1,
+        'replays ${entry.key} is not requests - 1',
       );
     }
   }
-  _validateCounts(journal);
-  _validateEffects(journal);
-}
 
-bool _isKnownId(String id) => _opSpecs.any((spec) => spec.id == id);
-
-void _validateCounts(_JournalState journal) {
-  final requests = _countsOf(journal, 'requests');
-  final replays = _countsOf(journal, 'replays');
-  for (final entry in requests.entries) {
-    final count = _intAt(entry.value, 'requests ${entry.key}');
-    _require(count >= 1, 'requests ${entry.key} is not positive');
+  void _validateEffects() {
+    final rows = effects;
+    final expected = <String, Object?>{
+      for (final MapEntry(:key, :value) in operations.entries)
+        key: {'id': key, ..._objectAt(value, 'operation $key')},
+    };
     _require(
-      _intAt(replays[entry.key], 'replays ${entry.key}') == count - 1,
-      'replays ${entry.key} is not requests - 1',
+      rows.length == expected.length,
+      'the journal holds unmatched effect rows',
+    );
+    for (final row in rows) {
+      final effect = _objectAt(row, 'effect row');
+      if (effect['id'] case final String idText) {
+        final match = expected.remove(idText);
+        _require(
+          match != null && _jsonEquals(effect, match),
+          'the effect row $idText does not match its operation',
+        );
+      } else {
+        throw const _CheckFailure('an effect row id is not a string');
+      }
+    }
+    _require(
+      expected.isEmpty,
+      'operations without an effect row: ${expected.keys.toList()}',
     );
   }
 }
 
-void _validateEffects(_JournalState journal) {
-  final effects = _effectsOf(journal);
-  final expected = <String, Object?>{};
-  for (final entry in _operationsOf(journal).entries) {
-    final record = _objectAt(entry.value, 'operation ${entry.key}');
-    expected[entry.key] = {'id': entry.key, ...record};
-  }
-  _require(
-    effects.length == expected.length,
-    'the journal holds unmatched effect rows',
-  );
-  for (final row in effects) {
-    final effect = _objectAt(row, 'effect row');
-    if (effect['id'] case final String idText) {
-      final match = expected.remove(idText);
-      _require(
-        match != null && _jsonEquals(effect, match),
-        'the effect row $idText does not match its operation',
-      );
-    } else {
-      throw StateError('an effect row id is not a string');
-    }
-  }
-  _require(
-    expected.isEmpty,
-    'operations without an effect row: ${expected.keys.toList()}',
-  );
-}
+bool _isKnownId(String id) => _opSpecs.any((spec) => spec.id == id);
 
 _OpSpec _specOf(String opId) {
   for (final spec in _opSpecs) {
@@ -1444,7 +1477,7 @@ _OpSpec _specOf(String opId) {
       return spec;
     }
   }
-  throw StateError('unknown operation $opId');
+  throw _CheckFailure('unknown operation $opId');
 }
 
 Map<String, Object?> _specRecord(_OpSpec spec) => {
@@ -1455,42 +1488,37 @@ Map<String, Object?> _specRecord(_OpSpec spec) => {
 
 MontyValue _outcomeAnswer(Object? outcome) {
   final record = _objectAt(outcome, 'an outcome');
-  switch (record['kind']) {
-    case 'value':
-      return MontyString(_stringAt(record['value'], 'an outcome value'));
-    case 'exception':
-      throw ExternalException(
-        _stringAt(record['excType'], 'an outcome excType'),
-        _stringAt(record['message'], 'an outcome message'),
-      );
-    default:
-      throw StateError('an unknown outcome kind: ${record['kind']}');
-  }
+
+  return switch (record['kind']) {
+    'value' => MontyString(_stringAt(record['value'], 'an outcome value')),
+    'exception' => throw ExternalException(
+      _stringAt(record['excType'], 'an outcome excType'),
+      _stringAt(record['message'], 'an outcome message'),
+    ),
+    final kind => throw _CheckFailure('an unknown outcome kind: $kind'),
+  };
 }
-
-Map<String, Object?> _operationsOf(_JournalState journal) =>
-    _objectAt(journal.data['operations'], 'operations');
-
-List<Object?> _effectsOf(_JournalState journal) =>
-    switch (journal.data['effects']) {
-      final List<Object?> list => list,
-      _ => throw StateError('the journal effects are not a list'),
-    };
-
-Map<String, Object?> _countsOf(_JournalState journal, String key) =>
-    _objectAt(journal.data[key], key);
 
 // ── Small helpers ────────────────────────────────────────────────────────────
 
 void _require(bool ok, String message) {
   if (!ok) {
-    throw StateError('durable agent: $message');
+    throw _CheckFailure(message);
   }
 }
 
+/// The check failure every helper throws, reported by `main`.
+final class _CheckFailure implements Exception {
+  const _CheckFailure(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 void _bump(Map<String, int> counters, String key) {
-  final current = counters[key];
-  counters[key] = current == null ? 1 : current + 1;
+  counters.update(key, (count) => count + 1, ifAbsent: () => 1);
 }
 
 String _path(String directory, String name) =>
@@ -1500,7 +1528,7 @@ int _positiveWorkerPid(int? pidValue, String what) {
   if (pidValue case final int positive when positive > 0) {
     return positive;
   }
-  throw StateError('durable agent: the $what worker pid is not positive');
+  throw _CheckFailure('the $what worker pid is not positive');
 }
 
 String _reportText(MontySnapshot done) =>
@@ -1510,15 +1538,13 @@ MontyValue _outputOf(MontySnapshot done) {
   if (done case final MontyComplete complete) {
     return complete.output;
   }
-  throw StateError('the feed parked instead of completing');
+  throw const _CheckFailure('the feed parked instead of completing');
 }
 
 Map<String, Object?> _stubChecks(_AgentState agent) => {
   'toolsStubsExact': agent.tools.stubs == _toolsStubs,
   'humanStubsExact': agent.human.stubs == _humanStubs,
 };
-
-int _count(_DriverState driver, String key) => driver.counters[key] ?? 0;
 
 Future<void> _writeJson(File file, Map<String, Object?> data) =>
     file.writeAsString(
@@ -1531,27 +1557,27 @@ Future<void> _writeBytes(File file, List<int> bytes) =>
 
 Map<String, Object?> _objectAt(Object? value, String what) => switch (value) {
   final Map<String, Object?> map => map,
-  _ => throw StateError('$what is not an object'),
+  _ => throw _CheckFailure('$what is not an object'),
 };
 
 int _intAt(Object? value, String what) => switch (value) {
   final int number => number,
-  _ => throw StateError('$what is not an integer'),
+  _ => throw _CheckFailure('$what is not an integer'),
 };
 
 String _stringAt(Object? value, String what) => switch (value) {
   final String text => text,
-  _ => throw StateError('$what is not a string'),
+  _ => throw _CheckFailure('$what is not a string'),
 };
 
 List<int> _intsAt(Object? value, String what) => switch (value) {
   final List<Object?> list => [for (final item in list) _intAt(item, what)],
-  _ => throw StateError('$what is not a list'),
+  _ => throw _CheckFailure('$what is not a list'),
 };
 
 List<String> _stringsAt(Object? value, String what) => switch (value) {
   final List<Object?> list => [for (final item in list) _stringAt(item, what)],
-  _ => throw StateError('$what is not a list'),
+  _ => throw _CheckFailure('$what is not a list'),
 };
 
 int _resultInt(Map<String, Object?> result, String key) =>
@@ -1562,29 +1588,20 @@ Map<String, Object?> _invocations(Map<String, Object?> result) =>
 
 String _stringValue(MontyValue value, String what) => switch (value) {
   MontyString(value: final text) => text,
-  _ => throw StateError('$what is not a string'),
+  _ => throw _CheckFailure('$what is not a string'),
 };
 
 int _intValue(MontyValue value, String what) => switch (value) {
   MontyInt(value: final number) => number,
-  _ => throw StateError('$what is not an integer'),
+  _ => throw _CheckFailure('$what is not an integer'),
 };
 
-String _headOf(List<String> values, String function) {
-  if (values case [final head, ...]) {
-    return head;
-  }
-  throw StateError('durable agent: $function received no arguments');
-}
-
-bool _stringListsEqual(List<String> left, List<String> right) {
+bool _listsEqual<T>(List<T> left, List<T> right) {
   if (left.length != right.length) {
     return false;
   }
-  final rightItems = right.iterator;
-  for (final item in left) {
-    rightItems.moveNext();
-    if (item != rightItems.current) {
+  for (var index = 0; index < left.length; index++) {
+    if (left[index] != right[index]) {
       return false;
     }
   }
@@ -1592,57 +1609,25 @@ bool _stringListsEqual(List<String> left, List<String> right) {
   return true;
 }
 
-bool _intListsEqual(List<int> left, List<int> right) {
-  if (left.length != right.length) {
-    return false;
-  }
-  final rightItems = right.iterator;
-  for (final item in left) {
-    rightItems.moveNext();
-    if (item != rightItems.current) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-bool _sameStringSets(Set<String> left, Set<String> right) =>
+bool _setsEqual<T>(Set<T> left, Set<T> right) =>
     left.length == right.length && left.containsAll(right);
 
-bool _sameIntSets(Set<int> left, Set<int> right) =>
-    left.length == right.length && left.containsAll(right);
-
-bool _jsonEquals(Object? left, Object? right) {
-  if (left case final Map<String, Object?> leftMap) {
-    if (right case final Map<String, Object?> rightMap) {
-      return leftMap.length == rightMap.length &&
-          leftMap.entries.every(
-            (entry) =>
-                rightMap.containsKey(entry.key) &&
-                _jsonEquals(entry.value, rightMap[entry.key]),
-          );
-    }
-
-    return false;
-  }
-  if (left case final List<Object?> leftList) {
-    if (right case final List<Object?> rightList) {
-      return leftList.length == rightList.length &&
-          _listsJsonEqual(leftList, rightList);
-    }
-
-    return false;
-  }
-
-  return left == right;
-}
+bool _jsonEquals(Object? left, Object? right) => switch ((left, right)) {
+  (final Map<String, Object?> leftMap, final Map<String, Object?> rightMap) =>
+    leftMap.length == rightMap.length &&
+        leftMap.entries.every(
+          (entry) =>
+              rightMap.containsKey(entry.key) &&
+              _jsonEquals(entry.value, rightMap[entry.key]),
+        ),
+  (final List<Object?> leftList, final List<Object?> rightList) =>
+    leftList.length == rightList.length && _listsJsonEqual(leftList, rightList),
+  _ => left == right,
+};
 
 bool _listsJsonEqual(List<Object?> left, List<Object?> right) {
-  final rightItems = right.iterator;
-  for (final item in left) {
-    rightItems.moveNext();
-    if (!_jsonEquals(item, rightItems.current)) {
+  for (var index = 0; index < left.length; index++) {
+    if (!_jsonEquals(left[index], right[index])) {
       return false;
     }
   }

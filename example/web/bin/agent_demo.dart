@@ -1,4 +1,18 @@
 /// AI Agent Suspend/Resume + HostClass Policies + .pyi ExternalModule demo.
+///
+/// Browser caller, Python presets and policy-toggle payloads: `web/agent.html`.
+/// Build with `bash example/web/run.sh` from the package root. Every action
+/// returns a JSON string through a Promise, so the caller uses
+/// `JSON.parse(await ...)`.
+///
+/// `feedRun` returns the value of the last expression as a `MontyValue`, or
+/// `MontyNone()` when the code ends in a statement. `feedStart` returns a
+/// `MontySnapshot`, and the final one is `MontyComplete` with the same value
+/// in `output`. Tab 2 uses `feedRun`, so `Wallet.deposit(...)` arrives as
+/// `MontyInt` and a string expression as `MontyString`.
+///
+/// `ExternalException(type, message)` raises a Python exception of that type
+/// whose `str()` is the message.
 library;
 
 import 'dart:convert';
@@ -9,19 +23,11 @@ import 'package:web_example/demo_bridge.dart';
 import 'package:web_example/demo_pool.dart';
 import 'package:web_example/demo_ready.dart';
 
-Monty? _pool;
-MontySession? _agentSession;
-FunctionSnapshot? _pendingCall;
-final List<String> _agentPrints = <String>[];
-
+// maxMemory is in bytes. See packages/dart_monty/docs/user/api-reference.md.
 const _agentLimits = ResourceLimits(
   maxFeedDuration: Duration(seconds: 5),
   maxMemory: 16 * 1024 * 1024,
 );
-
-// ---------------------------------------------------------------------------
-// Tab 1: Human-in-the-loop AI Agent (FunctionSnapshot suspend/resume + dump)
-// ---------------------------------------------------------------------------
 
 Object? _defaultToolResult(String name, List<Object?> args) {
   final firstArg = switch (args) {
@@ -42,159 +48,224 @@ Object? _defaultToolResult(String name, List<Object?> args) {
   };
 }
 
-Map<String, Object?> _describeSnapshot(MontySnapshot snapshot) {
-  if (snapshot is FunctionSnapshot) {
-    _pendingCall = snapshot;
-    final args = snapshot.args.map(jsonSafeValue).toList();
+/// Tab 1: the human-in-the-loop AI agent. The controller owns the checked-out
+/// session, the suspended tool call and the printed output.
+final class _AgentController {
+  _AgentController(this._pool);
+
+  final Monty _pool;
+  MontySession? _session;
+  FunctionSnapshot? _pendingCall;
+  final _prints = <String>[];
+
+  Map<String, Object?> _describeSnapshot(MontySnapshot snapshot) =>
+      switch (snapshot) {
+        final FunctionSnapshot call => _describeCall(call),
+        MontyComplete(:final output) => {
+          'ok': true,
+          'state': 'complete',
+          'value': jsonSafeValue(output),
+          'prints': _prints.join(),
+        },
+        NameLookupSnapshot() || FutureSnapshot() => {
+          'ok': false,
+          'error': 'Unexpected snapshot: ${snapshot.runtimeType}',
+        },
+      };
+
+  Map<String, Object?> _describeCall(FunctionSnapshot call) {
+    final args = call.args.map(jsonSafeValue).toList();
     final kwargs = {
-      for (final MapEntry(:key, :value) in snapshot.kwargs.entries)
+      for (final MapEntry(:key, :value) in call.kwargs.entries)
         key: jsonSafeValue(value),
     };
 
     return {
       'ok': true,
       'state': 'suspended',
-      'functionName': snapshot.functionName,
+      'functionName': call.functionName,
       'args': args,
       'kwargs': kwargs,
-      'defaultResult': _defaultToolResult(snapshot.functionName, args),
-      'prints': _agentPrints.join(),
-    };
-  }
-  _pendingCall = null;
-  if (snapshot is MontyComplete) {
-    return {
-      'ok': true,
-      'state': 'complete',
-      'value': jsonSafeValue(snapshot.output),
-      'prints': _agentPrints.join(),
+      'defaultResult': _defaultToolResult(call.functionName, args),
+      'prints': _prints.join(),
     };
   }
 
-  return {'ok': false, 'error': 'Unexpected snapshot: ${snapshot.runtimeType}'};
-}
-
-Future<MontySnapshot> _advanceToToolCall(MontySnapshot start) async {
-  var current = start;
-  while (current is NameLookupSnapshot || current is FutureSnapshot) {
-    current = switch (current) {
-      final NameLookupSnapshot lookup => await lookup.resumeAuto(),
-      final FutureSnapshot pending => await pending.resumeAuto(),
-      _ => current,
-    };
-  }
-
-  return current;
-}
-
-Future<void> _closeAgentSession() async {
-  _pendingCall = null;
-  final existing = _agentSession;
-  _agentSession = null;
-  if (existing != null) await existing.close();
-}
-
-Future<Map<String, Object?>> _agentStart(String code) async {
-  await _closeAgentSession();
-  _agentPrints.clear();
-  final pool = _pool ?? await startDemoPool(maxProcesses: 2);
-  _pool = pool;
-  final session = await pool.checkout(limits: _agentLimits);
-  _agentSession = session;
-  final first = await session.feedStart(
-    code,
-    printCallback: (_, text) => _agentPrints.add(text),
-  );
-  final next = await _advanceToToolCall(first);
-  if (next is MontyComplete) await _closeAgentSession();
-
-  return _describeSnapshot(next);
-}
-
-Future<Map<String, Object?>> _agentResume(String actionJson) async {
-  final call = _pendingCall;
-  if (call == null) return {'ok': false, 'error': 'No suspended tool call'};
-  final action = jsonDecode(actionJson) as Map<String, Object?>;
-  final kind = action['kind'] as String? ?? 'approve';
-  final ExternalResult answer = kind == 'reject'
-      ? ExternalException(
-          action['excType'] as String? ?? 'PermissionError',
-          action['message'] as String? ?? 'Tool call rejected by reviewer',
-        )
-      : ExternalReturnValue(MontyValue.fromDart(action['value']));
-  _pendingCall = null;
-  try {
-    final resumed = await call.resume(answer);
-    final next = await _advanceToToolCall(resumed);
-    if (next is MontyComplete) await _closeAgentSession();
+  /// Records [next] as the suspended call, or clears it, and describes it.
+  Map<String, Object?> _settle(MontySnapshot next) {
+    _pendingCall = next is FunctionSnapshot ? next : null;
 
     return _describeSnapshot(next);
-  } on Object catch (error) {
-    await _closeAgentSession();
+  }
 
-    return {
-      'ok': false,
-      'state': 'error',
-      'error': formatDemoError(error),
-      'prints': _agentPrints.join(),
+  /// Resumes lookups and futures automatically and stops at the first
+  /// `FunctionSnapshot`. A direct call to an undefined tool name suspends as
+  /// a `FunctionSnapshot` without registration, while a bare undefined name is
+  /// a `NameLookupSnapshot` that `resumeAuto` turns into `NameError`. This demo
+  /// returns every `FunctionSnapshot` to the reviewer, including OS calls such
+  /// as `open`, so `functionName` alone does not identify an application tool.
+  /// The tool story uses `search_docs`, `read_invoice` and `send_email`.
+  /// `ExternalReturnValue` supplies the call's result and `ExternalException`
+  /// raises in Python. See packages/dart_monty/docs/user/suspend-and-restore.md
+  /// and packages/dart_monty/docs/reference/os-access.md.
+  Future<MontySnapshot> _advanceToToolCall(MontySnapshot start) async {
+    var current = start;
+    while (current is! MontyComplete) {
+      switch (current) {
+        case final NameLookupSnapshot lookup:
+          current = await lookup.resumeAuto();
+        case final FutureSnapshot pending:
+          current = await pending.resumeAuto();
+        case final FunctionSnapshot call:
+          return call;
+        case MontyComplete():
+          return current;
+      }
+    }
+
+    return current;
+  }
+
+  Future<void> _closeSession() async {
+    _pendingCall = null;
+    final existing = _session;
+    _session = null;
+    if (existing != null) await existing.close();
+  }
+
+  /// Runs [body] on a fresh session. The session stays open only when [body]
+  /// returns a suspended tool call, and closes on completion and on failure.
+  Future<Map<String, Object?>> _runOnNewSession(
+    Future<MontySnapshot> Function(MontySession session) body,
+  ) async {
+    // Checkout keeps the session open across browser actions while a tool call
+    // is suspended. `withSession` would close it when its callback returns.
+    final session = await _pool.checkout(limits: _agentLimits);
+    _session = session;
+    var keep = false;
+    try {
+      final next = await _advanceToToolCall(await body(session));
+      final response = _settle(next);
+      keep = next is FunctionSnapshot;
+
+      return response;
+    } on Exception catch (error) {
+      return _errorResponse(error);
+    } finally {
+      if (!keep) await _closeSession();
+    }
+  }
+
+  Future<Map<String, Object?>> start(String code) async {
+    await _closeSession();
+    _prints.clear();
+
+    // Tool names have no definition: calls suspend for the UI to answer. The
+    // UI's `defaultResult` is a suggestion, and approval sends its own `value`.
+    // No search, invoice or email service runs.
+    return _runOnNewSession(
+      (session) => session.feedStart(
+        code,
+        printCallback: (_, text) => _prints.add(text),
+      ),
+    );
+  }
+
+  Future<Map<String, Object?>> resume(String actionJson) async {
+    final call = _pendingCall;
+    if (call == null) return {'ok': false, 'error': 'No suspended tool call'};
+    final action = decodeJsonObject(actionJson);
+    final ExternalResult answer = switch (jsonStringField(
+      action,
+      'kind',
+      'approve',
+    )) {
+      'reject' => ExternalException(
+        jsonStringField(action, 'excType', 'PermissionError'),
+        jsonStringField(action, 'message', 'Tool call rejected by reviewer'),
+      ),
+      _ => ExternalReturnValue(MontyValue.fromDart(action['value'])),
     };
+    _pendingCall = null;
+    var keep = false;
+    try {
+      final next = await _advanceToToolCall(await call.resume(answer));
+      final response = _settle(next);
+      keep = next is FunctionSnapshot;
+
+      return response;
+    } on Exception catch (error) {
+      return _errorResponse(error);
+    } finally {
+      if (!keep) await _closeSession();
+    }
+  }
+
+  Map<String, Object?> _errorResponse(Object error) => {
+    'ok': false,
+    'state': 'error',
+    'error': formatDemoError(error),
+    'prints': _prints.join(),
+  };
+
+  Future<Map<String, Object?>> dumpSuspended() async {
+    final call = _pendingCall;
+    if (call == null) {
+      return {'ok': false, 'error': 'No suspended call to dump'};
+    }
+    // Serializes the pending execution frame. Upload loads it into a new
+    // session and reattaches the print callback.
+    final bytes = await call.dump();
+
+    return {'ok': true, 'bytes': bytes.length, 'base64': base64Encode(bytes)};
+  }
+
+  Future<Map<String, Object?>> wipe() async {
+    await _closeSession();
+    // The Dart-side print buffer is separate from the serialized Python frame.
+    _prints.clear();
+
+    return {'ok': true, 'state': 'idle', 'message': 'Agent session destroyed.'};
+  }
+
+  Future<Map<String, Object?>> uploadSuspended(String base64Data) async {
+    final Uint8List bytes;
+    try {
+      bytes = base64Decode(base64Data.trim());
+    } on FormatException catch (error) {
+      return {'ok': false, 'error': 'Invalid snapshot bytes: $error'};
+    }
+    await _closeSession();
+    _prints.clear();
+
+    return _runOnNewSession(
+      (session) => session.loadSnapshot(
+        bytes,
+        printCallback: (_, text) => _prints.add(text),
+      ),
+    );
   }
 }
 
-Future<Map<String, Object?>> _agentDumpSuspended() async {
-  final call = _pendingCall;
-  if (call == null) return {'ok': false, 'error': 'No suspended call to dump'};
-  final bytes = await call.dump();
+// Tab 2: HostClass policies, nested ExternalModule and .pyi type checking.
 
-  return {'ok': true, 'bytes': bytes.length, 'base64': base64Encode(bytes)};
-}
-
-Future<Map<String, Object?>> _agentWipe() async {
-  await _closeAgentSession();
-
-  return {'ok': true, 'state': 'idle', 'message': 'Agent session destroyed.'};
-}
-
-Future<Map<String, Object?>> _agentUploadSuspended(String base64Data) async {
-  final Uint8List bytes;
-  try {
-    bytes = base64Decode(base64Data.trim());
-  } on FormatException catch (error) {
-    return {'ok': false, 'error': 'Invalid snapshot bytes: $error'};
-  }
-  await _closeAgentSession();
-  final pool = _pool ?? await startDemoPool(maxProcesses: 2);
-  _pool = pool;
-  final session = await pool.checkout(limits: _agentLimits);
-  _agentSession = session;
-  final restored = await session.loadSnapshot(
-    bytes,
-    printCallback: (_, text) => _agentPrints.add(text),
-  );
-  final next = await _advanceToToolCall(restored);
-
-  return _describeSnapshot(next);
-}
-
-// ---------------------------------------------------------------------------
-// Tab 2: HostClass Policies + Nested ExternalModule + .pyi Type Checking
-// ---------------------------------------------------------------------------
-
-final class _AgentDemo {
-  _AgentDemo(this.owner, this.balance);
+/// The host object behind the `wallet` input. `Wallet(...)` in Python builds a
+/// separate instance, so `dartWallet` keeps reporting the injected one.
+final class _Wallet {
+  _Wallet(this.owner, this.balance);
   final String owner;
   int balance;
 }
 
 const _billingStubs = '''
-def apply_discount(amount: int, pct: int) -> int: ...
+def apply_discount(amount: int, pct: int, /) -> int: ...
 ''';
 
 const _ratesStubs = '''
 TAX_PCT: int
 ''';
 
-HostClass<_AgentDemo> _buildWalletClass(
+HostClass<_Wallet> _buildWalletClass(
   List<Map<String, Object?>> wireLog,
 ) => HostClass(
   'Wallet',
@@ -213,45 +284,62 @@ HostClass<_AgentDemo> _buildWalletClass(
       },
     },
     methods: {
-      'deposit': (w, args, _) => _mutateWallet(w, args, 1, wireLog),
-      'withdraw': (w, args, _) => _mutateWallet(w, args, -1, wireLog),
+      'deposit': (w, args, kw) => _mutateWallet(w, args, kw, 1, wireLog),
+      'withdraw': (w, args, kw) => _mutateWallet(w, args, kw, -1, wireLog),
     },
   ),
-  construct: (args, _) => _constructWallet(args, wireLog),
+  construct: (args, kw) => _constructWallet(args, kw, wireLog),
 );
 
+/// Keyword arguments are not part of the declared interface.
+void _rejectKeywords(String name, Map<String, MontyValue> kwargs) {
+  if (kwargs.isNotEmpty) {
+    throw ExternalException('TypeError', '$name() takes no keyword arguments');
+  }
+}
+
 MontyInt _mutateWallet(
-  _AgentDemo wallet,
+  _Wallet wallet,
   List<MontyValue> args,
+  Map<String, MontyValue> kwargs,
   int sign,
   List<Map<String, Object?>> wireLog,
 ) {
   final op = sign > 0 ? 'deposit' : 'withdraw';
-  if (args case [final MontyInt delta] when delta.value > 0) {
-    wallet.balance += sign * delta.value;
+  _rejectKeywords(op, kwargs);
+  if (args case [MontyInt(value: final delta)]) {
+    if (delta <= 0) {
+      throw ExternalException('ValueError', '$op() requires a positive int');
+    }
+    wallet.balance += sign * delta;
     wireLog.add({
       'dir': 'Py -> Dart',
-      'target': 'Wallet.$op(${delta.value})',
+      'target': 'Wallet.$op($delta)',
       'detail': 'mutated Dart object => balance=${wallet.balance}',
     });
 
     return MontyInt(wallet.balance);
   }
-  throw ExternalException('ValueError', '$op() requires a positive int');
+  throw ExternalException('TypeError', '$op(amount: int)');
 }
 
-_AgentDemo _constructWallet(
+_Wallet _constructWallet(
   List<MontyValue> args,
+  Map<String, MontyValue> kwargs,
   List<Map<String, Object?>> wireLog,
 ) {
-  if (args case [final MontyString owner, final MontyInt balance]) {
+  _rejectKeywords('Wallet', kwargs);
+  if (args case [
+    MontyString(value: final owner),
+    MontyInt(value: final balance),
+  ]) {
     wireLog.add({
       'dir': 'Py -> Dart',
-      'target': 'Wallet(${owner.value}, ${balance.value})',
+      'target': 'Wallet($owner, $balance)',
       'detail': 'constructed live Dart instance',
     });
 
-    return _AgentDemo(owner.value, balance.value);
+    return _Wallet(owner, balance);
   }
   throw const ExternalException(
     'TypeError',
@@ -259,54 +347,76 @@ _AgentDemo _constructWallet(
   );
 }
 
-ExternalModule _buildBillingModule(List<Map<String, Object?>> wireLog) =>
-    ExternalModule(
-      {
-        'apply_discount': MontyHostFunction('apply_discount', (args, _) {
-          if (args case [final MontyInt amount, final MontyInt pct]) {
-            final discounted = (amount.value * (100 - pct.value)) ~/ 100;
-            wireLog.add({
-              'dir': 'Py -> Dart',
-              'target': 'billing.apply_discount(${amount.value}, ${pct.value})',
-              'detail': 'returned MontyInt($discounted)',
-            });
+ExternalModule _buildBillingModule(
+  List<Map<String, Object?>> wireLog,
+) => ExternalModule(
+  {
+    'apply_discount': MontyHostFunction('apply_discount', (args, kw) {
+      _rejectKeywords('apply_discount', kw);
+      if (args case [
+        MontyInt(value: final amount),
+        MontyInt(value: final pct),
+      ]) {
+        final discounted = (amount * (100 - pct)) ~/ 100;
+        wireLog.add({
+          'dir': 'Py -> Dart',
+          'target': 'billing.apply_discount($amount, $pct)',
+          'detail': 'returned MontyInt($discounted)',
+        });
 
-            return MontyInt(discounted);
-          }
-          throw const ExternalException(
-            'TypeError',
-            'apply_discount(amount: int, pct: int)',
-          );
-        }),
-        'rates': ExternalModule({'TAX_PCT': 8}, stubs: _ratesStubs),
-        '_secret_key': 'never-exposed-to-python',
-      },
-      stubs: _billingStubs,
-    );
+        return MontyInt(discounted);
+      }
+      throw const ExternalException(
+        'TypeError',
+        'apply_discount(amount: int, pct: int)',
+      );
+    }),
+    // Nested module for the preset's `import billing.rates`. It supplies
+    // `TAX_PCT`.
+    'rates': ExternalModule({'TAX_PCT': 8}, stubs: _ratesStubs),
+    // `ExternalModule.publicAttrs` hides underscore-prefixed names, so Python
+    // sees `AttributeError: module 'billing' has no attribute '_secret_key'`.
+    '_secret_key': 'never-exposed-to-python',
+  },
+  stubs: _billingStubs,
+);
 
+/// Host policies for `wallet` and `Wallet`. `Wallet` is the host class exposed
+/// through `ClassType`, and `wallet` wraps `liveWallet`. Eager `owner` travels
+/// with the instance, and lazy `balance` runs its Dart getter when Python reads
+/// it. Each policy is null (nothing), `'all'` or a list of names, so an empty
+/// `allowedMethods` list exposes no method. Stub declarations never grant
+/// permission. See
+/// packages/dart_monty/docs/user/host-classes.md.
 ({Object? eagerAttrs, Object? lazyAttrs, Object? allowedMethods})
 _walletPolicies(Map<String, Object?> cfg) => (
-  eagerAttrs: cfg['eagerOwner'] == true ? <String>['owner'] : null,
-  lazyAttrs: cfg['lazyBalance'] == true ? <String>['balance'] : null,
+  eagerAttrs: cfg['eagerOwner'] == true ? const ['owner'] : null,
+  lazyAttrs: cfg['lazyBalance'] == true ? const ['balance'] : null,
   allowedMethods: <String>[
     if (cfg['allowDeposit'] == true) 'deposit',
     if (cfg['allowWithdraw'] == true) 'withdraw',
   ],
 );
 
+// Inline `.pyi` declarations describe the inputs. They implement nothing and
+// grant no policy access. With `typeCheck` on, checking runs before Python
+// executes. See packages/dart_monty/docs/reference/host-modules.md.
 const _interopInputStubs = '''
 class Wallet:
     owner: str
     balance: int
-    def __init__(self, owner: str, balance: int) -> None: ...
-    def deposit(self, amount: int) -> int: ...
-    def withdraw(self, amount: int) -> int: ...
+    def __init__(self, owner: str, balance: int, /) -> None: ...
+    def deposit(self, amount: int, /) -> int: ...
+    def withdraw(self, amount: int, /) -> int: ...
 
 wallet: Wallet
 ''';
 
-Future<Map<String, Object?>> _runInterop(String payloadJson) async {
-  final cfg = jsonDecode(payloadJson) as Map<String, Object?>;
+Future<Map<String, Object?>> _runInterop(
+  Monty pool,
+  String payloadJson,
+) async {
+  final cfg = decodeJsonObject(payloadJson);
   final wireLog = <Map<String, Object?>>[];
   final policies = _walletPolicies(cfg);
   final walletType = ClassType(
@@ -314,15 +424,13 @@ Future<Map<String, Object?>> _runInterop(String payloadJson) async {
     init: cfg['allowInit'] == true,
     instancePolicies: policies,
   );
-  final liveWallet = _AgentDemo('Acme Treasury', 250);
+  final liveWallet = _Wallet('Acme Treasury', 250);
   final walletInstance = ClassInstance(
     liveWallet,
     classType: walletType,
     policies: policies,
   );
 
-  final pool = _pool ?? await startDemoPool(maxProcesses: 2);
-  _pool = pool;
   final result = await pool.withSession(
     limits: _agentLimits,
     typeCheck: cfg['typeCheck'] == true,
@@ -330,7 +438,7 @@ Future<Map<String, Object?>> _runInterop(String payloadJson) async {
     externalModules: {'billing': () => _buildBillingModule(wireLog)},
     (session) => runFeedWithPrints(
       session,
-      cfg['code'] as String? ?? '',
+      jsonStringField(cfg, 'code'),
       inputs: {'wallet': walletInstance, 'Wallet': walletType},
     ),
   );
@@ -343,21 +451,25 @@ Future<Map<String, Object?>> _runInterop(String payloadJson) async {
 }
 
 Future<void> main() async {
+  final Monty pool;
   try {
-    _pool = await startDemoPool(maxProcesses: 2);
-  } on Object catch (error) {
+    // Caps the pool at 2 browser workers. The caller owns the pool and keeps it
+    // open for the page's later actions.
+    pool = await startDemoPool(maxProcesses: 2);
+  } on Exception catch (error) {
     montyDemoFailed('agent_demo', 'Monty.start failed: $error');
 
     return;
   }
 
+  final agent = _AgentController(pool);
   exposeDemoApi('AgentDemo', {
-    'start': asyncJsonAction1(_agentStart),
-    'resume': asyncJsonAction1(_agentResume),
-    'dumpSuspended': asyncJsonAction(_agentDumpSuspended),
-    'wipe': asyncJsonAction(_agentWipe),
-    'uploadSuspended': asyncJsonAction1(_agentUploadSuspended),
-    'runInterop': asyncJsonAction1(_runInterop),
+    'start': asyncJsonAction1(agent.start),
+    'resume': asyncJsonAction1(agent.resume),
+    'dumpSuspended': asyncJsonAction(agent.dumpSuspended),
+    'wipe': asyncJsonAction(agent.wipe),
+    'uploadSuspended': asyncJsonAction1(agent.uploadSuspended),
+    'runInterop': asyncJsonAction1((payload) => _runInterop(pool, payload)),
   });
   montyDemoReady('agent_demo');
 }

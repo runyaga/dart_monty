@@ -10,10 +10,13 @@
 // uninterrupted turn cannot report live progress through this callback.
 //
 // CollectString and CollectStreams are ready-made callbacks that keep the
-// output under a byte cap: one string, or the (stream, text) records.
+// output under a byte cap: one string, or the (stream, text) records. Both
+// default to 10 MiB (10 << 20 bytes), counted as UTF-8 bytes. CollectStreams
+// also charges 64 bytes per record.
 //
 // Covers: printCallback, CollectString, CollectStreams, maxBytes.
 //
+// Docs: https://runyaga.github.io/dart_monty/user/api-reference.html#capture-python-output
 // Run: dart run example/core/11_print_callback.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -28,6 +31,9 @@ Future<void> main() async {
       // ── A callback ────────────────────────────────────────────────────────
       print('\n── printCallback ──');
       // A fragment may hold several lines: the worker batches printed text.
+      // The stream is 'stdout' or 'stderr'. This loop shows fragments, not
+      // logical lines, and their boundaries can vary. Awaiting a successful
+      // feed also waits for its output callbacks.
       final fragments = <(String, String)>[];
       await session.feedRun('''
 import sys
@@ -46,19 +52,21 @@ print("oops", file=sys.stderr)
 
       // ── CollectString ─────────────────────────────────────────────────────
       print('\n── CollectString ──');
-      final text = CollectString();
+      final collector = CollectString();
       await session.feedRun(
         'print("hello"); print("world")',
-        printCallback: text.call,
+        printCallback: collector.call,
       );
-      print(text);
-      _check(text.output == 'hello\nworld\n', 'CollectString');
+      // Prints CollectString(output='hello\nworld\n'), with escaped newlines.
+      // collector.output holds the captured text itself, with real newlines.
+      print(collector);
+      _check(collector.output == 'hello\nworld\n', 'CollectString');
 
       // ── CollectStreams ────────────────────────────────────────────────────
       print('\n── CollectStreams ──');
       final streams = CollectStreams();
       await session.feedRun(
-        'print("out"); print("err", file=sys.stderr)',
+        'import sys\nprint("out")\nprint("err", file=sys.stderr)',
         printCallback: streams.call,
       );
       for (final (stream, text) in streams.output) {
@@ -66,8 +74,13 @@ print("oops", file=sys.stderr)
       }
       _check(streams.output.length >= 2, 'CollectStreams');
 
-      // ── A cap ends the feed with MemoryError ──────────────────────────────
+      // ── Collector overflow is reported as MemoryError ─────────────────────
       print('\n── maxBytes ──');
+      // In the observed run, all 1100 bytes arrive in one fragment and the
+      // collector refuses it whole. It prints:
+      //   raised: MemoryError: memory limit exceeded: 1100 bytes > 64 bytes
+      //   kept 0 characters
+      // Other fragmentation can change how much earlier output is kept.
       final capped = CollectString(maxBytes: 64);
       try {
         await session.feedRun(

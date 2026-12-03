@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dart_monty — Python Compatibility Ladder</title>
+  <title>dart_monty: Python Compatibility Ladder</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="site.css">
   <script defer src="site.js"></script>
@@ -14,7 +14,7 @@
     <section class="dm-page-head">
       <div>
         <h1>Python Compatibility Ladder</h1>
-        <p>Live 20-tier conformance dashboard executing Monty's Python subset directly inside your browser — from expressions and closures to dataclasses, stdlib modules, and exception semantics.</p>
+        <p>Live 18-tier conformance dashboard executing Monty's Python subset directly inside your browser, from expressions and closures to dataclasses, stdlib modules, and exception semantics.</p>
       </div>
       <div class="dm-pills">
         <span class="dm-pill accent" id="status">Initializing WASM Worker...</span>
@@ -53,7 +53,7 @@
     function reportInit(ok, message) {
       if (ok) {
         statusEl.className = 'dm-pill warn';
-        statusEl.textContent = 'Running 20 Python tiers...';
+        statusEl.textContent = 'Running 18 Python tiers...';
       } else {
         statusEl.className = 'dm-pill err';
         statusEl.textContent = 'Init failed: ' + message;
@@ -65,7 +65,7 @@
       const elapsed = Math.round(performance.now() - currentTierStats.startedAt);
       const s = currentTierStats;
       currentTile.className = 'dm-tier-tile ' + (s.failed ? 'fail' : (s.warned ? 'warn' : 'pass'));
-      currentTile.querySelector('.dm-tier-tile-meta').textContent = `${s.passed}/${s.total} passed · ${elapsed} ms`;
+      currentTile.querySelector('.dm-tier-tile-meta').textContent = `${s.passed}/${s.total} pass` + (s.skipped ? ` · ${s.skipped} skip` : '') + (s.xfailed ? ` · ${s.xfailed} xfail` : '') + (s.xpassed ? ` · ${s.xpassed} xpass` : '') + ` · ${elapsed} ms`;
     }
 
     function reportTierHeader(label) {
@@ -97,7 +97,7 @@
       });
       tierGridEl.appendChild(tile);
       currentTile = tile;
-      currentTierStats = { passed: 0, warned: 0, failed: 0, total: 0, startedAt: performance.now() };
+      currentTierStats = { passed: 0, warned: 0, failed: 0, skipped: 0, xfailed: 0, xpassed: 0, total: 0, startedAt: performance.now() };
     }
 
     function reportResult(tier, id, name, code, status, detail) {
@@ -106,6 +106,9 @@
         if (status === 'pass') currentTierStats.passed++;
         else if (status === 'warn') currentTierStats.warned++;
         else if (status === 'fail') currentTierStats.failed++;
+        else if (status === 'skip') currentTierStats.skipped++;
+        else if (status === 'xfail') currentTierStats.xfailed++;
+        else if (status === 'xpass') currentTierStats.xpassed++;
         updateTileMeta();
       }
 
@@ -149,20 +152,24 @@
 
     function reportDone(passed, warned, failed, total, skipped, xfailed, xpassed) {
       window.__ladderSummary = { passed, warned, failed, total, skipped, xfailed, xpassed };
+      // `passed` counts every result the gate accepts: pass, skip, xfail and xpass.
+      const strict = passed - skipped - xfailed - xpassed;
       const pct = total > 0 ? Math.round((passed / total) * 100) : 0;
       statusEl.className = failed > 0 ? 'dm-pill err' : 'dm-pill ok';
       statusEl.textContent = failed > 0
-        ? `${passed}/${total} passed, ${failed} failed`
-        : `All ${passed}/${total} tests passed!`;
+        ? `${passed}/${total} accepted, ${failed} failed`
+        : `${passed}/${total} accepted, 0 failed`;
 
       totalsCard.style.display = 'block';
       legendEl.innerHTML =
-        `<span class="dm-pill ok">${passed} pass</span>` +
+        `<span class="dm-pill ok">${strict} pass</span>` +
         (warned ? `<span class="dm-pill warn">${warned} warn</span>` : '') +
         (failed ? `<span class="dm-pill err">${failed} fail</span>` : '') +
-        (skipped ? `<span class="dm-pill">${skipped} skip</span>` : '');
+        (skipped ? `<span class="dm-pill">${skipped} skip</span>` : '') +
+        (xfailed ? `<span class="dm-pill">${xfailed} xfail</span>` : '') +
+        (xpassed ? `<span class="dm-pill warn">${xpassed} xpass</span>` : '');
       totalsEl.innerHTML =
-        `<div class="dm-row" style="justify-content:space-between;margin-bottom:8px;"><strong>${passed} of ${total} conformance checks passed (${pct}%)</strong><span class="dm-muted">20 tiers executed in browser WASM</span></div>` +
+        `<div class="dm-row" style="justify-content:space-between;margin-bottom:8px;"><strong>${passed} of ${total} checks accepted by the gate (${pct}%), ${strict} pass</strong><span class="dm-muted">18 tiers executed in browser WASM</span></div>` +
         `<div style="background:var(--dm-surface-alt);border-radius:999px;height:10px;overflow:hidden;"><div style="background:var(--dm-green);height:100%;width:${pct}%;"></div></div>`;
     }
   </script>

@@ -1,15 +1,20 @@
 import 'package:dart_monty/dart_monty.dart';
 
 /// A fresh demo filesystem with the staged files and a writable sandbox.
+/// `bin/vfs_demo.dart` uses it. Callers attach the result with
+/// `os: vfs.call`.
 Future<OSAccess> createDemoVfs(Map<String, String> stagedFiles) async {
   final vfs = OSAccess(
-    files: [for (final e in stagedFiles.entries) MemoryFile(e.key, e.value)],
+    files: [
+      for (final MapEntry(:key, :value) in stagedFiles.entries)
+        MemoryFile(key, value),
+    ],
   );
   // OSAccess creates parents of seeded files, but an empty seed has only /.
   await vfs.call(
     'Path.mkdir',
     [MontyPath('/sandbox')],
-    {'parents': const MontyBool(true), 'exist_ok': const MontyBool(true)},
+    const {'parents': MontyBool(true), 'exist_ok': MontyBool(true)},
   );
 
   return vfs;

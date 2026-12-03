@@ -4,18 +4,19 @@
 // 20: Dart classes as Python dataclasses
 //
 // The other direction of example 10: a Dart class crosses into the sandbox
-// as a live Python dataclass. Dart has no reflection, so a HostClass names
-// the class and its members. A ClassType wraps the class and a ClassInstance
+// as a live Python dataclass. A HostClass explicitly names the class and
+// its members. A ClassType wraps the class and a ClassInstance
 // wraps one object. Inputs can carry both wrappers. Python reads fields
 // exposed by the eager policy and calls methods allowed by the method policy.
 // Each call runs in Dart on the wrapped object. Python can construct the
 // class when the wrapper has init. A returned instance decodes to its sent
 // wrapper, preserving object identity.
 //
-// Covers: HostClass (fields, methods, construct), ClassType (policies, init,
+// Covers: HostClass (fields, methods, construct), ClassType (init,
 //         instancePolicies), ClassInstance, eager attributes, allowed
 //         methods, wrapper identity.
 //
+// Docs: https://runyaga.github.io/dart_monty/user/host-classes.html
 // Run: dart run example/core/20_host_dataclasses.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -32,7 +33,7 @@ final class User {
 
 /// The class as Python sees it: its name, its data, its methods, and how to
 /// build one when the sandbox calls the class. The `name` field is data the
-/// instance carries across; the `age` property is read live from the Dart
+/// instance carries across. The `age` property is read live from the Dart
 /// object every time Python asks for it.
 final HostClass<User> _userClass = HostClass(
   'User',
@@ -41,18 +42,23 @@ final HostClass<User> _userClass = HostClass(
     fields: {'name': (user) => MontyString(user.name)},
     properties: {'age': (user) => MontyInt(user.age)},
     methods: {
-      'birthday': (user, args, kwargs) => MontyInt(user.birthday()),
+      'birthday': (user, _, _) => MontyInt(user.birthday()),
     },
   ),
   construct: _newUser,
 );
 
-User _newUser(List<MontyValue> args, Map<String, MontyValue> kwargs) {
-  if (args case [final MontyString name, final MontyInt age]) {
-    return User(name.value, age.value);
-  }
-  throw const ExternalException('TypeError', 'User() takes (name, age)');
-}
+User _newUser(List<MontyValue> args, Map<String, MontyValue> _) =>
+    switch (args) {
+      [MontyString(value: final name), MontyInt(value: final age)] => User(
+        name,
+        age,
+      ),
+      _ => throw const ExternalException(
+        'TypeError',
+        'User() takes (name, age)',
+      ),
+    };
 
 /// The instance policy both wrappers use: the fields cross eagerly, age is
 /// read lazily from the wrapped object, and only birthday may be called.
@@ -64,9 +70,7 @@ const ({
 _instancePolicies = (
   eagerAttrs: 'all',
   lazyAttrs: ['age'],
-  allowedMethods: [
-    'birthday',
-  ],
+  allowedMethods: ['birthday'],
 );
 
 Future<void> main() async {
@@ -83,10 +87,17 @@ Future<void> main() async {
     policies: _instancePolicies,
   );
 
+  // Passing these wrappers through inputs supplies their host-class
+  // metadata. These feedRun calls need no separate registration and no
+  // manual snapshot loop. The allowed property, method and constructor
+  // callbacks run in Dart as Python requests them.
   await Monty.withPool(
     (monty) => monty.withSession((session) async {
       // ── A Dart object as a Python dataclass ─────────────────────────────
       print('\n── reading a Dart object from Python ──');
+      // feedRun returns the final Python expression as a MontyValue.
+      // Interpolating a MontyString prints MontyString(Alice). dartValue
+      // unwraps strings and converts the list and tuple results to lists.
       final name = await session.feedRun(
         'user.name',
         inputs: {
@@ -96,14 +107,26 @@ Future<void> main() async {
       print('user.name = $name');
       _check(name == const MontyString('Alice'), 'user.name');
 
+      // dataclasses is supplied by the interpreter. type is a Python builtin.
       final shape = await session.feedRun(
         'import dataclasses\n'
         '[type(user).__name__, dataclasses.is_dataclass(user), user.age]',
         inputs: {'user': instance},
       );
       print('type, is_dataclass, age = ${shape.dartValue}');
+      final (typeName, isDataclass, currentAge) = switch (shape) {
+        MontyList(
+          items: [
+            MontyString(value: final typeName),
+            MontyBool(value: final isDataclass),
+            MontyInt(value: final currentAge),
+          ],
+        ) =>
+          (typeName, isDataclass, currentAge),
+        _ => throw StateError('expected [str, bool, int], got $shape'),
+      };
       _check(
-        shape.dartValue.toString() == '[User, true, 30]',
+        typeName == 'User' && isDataclass && currentAge == 30,
         'dataclass shape',
       );
 
@@ -114,7 +137,17 @@ Future<void> main() async {
         inputs: {'user': instance},
       );
       print('user.birthday(), user.age = ${age.dartValue}');
-      _check(age.dartValue.toString() == '[31, 31]', 'birthday ran in Dart');
+      final (returnedAge, updatedAge) = switch (age) {
+        MontyTuple(
+          items: [
+            MontyInt(value: final returned),
+            MontyInt(value: final current),
+          ],
+        ) =>
+          (returned, current),
+        _ => throw StateError('expected (int, int), got $age'),
+      };
+      _check(returnedAge == 31 && updatedAge == 31, 'birthday ran in Dart');
       _check(alice.age == 31, 'the wrapped object changed');
 
       // ── The class itself: constructing from the sandbox ─────────────────
@@ -136,9 +169,11 @@ Future<void> main() async {
           'user': instance,
         },
       );
+      // This prints ClassInstance(User, id: <wrapper ID>), and the ID varies.
+      // back.dartValue is the original alice object.
       print('user came back as $back');
       _check(identical(back, instance), 'the same wrapper returns');
-      _check(back.dartValue == alice, 'it wraps the same Dart object');
+      _check(identical(back.dartValue, alice), 'it wraps the same Dart object');
     }),
   );
 

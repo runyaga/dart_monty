@@ -4,9 +4,20 @@
 Python imports. Register modules with `externalModules` on `withSession` or
 `checkout`. The session retains the map for imports and dotted calls.
 
+See [Run Python from Dart](../user/getting-started.md) for pool and session
+setup and [Configure execution](../user/api-reference.md) for session options.
+`withPool` and `withSession` await their callbacks and return their results.
+`feedRun` returns the value of the last expression as a `MontyValue`, or
+`MontyNone()` when the code ends in a statement. Type checking is off unless a
+session enables it.
+
 ## Import a module
 
-This follows [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/15_host_module.dart).
+This simplifies the `tools` module from [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/15_host_module.dart).
+Python positional arguments reach the callback as `MontyValue` wrappers in
+`args`, and keyword arguments arrive in `kwargs`. This callback accepts two
+positional integers and raises `ExternalException` otherwise. See
+[Host functions](../tutorials/host-functions-intro.md) for argument validation.
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -14,34 +25,51 @@ import 'package:dart_monty/dart_monty.dart';
 Future<void> main() async {
   final tools = ExternalModule({
     'VERSION': 3,
-    'add': MontyHostFunction('add', (arguments, keywords) {
-      final left = arguments[0] as MontyInt;
-      final right = arguments[1] as MontyInt;
-
-      return MontyInt(left.value + right.value);
+    'add': MontyHostFunction('add', (args, kwargs) {
+      if (args case [
+        MontyInt(value: final left),
+        MontyInt(value: final right),
+      ] when kwargs.isEmpty) {
+        return MontyInt(left + right);
+      }
+      throw const ExternalException('TypeError', 'add expects two integers');
     }),
   });
 
   final result = await Monty.withPool(
-    (monty) => monty.withSession(
+    (pool) => pool.withSession(
       (session) => session.feedRun('import tools\ntools.add(2, 3)'),
       externalModules: {'tools': tools},
     ),
   );
-  print(result); // MontyInt(5)
+  print(result);
 }
 ```
 
 Output: `MontyInt(5)`. Python calls `tools.add` through the session module map.
+`result` is a `MontyValue`, so printing it shows the wrapper `MontyInt(5)`.
+Its `.dartValue` is the Dart integer `5`. The nested example below prints
+`.dartValue`, so its string appears without a wrapper. See
+[conversion and printing](../user/values.md#conversion-and-printing-table).
+
+The callable name comes from the module path and the attribute key, here
+`tools.add`. Calls resolve that name through the session module map, including
+calls made through a Python alias such as `from tools import add`.
 
 `ExternalModule` copies its attribute map once. The copy is shallow: nested
 Dart values remain the same objects. A mutation to one of those objects affects
 its next conversion into Python. Values already imported into Python retain
 their converted contents.
 
+Each `import` statement asks the host for the module again. The host converts
+the whole public module tree at import time, including unused values such as
+the version number. A later import can receive updated contents, and bindings
+from an earlier import keep their converted values. This is separate from the
+session cache of successful factory results.
+
 ## Register nested modules
 
-This also follows [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/15_host_module.dart).
+This simplifies the nested module from [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/15_host_module.dart).
 A nested `ExternalModule` becomes a submodule under its parent's dotted path.
 
 ```dart
@@ -50,27 +78,32 @@ import 'package:dart_monty/dart_monty.dart';
 Future<void> main() => Monty.withPool(
   (pool) => pool.withSession(
     (session) async {
-      final result = await session.feedRun('import tools.text\ntools.text.LABEL');
+      final result = await session.feedRun('import tools.sub\ntools.sub.TAG');
       print(result.dartValue);
     },
     externalModules: {
       'tools': ExternalModule({
-        'text': ExternalModule({'LABEL': 'ready'}),
+        'sub': ExternalModule({'TAG': 'nested'}),
       }),
     },
   ),
 );
 ```
 
-Output: `ready`. The top-level map contains `tools`, without a separate
-`tools.text` entry or factory. A missing dotted component, or a component that
+Output: `nested`. The top-level map contains `tools`, without a separate
+`tools.sub` entry or factory. A missing dotted component, or a component that
 is not a module, raises `ModuleNotFoundError`.
 
-Names beginning with an underscore stay in the Dart `attrs` map but are hidden
-from Python, including protected submodules. Python module attributes are
-read-only. Attribute assignment fails.
+Names that begin with an underscore stay in the Dart `attrs` map but are
+omitted from `publicAttrs` and hidden from Python, including protected
+submodules. Every `ExternalModule` carries a UUID `id`, generated randomly when
+omitted. Returning an imported module from Python produces an `ExternalModule`
+with that `id` and its public attributes. Python module attributes are
+read-only, and attribute assignment raises `AttributeError`.
 
 ## Module map and factory lifetime
+
+Try it live: [multi-file script runner](https://runyaga.github.io/dart_monty/demos/index.html).
 
 The session reads the supplied map directly. Names and entries are validated
 when requested, rather than at checkout. An entry can be an `ExternalModule`
@@ -81,30 +114,62 @@ or a zero-argument factory returning a module or a future of one.
 | Direct module entry | Reads the live map, including replacements and removals. |
 | Factory result installed successfully | Uses the cached module, even if the map changes. |
 | Factory throws or returns a non-module | Reports the failure and retries the factory on the next request. |
-| Session reset or dump restoration | Clears factory results and resolves through the supplied map again. |
+| New session or dump restoration | Starts with an empty factory cache and resolves through the supplied map again. |
 
 A factory runs on its first import, stub request, or call through a restored
 module binding. An unused factory remains uncalled. Stub requests precede type
 checking, so a factory can run even if the feed fails type checking.
 
+```dart
+import 'package:dart_monty/dart_monty.dart';
+
+Future<void> main() async {
+  var built = 0;
+  await Monty.withPool(
+    (pool) => pool.withSession(
+      (session) async {
+        final result = await session.feedRun(
+          'import tools\ntools.VERSION + 1',
+        );
+        print('${result.dartValue} (factory calls: $built)');
+      },
+      typeCheck: true,
+      externalModules: {
+        'tools': () {
+          built++;
+          return ExternalModule({'VERSION': 3}, stubs: 'VERSION: int\n');
+        },
+      },
+    ),
+  );
+}
+```
+
+Output: `4 (factory calls: 1)`. The stub request runs the factory, supplies the
+type declaration, and caches the module for execution.
+
 ## Stubs
+
+Try it live: [AI agent sandbox](https://runyaga.github.io/dart_monty/demos/index.html).
 
 The optional `stubs` field contains `.pyi` source. The worker requests it before
 execution when the session has type checking enabled.
 
 1. The worker scans imports in source order and requests top-level module names.
-2. Built-in modules never reach the host. Type-checker vendored modules such as
-   `abc`, `builtins`, `enum`, `types` and `typing_extensions` also skip stub
-   requests. Their runtime imports can still use eligible host-module entries.
+2. Built-in modules never reach the host. The reserved names `abc`, `builtins`,
+   `enum`, `types` and `typing_extensions` also skip stub requests. Their
+   runtime imports can still use eligible host-module entries. Only four of
+   them have vendored stubs, and `import enum` fails type checking with
+   `unresolved-import`.
 3. The driver resolves requested entries and collects stubs from each module
    and its public submodules, keyed by dotted path. A module without stubs
    contributes no source.
 4. A successful answer marks the requested modules as asked for this session.
    A failed answer ends the feed and leaves the requested names eligible for
-   retry. Reset clears the request record.
+   retry. A new session starts with an empty request record.
 
 A session without type checking, or a feed with `skipTypeCheck`, requests no
-stubs. See [Execution API](../user/api-reference.md) for type-check settings.
+stubs. See [Execution API](../user/api-reference.md#type-check-feeds) for type-check settings.
 
 A stub request resolves names in order. Synchronous module results install
 immediately. Futures are staged, awaited together, then installed in request
@@ -128,9 +193,10 @@ stays in the Python namespace. A bound host function still needs a callback
 in each calling feed's lookup map.
 
 Module functions resolve by dotted name through the session module map.
-A dotted name never uses `externalLookup`. An `ExternalModule` cannot be an
-ordinary input or returned value, even inside a container. The arena writer
-rejects that conversion.
+A dotted name never uses `externalLookup`. An `ExternalModule` cannot enter
+Python as an `inputs` value, a lookup value or a host-function return value,
+even inside a container. Register it through `externalModules` instead. Python
+can return an imported module to Dart as an `ExternalModule`.
 
 See [Host functions](../tutorials/host-functions-intro.md) for validation and
 [Asynchronous calls](../deep-dives/async-matrix.md) for future results.
@@ -138,15 +204,18 @@ See [Host functions](../tutorials/host-functions-intro.md) for validation and
 ## Import routing
 
 The driver answers host-module imports and `import_stubs` requests from the
-session module map before mounts or the OS handler. This applies to automatic
-feeds and snapshot resumes. A missing module raises `ModuleNotFoundError`.
+session module map before [mounts](host-directory-mounts.md) or the [OS handler](os-access.md).
+This applies to `feedRun` and to `resumeAuto` on a snapshot from `feedStart`. A missing module raises `ModuleNotFoundError`.
 Built-in modules such as `json` and `math` resolve inside the interpreter.
 
-`feedRun` handles system sleeps before module dispatch. Manual `resumeAuto`
+`feedRun` handles system sleeps before module dispatch. Snapshot `resumeAuto`
 routes those sleeps to mounts and the OS handler. Other OS calls also reach
 mounts before the fallback handler. See [OS access](os-access.md).
 
-[15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/15_host_module.dart) also demonstrates
-module identity, protected attributes, invalid names and host exceptions.
+[15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/15_host_module.dart) also demonstrates
+module identity, protected attributes, unknown module and submodule names, a
+forged dotted host-function name and host exceptions.
+
+For shorter standalone modules, see [weather.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/weather.dart) for a single-feed module and [session_memory.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/session_memory.dart) for caller-owned state shared across feeds.
 See [Suspend and restore execution](../user/suspend-and-restore.md) for restored
 bindings, debugger examples and durable workflows.

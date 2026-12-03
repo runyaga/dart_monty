@@ -20,7 +20,12 @@
 //         (pendingCallIds, resume with ExternalReturnValue), MontyComplete,
 //         SourceRange as UTF-8 offsets.
 //
+// Docs: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#inspect-suspension-positions
 // Run: dart run example/core/16_step_debugger.dart
+//
+// Under feedStart, undefined bare references suspend for name lookup,
+// while undefined direct global calls suspend for a function answer.
+// See docs/user/suspend-and-restore.md#host-calls-without-registration.
 
 import 'dart:convert';
 import 'dart:io';
@@ -31,7 +36,7 @@ import 'package:dart_monty/dart_monty.dart';
 /// unit but two UTF-8 bytes. Its first character is the `#` of the opening
 /// comment (the newline after the opening quotes is not part of the string),
 /// and it ends with exactly one newline.
-const String _script = '''
+const _script = '''
 # étape 1: base
 total = base + 10
 # étape 2: bonus
@@ -47,7 +52,7 @@ saved = await commit(total + bonus)
 ''';
 
 /// The script as the worker measures it: UTF-8 bytes, the units SourceRange
-/// offsets count.
+/// offsets count. Ranges include start and exclude end.
 final List<int> _scriptBytes = utf8.encode(_script);
 
 Future<void> main() async {
@@ -56,11 +61,11 @@ Future<void> main() async {
       (monty) => monty.withSession(_walk),
     );
   } on _CheckFailure catch (failure) {
-    // Both scopes have unwound by now: the session, then the pool, are closed.
-    stderr.writeln('$failure');
-    await stdout.flush();
-    await stderr.flush();
-    exit(1);
+    // Both scopes have unwound: the session, then the pool, are closed.
+    stderr.writeln(failure);
+    exitCode = 1;
+
+    return;
   }
   print('DEMO OK step_debugger');
 }
@@ -74,7 +79,7 @@ Future<void> _walk(MontySession session) async {
   _stepFive(afterFour);
 }
 
-/// Step 1 — a bare name the sandbox cannot resolve suspends as a lookup.
+/// Step 1: a bare reference to undefined `base` suspends as a lookup.
 Future<MontySnapshot> _stepOne(MontySession session) async {
   final snapshot = await session.feedStart(_script);
   if (snapshot is! NameLookupSnapshot) {
@@ -95,7 +100,7 @@ Future<MontySnapshot> _stepOne(MontySession session) async {
   return snapshot.resume(value: const MontyInt(40));
 }
 
-/// Step 2 — the same unresolved name in call position suspends as the call.
+/// Step 2: a direct call to undefined `fetch_bonus` suspends as a call.
 Future<MontySnapshot> _stepTwo(MontySnapshot snapshot) {
   if (snapshot is! FunctionSnapshot) {
     _fail('step-2-kind', snapshot.runtimeType, FunctionSnapshot);
@@ -109,8 +114,9 @@ Future<MontySnapshot> _stepTwo(MontySnapshot snapshot) {
   return snapshot.resume(const ExternalException('ValueError', 'offline'));
 }
 
-/// Step 3 — a top-level await's own call, answered with a pending future.
-/// The call id it is settled by comes back with the next snapshot.
+/// Step 3: `commit` is also undefined and unregistered. Its direct call
+/// suspends as a FunctionSnapshot, just like `fetch_bonus`.
+/// Answer it with a pending future, then settle that call ID in Step 4.
 Future<(MontySnapshot, int)> _stepThree(MontySnapshot snapshot) async {
   if (snapshot is! FunctionSnapshot) {
     _fail('step-3-kind', snapshot.runtimeType, FunctionSnapshot);
@@ -124,8 +130,11 @@ Future<(MontySnapshot, int)> _stepThree(MontySnapshot snapshot) async {
   return (pending, snapshot.callId);
 }
 
-/// Step 4 — every task now waits on that one future, and the position covers
-/// the whole await expression rather than the call.
+/// Step 4: ExternalFuture left the preceding call's result pending.
+/// pendingCallIds contains its callId. This example supplies the result
+/// manually through resume's map, and no asynchronous host operation backs
+/// commit.
+/// The position covers the whole await expression rather than the call.
 Future<MontySnapshot> _stepFour(MontySnapshot snapshot, int commitCallId) {
   if (snapshot is! FutureSnapshot) {
     _fail('step-4-kind', snapshot.runtimeType, FutureSnapshot);
@@ -145,7 +154,7 @@ Future<MontySnapshot> _stepFour(MontySnapshot snapshot, int commitCallId) {
   });
 }
 
-/// Step 5 — the feed ends with the tuple its last expression built.
+/// Step 5: the feed ends with the tuple its last expression built.
 void _stepFive(MontySnapshot snapshot) {
   if (snapshot is! MontyComplete) {
     _fail('complete-kind', snapshot.runtimeType, MontyComplete);
@@ -174,12 +183,10 @@ void _check(String label, Object? actual, Object? expected) {
 /// Prints `PASS [label]` once [actual] holds exactly [expected], in order.
 /// Dart lists compare by identity, so the two are walked side by side.
 void _items<T>(String label, List<T> actual, List<T> expected) {
-  final expectedValues = expected.iterator;
-  final same =
-      actual.length == expected.length &&
-      actual.every(
-        (value) => expectedValues.moveNext() && expectedValues.current == value,
-      );
+  var same = actual.length == expected.length;
+  for (var i = 0; same && i < actual.length; i++) {
+    same = actual[i] == expected[i];
+  }
   if (!same) {
     _fail(label, actual, expected);
   }
@@ -230,8 +237,8 @@ Never _fail(String label, Object? actual, Object? expected) {
 
 /// The check failure [_fail] throws, reported by `main` once the pool is
 /// closed.
-class _CheckFailure implements Exception {
-  _CheckFailure(this.message);
+final class _CheckFailure implements Exception {
+  const _CheckFailure(this.message);
 
   final String message;
 

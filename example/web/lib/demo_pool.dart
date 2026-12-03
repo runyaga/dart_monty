@@ -13,9 +13,23 @@ import 'package:dart_monty/dart_monty.dart';
 /// directory.
 const String demoWorkerLocation = '.';
 
-/// Starts a pool of browser workers on [demoWorkerLocation]; the caller
-/// closes it. A checkout waits at most 30 seconds for a free worker.
+/// Starts a pool of browser workers on [demoWorkerLocation]. The caller
+/// closes it. A checkout waits at most 30 seconds for a free worker. An omitted
+/// [maxProcesses] uses `navigator.hardwareConcurrency`, or 4 when the browser
+/// hides it. See packages/dart_monty/docs/user/deployment.md.
 Future<Monty> startDemoPool({int? maxProcesses}) => Monty.start(
+  maxProcesses: maxProcesses,
+  checkoutTimeout: const Duration(seconds: 30),
+  workerLocation: demoWorkerLocation,
+);
+
+/// Runs [body] on a pool of browser workers on [demoWorkerLocation] and closes
+/// the pool afterwards. A checkout waits at most 30 seconds for a free worker.
+Future<T> withDemoPool<T>(
+  Future<T> Function(Monty pool) body, {
+  int? maxProcesses,
+}) => Monty.withPool(
+  body,
   maxProcesses: maxProcesses,
   checkoutTimeout: const Duration(seconds: 30),
   workerLocation: demoWorkerLocation,

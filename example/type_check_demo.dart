@@ -1,5 +1,6 @@
+// Docs: https://runyaga.github.io/dart_monty/user/api-reference.html#type-check-feeds
 // Printing to stdout is expected in an example.
-// ignore_for_file: avoid_print
+// ignore_for_file: avoid_print, lines_longer_than_80_chars
 /// Static type checking: a session checked out with `typeCheck: true`.
 ///
 /// Such a session type-checks each snippet before running it. A snippet
@@ -7,18 +8,48 @@
 /// `typeCheckStubs` declares names the host provides (external functions,
 /// inputs) so the checker knows their types.
 ///
-/// Run:
+/// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
+///
+/// Host calls: https://runyaga.github.io/dart_monty/tutorials/host-functions-intro.html
+/// Direct-call rule: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#host-calls-without-registration
+///
+/// Run from packages/dart_monty:
 ///   dart run example/type_check_demo.dart
+///
+/// Expected stdout. Each `_check` uses a fresh session, and the rejected feeds
+/// are caught as [MontyTypingError], so the example exits with code 0.
+/// `main.py` is the default diagnostic script name.
+///
+/// ```text
+/// ── Clean code ──
+///   OK — no diagnostics.
+///
+/// ── Type error ──
+///   main.py:1:10: error[invalid-assignment] Object of type `Literal["not an int"]` is not assignable to `int`
+///
+/// ── typeCheckStubs: declare external function shape ──
+///   OK — no diagnostics.
+///
+/// ── typeCheckStubs mismatch: result typed as int, not str ──
+///   main.py:1:15: error[invalid-assignment] Object of type `str` is not assignable to `int`
+/// ```
 library;
 
 import 'dart:io';
 
 import 'package:dart_monty/dart_monty.dart';
 
-Future<void> main() async {
-  final worker = Platform.environment['DART_MONTY_WORKER'];
-  await Monty.withPool(
-    workerLocation: worker == null || worker.isEmpty ? null : worker,
+Future<void> main() {
+  // Optional path to a worker executable, read by this example. The library
+  // does not read DART_MONTY_WORKER itself. Unset or empty selects default
+  // worker discovery from the cache or the package.
+  final worker = switch (Platform.environment['DART_MONTY_WORKER']) {
+    final path? when path.isNotEmpty => path,
+    _ => null,
+  };
+  // withPool and withSession await their callbacks and release their
+  // resources.
+  return Monty.withPool(
     (monty) async {
       print('── Clean code ──');
       await _check(monty, 'x: int = 1\ny: str = "hello"');
@@ -26,9 +57,10 @@ Future<void> main() async {
       print('\n── Type error ──');
       await _check(monty, 'x: int = "not an int"');
 
-      // typeCheckStubs declares types that exist in the runtime environment
-      // but not in the snippet being checked — e.g. external functions
-      // injected by the host.
+      // typeCheckStubs supplies fetch's signature to the checker. It does not
+      // install a Python implementation or validate host return values. The
+      // externalLookup in _check supplies the runtime callback, which must
+      // match the stub.
       const fetchStub = 'def fetch(url: str) -> str: ...';
 
       print('\n── typeCheckStubs: declare external function shape ──');
@@ -45,22 +77,35 @@ Future<void> main() async {
         stubs: fetchStub,
       );
     },
+    workerLocation: worker,
   );
 }
 
-/// Type-checks [code] on a fresh session; a clean snippet also runs, with
+/// Type-checks [code] on a fresh session. A clean snippet also runs, with
 /// `fetch` answered by the host.
+///
+/// Each call starts with fresh Python globals. Rejected snippets do not invoke
+/// host callbacks.
 Future<void> _check(Monty monty, String code, {String? stubs}) =>
     monty.withSession(
       (session) async {
         try {
           await session.feedRun(
             code,
+            // A direct call to the undefined name fetch suspends to this feed's
+            // lookup map. Only the third snippet reaches the call.
+            // args holds positional MontyValue arguments and kwargs holds
+            // named arguments.
             externalLookup: {
-              'fetch': MontyHostFunction(
-                'fetch',
-                (_, _) => const MontyString('<html>'),
-              ),
+              'fetch': MontyHostFunction('fetch', (args, kwargs) {
+                if (args case [MontyString()] when kwargs.isEmpty) {
+                  return const MontyString('<html>');
+                }
+                throw const ExternalException(
+                  'TypeError',
+                  'fetch() expects one str argument',
+                );
+              }),
             },
           );
           print('  OK — no diagnostics.');

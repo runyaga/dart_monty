@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dart_monty — Sandboxed Python in Rust/WASM for Dart</title>
+  <title>dart_monty: Sandboxed Python in Rust/WASM for Dart</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="site.css">
   <script defer src="site.js"></script>
@@ -14,7 +14,7 @@
     <section class="dm-page-head">
       <div>
         <h1>dart_monty Interactive Showcase</h1>
-        <p>Sandboxed Python running in a Rust WebAssembly worker inside Dart — with portable byte snapshots, mid-execution host-call suspension, custom Dart classes, virtual filesystems, and hard resource limits.</p>
+        <p>Sandboxed Python running in a Rust WebAssembly worker inside Dart, with portable byte snapshots, mid-execution host-call suspension, custom Dart classes, virtual filesystems, and hard resource limits.</p>
       </div>
       <div class="dm-pills">
         <span class="dm-pill accent" id="hero-status">Booting WASM worker...</span>
@@ -48,11 +48,11 @@ print(f"Ran {len(tasks)} tasks in {total}ms total")
 
       <div class="dm-card">
         <div class="dm-card-head">
-          <span class="dm-card-title">Why Monty? Live Cold-Start &amp; Snapshot Benchmark</span>
+          <span class="dm-card-title">Why Monty? Live Checkout &amp; Snapshot Benchmark</span>
           <button class="dm-btn sm" id="bench-run" disabled>Spawn 10 Isolated Sessions</button>
         </div>
         <div class="dm-card-body dm-stack">
-          <p class="dm-muted">Spawns 10 fresh isolated Python sessions in your browser right now, executes Python in each, and dumps a portable binary state snapshot.</p>
+          <p class="dm-muted">Spawns 10 fresh isolated Python sessions in your browser, executes Python in each, and dumps a portable binary state snapshot.</p>
           <div class="dm-pills" id="bench-stats">
             <span class="dm-pill" id="bench-total">Total: —</span>
             <span class="dm-pill" id="bench-avg">Avg / session: —</span>
@@ -97,9 +97,9 @@ print(f"Ran {len(tasks)} tasks in {total}ms total")
           <p>Watch Python sorting algorithms step via host calls, pause halfway through, download the suspended .monty snapshot, and resume after reload.</p>
         </a>
         <a class="dm-showcase-card" href="ladder.html">
-          <div class="dm-pills"><span class="dm-pill ok">20 Conformance Tiers</span></div>
+          <div class="dm-pills"><span class="dm-pill ok">18 Conformance Tiers</span></div>
           <h3>Python Compatibility Ladder</h3>
-          <p>Live 20-tier dashboard executing Monty's Python subset in your browser — classes, dataclasses, comprehensions, stdlib, and error semantics.</p>
+          <p>Live 18-tier dashboard executing Monty's Python subset in your browser: classes, dataclasses, comprehensions, stdlib, and error semantics.</p>
         </a>
       </div>
     </section>

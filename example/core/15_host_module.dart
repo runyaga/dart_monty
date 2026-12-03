@@ -1,4 +1,5 @@
-// Examples print what they show. The number in the name is the reading order.
+// This example prints check results. The number in the name is the reading
+// order.
 // ignore_for_file: avoid_print, file_names
 //
 // 15: a host module Python can import
@@ -11,9 +12,20 @@
 // assigned to, and a private name reaches no host code at all. A host
 // function raises a Python exception the script catches by its own name.
 //
-// Covers: ExternalModule, externalModules on checkout, submodules, the
+// ExternalException('ValueError', message) becomes a Python ValueError.
+// Uncaught Python errors reach Dart as MontyRuntimeError, and
+// exception.excType names the Python exception type. See
+// https://runyaga.github.io/dart_monty/deep-dives/error-hierarchy.html
+//
+// feedRun returns the value of the last expression as a MontyValue, or
+// MontyNone() when the code ends in a statement. Here the first feed returns a
+// MontyList, the second an ExternalModule and the last a MontyString.
+// Setup: see https://runyaga.github.io/dart_monty/user/getting-started.html
+//
+// Covers: ExternalModule, externalModules on withSession, submodules, the
 //         module boundary.
 //
+// Docs: https://runyaga.github.io/dart_monty/reference/host-modules.html#import-a-module
 // Run: dart run example/core/15_host_module.dart
 
 import 'dart:io';
@@ -21,12 +33,13 @@ import 'dart:io';
 import 'package:dart_monty/dart_monty.dart';
 
 /// The id the module carries: a uuid, as every module's is.
-const String _toolsId = '0f6f1f5c-2f0a-4a3e-9c1b-8d2e5a7b4c11';
+const _toolsId = '0f6f1f5c-2f0a-4a3e-9c1b-8d2e5a7b4c11';
 
-/// The name the forged host function carries: a path no module holds, so
-/// the call reaches no host code.
-const String _forgedName =
-    'tools.sub.deep.deep.deep.deep.deep.deep.deep.deep._hidden';
+/// A MontyHostFunction in inputs encodes its name without registering its
+/// Dart callback. Calling probe() dispatches this dotted name through the
+/// session module map. Resolution stops at the missing deep submodule and
+/// raises NameError without invoking either callback.
+const _forgedName = 'tools.sub.deep.deep.deep.deep.deep.deep.deep.deep._hidden';
 
 /// One feed: the name of the check it serves, the code it runs, and the
 /// inputs it binds before the code runs.
@@ -65,45 +78,61 @@ Future<void> main() async {
 /// module, and one private host function the sandbox never sees.
 ExternalModule _toolsModule(int Function() countHiddenCall) => ExternalModule({
   'VERSION': 3,
-  'add': MontyHostFunction('add', (arguments, keywords) {
-    if (arguments case [final MontyInt left, final MontyInt right]) {
-      return MontyInt(left.value + right.value);
-    }
-
-    throw const ExternalException('TypeError', 'add() takes two integers');
-  }),
-  'explode': MontyHostFunction('explode', (arguments, keywords) {
-    if (arguments case [final MontyString message]) {
-      throw ExternalException('ValueError', message.value);
-    }
-
-    throw const ExternalException('TypeError', 'explode() takes a string');
-  }),
+  'add': MontyHostFunction(
+    'add',
+    (arguments, _) => switch (arguments) {
+      [MontyInt(value: final left), MontyInt(value: final right)] => MontyInt(
+        left + right,
+      ),
+      _ => throw const ExternalException(
+        'TypeError',
+        'add() takes two integers',
+      ),
+    },
+  ),
+  'explode': MontyHostFunction(
+    'explode',
+    (arguments, _) => switch (arguments) {
+      [MontyString(:final value)] => throw ExternalException(
+        'ValueError',
+        value,
+      ),
+      _ => throw const ExternalException(
+        'TypeError',
+        'explode() takes a string',
+      ),
+    },
+  ),
   'sub': ExternalModule({
     'TAG': 'nested',
-    'double': MontyHostFunction('double', (arguments, keywords) {
-      if (arguments case [final MontyInt value]) {
-        return MontyInt(value.value * 2);
-      }
-
-      throw const ExternalException('TypeError', 'double() takes an integer');
-    }),
+    'double': MontyHostFunction(
+      'double',
+      (arguments, _) => switch (arguments) {
+        [MontyInt(:final value)] => MontyInt(value * 2),
+        _ => throw const ExternalException(
+          'TypeError',
+          'double() takes an integer',
+        ),
+      },
+    ),
   }),
-  '_hidden': MontyHostFunction('_hidden', (arguments, keywords) {
-    return MontyInt(countHiddenCall());
-  }),
+  '_hidden': MontyHostFunction(
+    '_hidden',
+    (_, _) => MontyInt(countHiddenCall()),
+  ),
 }, id: _toolsId);
 
 /// The feeds, in the order the session runs them.
 List<_Feed> _feeds(int Function() countHiddenCall) => [
   _feed(
     'import-and-dotted-calls',
-    'import tools\n'
-        'import tools.sub as s\n'
-        'from tools import add, VERSION\n'
-        'from tools.sub import double\n'
-        '[VERSION, add(2, 3), tools.sub.double(21), double(50), s.TAG, '
-        'tools.VERSION]\n',
+    '''
+import tools
+import tools.sub as s
+from tools import add, VERSION
+from tools.sub import double
+[VERSION, add(2, 3), tools.sub.double(21), double(50), s.TAG, tools.VERSION]
+''',
   ),
   _feed('module-id-round-trip', 'import tools\ntools'),
   _feed('module-assignment-refused', 'import tools\ntools.VERSION = 4'),
@@ -116,24 +145,26 @@ List<_Feed> _feeds(int Function() countHiddenCall) => [
     'forged-name-reaches-nothing',
     'probe()',
     inputs: {
-      'probe': MontyHostFunction(_forgedName, (arguments, keywords) {
-        return MontyInt(countHiddenCall());
-      }),
+      'probe': MontyHostFunction(
+        _forgedName,
+        (_, _) => MontyInt(countHiddenCall()),
+      ),
     },
   ),
   _feed(
     'host-exception-by-name',
-    'import tools\n'
-        'try:\n'
-        "    tools.explode('bad input')\n"
-        "    out = 'no error'\n"
-        'except ValueError as e:\n'
-        "    out = f'caught ValueError: {e}'\n"
-        'out\n',
+    '''
+import tools
+try:
+    tools.explode('bad input')
+    out = 'no error'
+except ValueError as e:
+    out = f'caught ValueError: {e}'
+out
+''',
   ),
 ];
 
-/// One feed: its name, the code it runs, and the inputs it binds.
 _Feed _feed(
   String name,
   String code, {
@@ -141,11 +172,14 @@ _Feed _feed(
 }) => (name: name, code: code, inputs: inputs);
 
 /// Runs the feeds, in order, and keeps what each of them answered.
-Future<Map<String, Object>> _runFeeds(
+///
+/// These feeds reuse one session. _runFeed catches each failed feed so later
+/// feeds still run, and each module-using feed imports tools again.
+Future<Map<String, _FeedOutcome>> _runFeeds(
   MontySession session,
   int Function() countHiddenCall,
 ) async {
-  final outcomes = <String, Object>{};
+  final outcomes = <String, _FeedOutcome>{};
   for (final feed in _feeds(countHiddenCall)) {
     outcomes[feed.name] = await _runFeed(session, feed);
   }
@@ -154,22 +188,43 @@ Future<Map<String, Object>> _runFeeds(
 }
 
 /// The outcome of one feed: the value it returned, or the error it raised.
-Future<Object> _runFeed(MontySession session, _Feed feed) async {
+sealed class _FeedOutcome {}
+
+final class _FeedValue extends _FeedOutcome {
+  _FeedValue(this.value);
+
+  final MontyValue value;
+
+  @override
+  String toString() => value.toString();
+}
+
+final class _FeedError extends _FeedOutcome {
+  _FeedError(this.error);
+
+  final MontyRuntimeError error;
+
+  @override
+  String toString() => error.toString();
+}
+
+Future<_FeedOutcome> _runFeed(MontySession session, _Feed feed) async {
   try {
-    return await session.feedRun(feed.code, inputs: feed.inputs);
-  } on Object catch (error) {
-    return error;
+    return _FeedValue(await session.feedRun(feed.code, inputs: feed.inputs));
+  } on MontyRuntimeError catch (error) {
+    return _FeedError(error);
   }
 }
 
 /// The check: the imports, the dotted calls and the values they give.
-void _checkCalls(List<String> failures, Map<String, Object> outcomes) {
+void _checkCalls(List<String> failures, Map<String, _FeedOutcome> outcomes) {
   final outcome = outcomes['import-and-dotted-calls'];
-  if (outcome is! MontyValue) {
+  if (outcome is! _FeedValue) {
     _fail(failures, 'import-and-dotted-calls', 'the feed raised $outcome');
 
     return;
   }
+  // Compare the returned list and its wrapped values by value.
   final expected = MontyList(const [
     MontyInt(3),
     MontyInt(5),
@@ -178,7 +233,7 @@ void _checkCalls(List<String> failures, Map<String, Object> outcomes) {
     MontyString('nested'),
     MontyInt(3),
   ]);
-  if (outcome != expected) {
+  if (outcome.value != expected) {
     _fail(
       failures,
       'import-and-dotted-calls',
@@ -194,25 +249,32 @@ void _checkCalls(List<String> failures, Map<String, Object> outcomes) {
 /// The checks: the module the import binds, its id, and its attributes.
 void _checkModule(
   List<String> failures,
-  Map<String, Object> outcomes,
+  Map<String, _FeedOutcome> outcomes,
   ExternalModule tools,
 ) {
   final outcome = outcomes['module-id-round-trip'];
-  if (outcome is! ExternalModule) {
+  if (outcome is! _FeedValue) {
     _fail(failures, 'module-id-round-trip', 'the feed returned $outcome');
 
     return;
   }
-  if (outcome.id != _toolsId) {
-    _fail(failures, 'module-id-round-trip', 'the id was ${outcome.id}');
+  final module = outcome.value;
+  if (module is! ExternalModule) {
+    _fail(failures, 'module-id-round-trip', 'the feed returned $outcome');
+
+    return;
+  }
+  if (module.id != _toolsId) {
+    _fail(failures, 'module-id-round-trip', 'the id was ${module.id}');
 
     return;
   }
 
   _pass('module-id-round-trip');
 
+  // This check also checks the public attribute order of this module.
   const expected = ['VERSION', 'add', 'explode', 'sub'];
-  final keys = outcome.publicAttrs.keys.toList();
+  final keys = module.publicAttrs.keys.toList();
   if (!_sameNames(keys, expected)) {
     _fail(failures, 'public-attrs-exclude-private', 'the keys were $keys');
 
@@ -230,7 +292,7 @@ void _checkModule(
 }
 
 /// The checks: what the sandbox may not do with the module.
-void _checkBoundary(List<String> failures, Map<String, Object> outcomes) {
+void _checkBoundary(List<String> failures, Map<String, _FeedOutcome> outcomes) {
   _checkError(
     failures,
     'module-assignment-refused',
@@ -263,7 +325,7 @@ void _checkBoundary(List<String> failures, Map<String, Object> outcomes) {
 }
 
 /// The checks: the modules that are not there, and the name that is forged.
-void _checkNames(List<String> failures, Map<String, Object> outcomes) {
+void _checkNames(List<String> failures, Map<String, _FeedOutcome> outcomes) {
   _checkError(
     failures,
     'unknown-module',
@@ -288,14 +350,17 @@ void _checkNames(List<String> failures, Map<String, Object> outcomes) {
 }
 
 /// The check: the host function's exception, caught by its name in Python.
-void _checkException(List<String> failures, Map<String, Object> outcomes) {
+void _checkException(
+  List<String> failures,
+  Map<String, _FeedOutcome> outcomes,
+) {
   final outcome = outcomes['host-exception-by-name'];
-  if (outcome is! MontyValue) {
+  if (outcome is! _FeedValue) {
     _fail(failures, 'host-exception-by-name', 'the feed raised $outcome');
 
     return;
   }
-  if (outcome != const MontyString('caught ValueError: bad input')) {
+  if (outcome.value != const MontyString('caught ValueError: bad input')) {
     _fail(failures, 'host-exception-by-name', 'the feed returned $outcome');
 
     return;
@@ -315,26 +380,26 @@ void _checkHidden(List<String> failures, int hiddenCalls) {
   _pass('hidden-never-called');
 }
 
-/// One error check: the exception's type and its whole message.
+/// Checks the Python exception type and the current full formatted error text.
 void _checkError(
   List<String> failures,
   String name,
-  Object? outcome,
+  _FeedOutcome? outcome,
   String excType,
   String message,
 ) {
-  if (outcome is! MontyRuntimeError) {
+  if (outcome is! _FeedError) {
     _fail(failures, name, 'expected $excType, got $outcome');
 
     return;
   }
-  final raised = outcome.exception.excType;
+  final raised = outcome.error.exception.excType;
   if (raised != excType) {
     _fail(failures, name, 'expected $excType, got $raised');
 
     return;
   }
-  final text = outcome.toString();
+  final text = outcome.error.toString();
   if (text != '$excType: $message') {
     _fail(failures, name, 'the message was "$text"');
 
@@ -348,16 +413,13 @@ void _checkError(
 bool _sameNames(List<String> names, List<String> expected) {
   if (names.length != expected.length) return false;
 
-  final left = names.iterator;
-  final right = expected.iterator;
-  while (left.moveNext() && right.moveNext()) {
-    if (left.current != right.current) return false;
+  for (var i = 0; i < names.length; i++) {
+    if (names[i] != expected[i]) return false;
   }
 
   return true;
 }
 
-/// Records a check that passed.
 void _pass(String name) => print('PASS $name');
 
 /// Records a failed check: the detail goes to stderr, never to stdout.

@@ -242,6 +242,9 @@ def check_endpoints(root, docs='docs'):
         raise FileNotFoundError('missing documentation endpoints: ' + ', '.join(missing))
 
 
+PUB_URL = 'https://pub.dev/packages/dart_monty'
+
+
 def add_social_meta(root):
     """Add the Open Graph tags that link previews read, with the logo as the image."""
     _, site_url, _ = site_identity()
@@ -263,6 +266,21 @@ def add_social_meta(root):
         page.write_text(content.replace('</head>', tags + '</head>', 1), encoding='utf-8')
 
 
+def add_pub_link(root):
+    """Put a pub.dev link beside the repository link in each page header."""
+    link = ('<div class="md-header__source dm-pub-source">'
+            f'<a href="{PUB_URL}" title="Go to pub.dev" class="md-source">'
+            '<div class="md-source__repository">pub.dev'
+            '<ul class="md-source__facts"><li class="md-source__fact">dart_monty</li></ul>'
+            '</div></a></div>\n')
+    anchor = '<div class="md-header__source">'
+    for page in Path(root).rglob('*.html'):
+        content = page.read_text(encoding='utf-8')
+        if 'dm-pub-source' in content or anchor not in content:
+            continue
+        page.write_text(content.replace(anchor, link + anchor, 1), encoding='utf-8')
+
+
 def main():
     import argparse
 
@@ -275,6 +293,7 @@ def main():
         return
     build_site_routes(args.site_dir)
     add_social_meta(args.site_dir)
+    add_pub_link(args.site_dir)
     check_endpoints(args.site_dir)
 
 

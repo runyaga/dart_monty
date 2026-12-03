@@ -86,7 +86,7 @@ jobs:
           PYCODE
           assets=$(mktemp -d)
           trap 'rm -rf "$assets"' EXIT
-          gh release download "$TAG" --dir "$assets" --pattern '*.gz' --pattern worker-manifest.json
+          gh release download "$TAG" --dir "$assets" --pattern 'dart_monty_*.gz' --pattern worker-manifest.json
           python3 tool/prepare_worker_publish.py --manifest "$assets/worker-manifest.json" --assets "$assets" --tag "$TAG"
           # pub refuses a modified tracked file; the prepared manifest is what gets published.
           git update-index --assume-unchanged lib/src/transport/worker/worker_manifest_data.dart
@@ -146,7 +146,7 @@ jobs:
           PYCODE
           assets=$(mktemp -d)
           trap 'rm -rf "$assets"' EXIT
-          gh release download "$TAG" --dir "$assets" --pattern '*.gz' --pattern worker-manifest.json
+          gh release download "$TAG" --dir "$assets" --pattern 'dart_monty_*.gz' --pattern worker-manifest.json
           python3 tool/prepare_worker_publish.py --manifest "$assets/worker-manifest.json" --assets "$assets" --tag "$TAG" --dry-run
           # pub refuses a modified tracked file; the prepared manifest is what gets published.
           git update-index --assume-unchanged lib/src/transport/worker/worker_manifest_data.dart

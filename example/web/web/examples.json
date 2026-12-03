@@ -223,7 +223,7 @@
   },
   {
     "id": "vfs-config",
-    "code": "import json\nfrom pathlib import Path\n\n# Read a config file injected from Dart/JS\n# (click Mount below to add /sandbox/config.json first)\nconfig = json.loads(Path('/sandbox/config.json').read_text())\n\n# Process it\nresult = {\n    'api_key': config.get('api_key', 'missing'),\n    'retries': config.get('retries', 0),\n    'debug': config.get('debug', False),\n}\nresult",
+    "code": "import json\nfrom pathlib import Path\n\n# Read a config file injected from Dart/JS\n# /sandbox/config.json is staged automatically when selected (or use Save to VFS)\nconfig = json.loads(Path('/sandbox/config.json').read_text())\n\n# Process it\nresult = {\n    'api_key': config.get('api_key', 'missing'),\n    'retries': config.get('retries', 0),\n    'debug': config.get('debug', False),\n}\nresult",
     "expected": null,
     "pages": [
       "vfs"
@@ -248,7 +248,7 @@
   },
   {
     "id": "vfs-datetime",
-    "code": "from datetime import date, datetime\n\n# Get today's date (yields OsCall to host)\nd = date.today()\nprint(f\"Today: {d.year}-{d.month:02d}-{d.day:02d}\")\n\n# Get current datetime\ndt = datetime.now()\nprint(f\"Now: {dt.year}-{dt.month:02d}-{dt.day:02d} {dt.hour:02d}:{dt.minute:02d}:{dt.second:02d}\")\n\n{'date': str(d), 'datetime': str(dt)}",
+    "code": "from datetime import date, datetime\n\n# Get today's date (served by the worker clock under the default OsPolicy)\nd = date.today()\nprint(f\"Today: {d.year}-{d.month:02d}-{d.day:02d}\")\n\n# Get current datetime\ndt = datetime.now()\nprint(f\"Now: {dt.year}-{dt.month:02d}-{dt.day:02d} {dt.hour:02d}:{dt.minute:02d}:{dt.second:02d}\")\n\n{'date': str(d), 'datetime': str(dt)}",
     "expected": null,
     "pages": [
       "vfs"

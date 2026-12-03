@@ -1,37 +1,47 @@
 /// Break-the-Sandbox Resource Limits & 4-Worker Parallel Pool Fault Isolation.
+///
+/// Browser caller, attack snippets and slider payloads: `web/sandbox.html`.
+/// Build with `bash example/web/run.sh` from the package root. Both actions
+/// return a JSON string through a Promise, so the caller uses
+/// `JSON.parse(await ...)`.
+///
+/// `feedRun` returns the value of the last expression as a `MontyValue`, or
+/// `MontyNone()` when the code ends in a statement. `len(bomb)` arrives as
+/// `MontyInt` and the pi script's dict as `MontyDict`.
 library;
-
-import 'dart:convert';
 
 import 'package:dart_monty/dart_monty.dart';
 import 'package:web_example/demo_bridge.dart';
 import 'package:web_example/demo_pool.dart';
 import 'package:web_example/demo_ready.dart';
 
-Monty? _pool;
-
-int _intOption(Map<String, Object?> map, String key, int fallback) =>
-    (map[key] as num?)?.toInt() ?? fallback;
-
-Future<Map<String, Object?>> _runBounded(String payloadJson) async {
-  final pool = _pool;
-  if (pool == null) return {'ok': false, 'error': 'Pool is not started'};
-  final cfg = jsonDecode(payloadJson) as Map<String, Object?>;
-  final code = cfg['code'] as String? ?? '';
+Future<Map<String, Object?>> _runBounded(Monty pool, String payloadJson) async {
+  final cfg = decodeJsonObject(payloadJson);
+  final code = jsonStringField(cfg, 'code');
+  // `maxMemoryKb` is KiB and becomes bytes for `maxMemory`. See
+  // packages/dart_monty/docs/user/api-reference.md for the limits.
   final limits = ResourceLimits(
-    maxMemory: _intOption(cfg, 'maxMemoryKb', 1024) * 1024,
-    maxRecursionDepth: _intOption(cfg, 'maxRecursionDepth', 64),
-    maxFeedDuration: Duration(milliseconds: _intOption(cfg, 'maxFeedMs', 500)),
-    maxSuspensions: _intOption(cfg, 'maxSuspensions', 100),
+    maxMemory: jsonIntField(cfg, 'maxMemoryKb', 256) * 1024,
+    maxRecursionDepth: jsonIntField(cfg, 'maxRecursionDepth', 40),
+    maxFeedDuration: Duration(
+      milliseconds: jsonIntField(cfg, 'maxFeedMs', 400),
+    ),
+    maxSuspensions: jsonIntField(cfg, 'maxSuspensions', 100),
   );
 
+  // A new empty virtual filesystem rooted at `/`. It reads no host files, so
+  // `../../etc/passwd` resolves to the virtual `/etc/passwd`, which is absent
+  // and fails with `FileNotFoundError`. `subprocess` is unavailable and fails
+  // at import. See packages/dart_monty/docs/reference/os-access.md.
   final vfs = OSAccess();
   final result = await pool.withSession(
     limits: limits,
     (session) => runFeedWithPrints(session, code, os: vfs.call),
   );
 
-  // Verify the pool serves the very next request immediately after any fault.
+  // After a feed result or a captured feed error, check that the pool serves
+  // another session that returns 42. This does not show which worker served it
+  // and sets no latency threshold.
   final probeWatch = Stopwatch()..start();
   final probe = await pool.withSession(
     limits: const ResourceLimits(maxFeedDuration: Duration(seconds: 2)),
@@ -87,6 +97,9 @@ Future<Map<String, Object?>> _runPoolShard(
     ),
   );
 
+  // `poisoned` is the requested workload. A slot is a submitted job, not a
+  // persistent worker. `seed` and `samples` bind Python names for normal
+  // shards, and the poisoned allocation script ignores them.
   return {'slot': slot + 1, 'poisoned': poison, ...result};
 }
 
@@ -97,10 +110,9 @@ Future<Map<String, Object?>> _runPoolShard(
   var samples = 0;
   var succeeded = 0;
   for (final worker in workers) {
-    final val = worker['value'];
-    if (worker['ok'] == true && val is Map<String, Object?>) {
-      inside += (val['inside'] as num?)?.toInt() ?? 0;
-      samples += (val['samples'] as num?)?.toInt() ?? 0;
+    if (worker case {'ok': true, 'value': final Map<String, Object?> value}) {
+      inside += jsonIntField(value, 'inside', 0);
+      samples += jsonIntField(value, 'samples', 0);
       succeeded++;
     }
   }
@@ -108,12 +120,14 @@ Future<Map<String, Object?>> _runPoolShard(
   return (inside: inside, samples: samples, succeeded: succeeded);
 }
 
-Future<Map<String, Object?>> _runPoolBatch(String payloadJson) async {
-  final pool = _pool;
-  if (pool == null) return {'ok': false, 'error': 'Pool is not started'};
-  final cfg = jsonDecode(payloadJson) as Map<String, Object?>;
+Future<Map<String, Object?>> _runPoolBatch(
+  Monty pool,
+  String payloadJson,
+) async {
+  final cfg = decodeJsonObject(payloadJson);
   final poisonWorker2 = cfg['poisonWorker2'] == true;
-  final samples = _intOption(cfg, 'samples', 15000);
+  // Callers pass a positive `samples`. The fallbacks match the page sliders.
+  final samples = jsonIntField(cfg, 'samples', 12000);
 
   final batchWatch = Stopwatch()..start();
   final workers = await Future.wait([
@@ -127,6 +141,9 @@ Future<Map<String, Object?>> _runPoolBatch(String payloadJson) async {
       ? totals.inside * 4.0 / totals.samples
       : null;
 
+  // `ok` means batch collection completed. Each worker's own `ok` and the
+  // `succeeded` count show whether its workload succeeded, and `combinedPi`
+  // uses successful shards only.
   return {
     'ok': true,
     'totalMs': batchWatch.elapsedMicroseconds / 1000.0,
@@ -137,17 +154,20 @@ Future<Map<String, Object?>> _runPoolBatch(String payloadJson) async {
 }
 
 Future<void> main() async {
+  final Monty pool;
   try {
-    _pool = await startDemoPool(maxProcesses: 4);
-  } on Object catch (error) {
+    // Four workers for the four concurrent shards. The caller owns the pool and
+    // keeps it open for the page's later actions.
+    pool = await startDemoPool(maxProcesses: 4);
+  } on Exception catch (error) {
     montyDemoFailed('sandbox_demo', 'Monty.start failed: $error');
 
     return;
   }
 
   exposeDemoApi('SandboxDemo', {
-    'runBounded': asyncJsonAction1(_runBounded),
-    'runPoolBatch': asyncJsonAction1(_runPoolBatch),
+    'runBounded': asyncJsonAction1((payload) => _runBounded(pool, payload)),
+    'runPoolBatch': asyncJsonAction1((payload) => _runPoolBatch(pool, payload)),
   });
   montyDemoReady('sandbox_demo');
 }
