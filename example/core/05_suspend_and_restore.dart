@@ -12,12 +12,23 @@
 // Covers: feedStart, FunctionSnapshot.dump, MontySession.dump while
 //         suspended, loadSnapshot, resume.
 //
+// Docs: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#release-the-worker-while-a-workflow-waits
 // Run: dart run example/core/05_suspend_and_restore.dart
-
-import 'dart:typed_data';
+//
+// Observed output:
+// suspended on approve[MontyString(a)]
+// parked: 2711 bytes
+// approve(a) -> 1
+// approve(bb) -> 2
+// approve(ccc) -> 3
+// total: MontyInt(6)
+// replayed with other answers: MontyInt(3)
+//
+// The byte count is from one run and is not a fixed size.
 
 import 'package:dart_monty/dart_monty.dart';
 
+// The final `total` expression becomes MontyComplete.output.
 const _workflow = '''
 total = 0
 for item in ["a", "bb", "ccc"]:
@@ -28,59 +39,88 @@ total
 Future<void> main() async {
   await Monty.withPool((monty) async {
     // ── Start a workflow and park it on its first host call ─────────────────
-    final parked = await monty.withSession<Uint8List>((session) async {
-      final first = await session.feedStart(_workflow) as FunctionSnapshot;
+    final parked = await monty.withSession((session) async {
+      // approve has no definition: the call suspends for the host to answer.
+      final first = switch (await session.feedStart(_workflow)) {
+        final FunctionSnapshot s => s,
+        final other => throw StateError('expected a host call, got $other'),
+      };
       print('suspended on ${first.functionName}${first.args}');
       _check(first.args.single == const MontyString('a'), 'first call');
 
       final bytes = await first.dump();
       print('parked: ${bytes.length} bytes');
-      // The session closes here; the suspension lives on in `bytes`.
+      // The session closes here. The suspension lives on in `bytes`.
       return bytes;
     });
 
     // ── Resume it in a new session ──────────────────────────────────────────
     final total = await monty.withSession((session) async {
       var snapshot = await session.loadSnapshot(parked);
-      while (snapshot is FunctionSnapshot) {
-        final call = snapshot;
-        final item = (call.args.single as MontyString).value;
-        print('approve($item) -> ${item.length}');
-        snapshot = await call.resume(
-          ExternalReturnValue(MontyInt(item.length)),
-        );
+      while (snapshot is! MontyComplete) {
+        switch (snapshot) {
+          case FunctionSnapshot(:final args):
+            final item = switch (args) {
+              [MontyString(:final value)] => value,
+              _ => throw StateError('expected one string, got $args'),
+            };
+            print('approve($item) -> ${item.length}');
+            snapshot = await snapshot.resume(
+              ExternalReturnValue(MontyInt(item.length)),
+            );
+          case NameLookupSnapshot() || FutureSnapshot():
+            throw StateError('unexpected suspension: $snapshot');
+          case MontyComplete():
+            break;
+        }
       }
 
-      return (snapshot as MontyComplete).output;
+      return snapshot.output;
     });
     print('total: $total');
     _check(total == const MontyInt(6), 'total');
 
     // ── Dump the session itself while it waits ─────────────────────────────
     await monty.withSession((session) async {
-      final waiting = await session.feedStart(_workflow) as FunctionSnapshot;
+      final waiting = switch (await session.feedStart(_workflow)) {
+        final FunctionSnapshot s => s,
+        final other => throw StateError('expected a host call, got $other'),
+      };
       final whole = await session.dump();
-      // Answer here...
+      // `whole` preserves this suspension independently of later answers here.
+      // Answer here with an arbitrary value for the first item.
+      const originalFirstAnswer = MontyInt(100);
       final ahead = await waiting.resume(
-        const ExternalReturnValue(MontyInt(100)),
+        const ExternalReturnValue(originalFirstAnswer),
       );
       _check(ahead is FunctionSnapshot, 'second call');
 
-      // ...and restore the same moment elsewhere, answering differently.
+      // This checkout needs a second worker while the outer session is open.
+      // Restore the same moment elsewhere and return 1 for each of the 3 items.
+      const replayPerItemAnswer = MontyInt(1);
       final replay = await monty.withSession((other) async {
         var snapshot = await other.loadSnapshot(whole);
-        while (snapshot is FunctionSnapshot) {
-          snapshot = await snapshot.resume(
-            const ExternalReturnValue(MontyInt(1)),
-          );
+        while (snapshot is! MontyComplete) {
+          switch (snapshot) {
+            case FunctionSnapshot():
+              snapshot = await snapshot.resume(
+                const ExternalReturnValue(replayPerItemAnswer),
+              );
+            case NameLookupSnapshot() || FutureSnapshot():
+              throw StateError('unexpected suspension: $snapshot');
+            case MontyComplete():
+              break;
+          }
         }
 
-        return (snapshot as MontyComplete).output;
+        return snapshot.output;
       });
       print('replayed with other answers: $replay');
       _check(replay == const MontyInt(3), 'replay');
+      // Closing this session discards its unanswered second call.
+      // The separately restored replay has already completed.
     });
-  }, maxProcesses: 3);
+  }, maxProcesses: 2);
 }
 
 void _check(bool ok, String what) {

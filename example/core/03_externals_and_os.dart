@@ -7,25 +7,35 @@
 //
 //  1. externalLookup: named host functions (MontyHostFunction) given to a
 //     feed. Python calls them like any function. Each receives the
-//     positional and keyword arguments as MontyValues and returns a
-//     MontyValue (or a Future of one, which is awaited).
+//     positional and keyword arguments as MontyValues and returns
+//     FutureOr<Object?>. Supported Dart values convert to MontyValue, and
+//     a MontyValue result passes through. A returned Future is awaited.
+//     Python integers and strings arrive as MontyInt and MontyString.
 //
 //  2. os: an OsHandler that answers the sandbox's OS calls: pathlib,
 //     os.getenv, os.environ and the like. Each call arrives with a dotted
 //     name such as "Path.read_text" or "os.getenv". A synchronous
 //     OsCallNotHandledException declines the call. A future rejected with
 //     that exception raises TypeError. ExternalException raises a chosen
-//     Python exception.
+//     Python exception of that type, and str() of it is the message.
+//
+// A MontyValue prints as its wrapper, such as MontyInt(42) or
+// MontyString(Hello), with no quotes around the string payload. dartValue
+// unwraps it, and lists and tuples become Dart lists. Wrappers compare equal
+// when their payloads are equal.
 //
 // Covers: externalLookup, ExternalException, OsHandler,
 //         OsCallNotHandledException, MontyPath.
 //
+// Docs: https://runyaga.github.io/dart_monty/tutorials/host-functions-intro.html#validate-positional-and-keyword-arguments
 // Run: dart run example/core/03_externals_and_os.dart
 
 import 'package:dart_monty/dart_monty.dart';
 
 Future<void> main() async {
   await Monty.withPool((monty) async {
+    // Each withSession call uses its own session. Python state persists
+    // within one.
     await monty.withSession(_externalFunctions);
     await monty.withSession(_osCallsVirtualFs);
     await monty.withSession(_osCallErrors);
@@ -36,6 +46,9 @@ Future<void> main() async {
 Future<void> _externalFunctions(MontySession session) async {
   print('\n── externalLookup ──');
 
+  // feedRun returns the final expression's value. An assignment-only feed
+  // returns MontyNone().
+  // max and the exception classes are Python builtins.
   await session.feedRun(
     '''
 result = add(3, 4)
@@ -45,17 +58,30 @@ greeting = greet(name="World")
       // Positional arguments arrive in the list.
       'add': MontyHostFunction(
         'add',
-        (args, _) =>
-            MontyInt((args[0] as MontyInt).value + (args[1] as MontyInt).value),
+        (args, _) => switch (args) {
+          [MontyInt(value: final a), MontyInt(value: final b)] => MontyInt(
+            a + b,
+          ),
+          _ => throw const ExternalException(
+            'TypeError',
+            'add takes two integers',
+          ),
+        },
       ),
       // Keyword arguments arrive in the map.
       'greet': MontyHostFunction(
         'greet',
-        (_, kwargs) =>
-            MontyString('Hello, ${(kwargs['name']! as MontyString).value}!'),
+        (_, kwargs) => switch (kwargs['name']) {
+          MontyString(:final value) => MontyString('Hello, $value!'),
+          _ => throw const ExternalException(
+            'TypeError',
+            'greet needs a string name',
+          ),
+        },
       ),
     },
   );
+  // result and greeting were assigned by the preceding feed.
   final result = await session.feedRun('result');
   final greeting = await session.feedRun('greeting');
   print('add(3,4) = $result');
@@ -63,7 +89,12 @@ greeting = greet(name="World")
   _check(result == const MontyInt(7), 'add');
   _check(greeting == const MontyString('Hello, World!'), 'greet');
 
-  // Return structured data; MontyValue.fromDart builds it from Dart.
+  // MontyValue.fromDart converts the Dart map and list to a Python dict
+  // and list.
+  // feedRun awaits this unmarked async callback, so Python calls
+  // fetch_data() without await.
+  // Use coroutine(...) when Python needs an awaitable. See docs/deep-
+  // dives/async-matrix.md.
   await session.feedRun(
     'data = fetch_data()',
     externalLookup: {
@@ -93,7 +124,7 @@ out
     externalLookup: {
       'lookup': MontyHostFunction(
         'lookup',
-        (args, _) => throw const ExternalException('KeyError', 'missing'),
+        (_, _) => throw const ExternalException('KeyError', 'missing'),
       ),
     },
   );
@@ -109,25 +140,49 @@ Future<void> _osCallsVirtualFs(MontySession session) async {
     '/data/hello.txt': 'Hello from VFS!',
     '/data/config.ini': 'debug=true\nversion=2',
   };
+  // pathlib and os are Python modules the snippets below import.
   const env = {'APP_ENV': 'production', 'DEBUG': 'false'};
 
+  // Arguments by call: Path.read_text [MontyPath(path)], Path.write_text
+  // [MontyPath(path), MontyString(text)],
+  // os.getenv [MontyString(key), default] with MontyNone() when the call
+  // has no default.
   MontyValue os(String name, List<MontyValue> args, Map<String, MontyValue> _) {
     switch (name) {
       case 'Path.read_text':
-        return MontyString(vfs[_text(args[0])] ?? '');
+        return switch (args) {
+          [MontyPath(:final value)] => MontyString(vfs[value] ?? ''),
+          _ => throw const ExternalException(
+            'TypeError',
+            'Path.read_text takes a path',
+          ),
+        };
       case 'Path.write_text':
-        final text = _text(args[1]);
-        vfs[_text(args[0])] = text;
-
-        return MontyInt(text.length);
-      case 'Path.exists':
-        return MontyBool(vfs.containsKey(_text(args[0])));
+        if (args case [
+          MontyPath(value: final path),
+          MontyString(value: final text),
+        ]) {
+          vfs[path] = text;
+          return MontyInt(text.length);
+        }
+        throw const ExternalException(
+          'TypeError',
+          'Path.write_text takes a path and text',
+        );
       case 'os.getenv':
-        // args[1] is the default the call carried (`None` without one):
-        // answer a missing key with it, as Python's os.getenv does.
-        final value = env[_text(args[0])];
-
-        return value == null ? args[1] : MontyString(value);
+        // The second argument is the default the call carried (`None`
+        // without one): answer a missing key with it, as Python's os.getenv
+        // does.
+        return switch (args) {
+          [MontyString(:final value), final fallback] => switch (env[value]) {
+            final found? => MontyString(found),
+            null => fallback,
+          },
+          _ => throw const ExternalException(
+            'TypeError',
+            'os.getenv takes a key and default',
+          ),
+        };
       default:
         // Decline: the sandbox raises the call's own default error.
         throw const OsCallNotHandledException();
@@ -145,7 +200,7 @@ Future<void> _osCallsVirtualFs(MontySession session) async {
     'pathlib.Path("/data/new.txt").write_text("written from Python")',
     os: os,
   );
-  print('wrote to VFS: ${vfs["/data/new.txt"]}');
+  print('wrote to VFS: ${vfs['/data/new.txt']}');
   _check(vfs['/data/new.txt'] == 'written from Python', 'write_text');
 
   final appEnv = await session.feedRun(
@@ -155,7 +210,8 @@ Future<void> _osCallsVirtualFs(MontySession session) async {
   print('APP_ENV = $appEnv');
   _check(appEnv == const MontyString('production'), 'getenv');
 
-  // A missing key answers with the call's default, not None.
+  // This missing key returns the explicit "unset" default.
+  // Without a default, a missing key returns None.
   final missing = await session.feedRun(
     'import os\nos.getenv("MISSING", "unset")',
     os: os,
@@ -163,15 +219,15 @@ Future<void> _osCallsVirtualFs(MontySession session) async {
   print('MISSING default = $missing');
   _check(missing == const MontyString('unset'), 'getenv default');
 
-  // Path objects come back to Dart as MontyPath.
-  final path = await session.feedRun('pathlib.Path("/data") / "hello.txt"');
-  switch (path) {
-    case MontyPath(:final value):
-      print('path object: $value');
-      _check(value == '/data/hello.txt', 'MontyPath');
-    default:
-      throw StateError('expected a MontyPath, got $path');
-  }
+  // Joining paths needs no OS call. The result comes back to Dart as MontyPath.
+  final path = switch (await session.feedRun(
+    'pathlib.Path("/data") / "hello.txt"',
+  )) {
+    MontyPath(:final value) => value,
+    final other => throw StateError('expected a MontyPath, got $other'),
+  };
+  print('path object: $path');
+  _check(path == '/data/hello.txt', 'MontyPath');
 }
 
 // ── OS call errors ───────────────────────────────────────────────────────────
@@ -180,15 +236,23 @@ Future<void> _osCallErrors(MontySession session) async {
 
   MontyValue os(String name, List<MontyValue> args, Map<String, MontyValue> _) {
     if (name == 'Path.read_text') {
-      throw ExternalException(
-        'PermissionError',
-        'Permission denied: ${_text(args[0])}',
-      );
+      // The first argument selects the exception type. The second becomes
+      // str(e) in Python.
+      throw switch (args) {
+        [MontyPath(:final value)] => ExternalException(
+          'PermissionError',
+          'Permission denied: $value',
+        ),
+        _ => const ExternalException(
+          'TypeError',
+          'Path.read_text takes a path',
+        ),
+      };
     }
     throw const OsCallNotHandledException();
   }
 
-  final r = await session.feedRun(
+  final result = await session.feedRun(
     '''
 import pathlib
 try:
@@ -199,18 +263,26 @@ result
 ''',
     os: os,
   );
-  print(r.dartValue);
-  _check(r == const MontyString('caught: Permission denied: /secret'), 'r');
+  print(result.dartValue);
+  _check(
+    result == const MontyString('caught: Permission denied: /secret'),
+    'r',
+  );
 
-  // Without an OsHandler, OS calls are declined.
+  // pathlib persists from the preceding feed, but its os handler does not.
+  // With no handler here, the read is declined.
+  // An uncaught Python exception reaches Dart as MontyRuntimeError, and
+  // exception.excType identifies its Python type.
   try {
     await session.feedRun('pathlib.Path("/etc/passwd").read_text()');
     throw StateError('read without a handler did not raise');
   } on MontyRuntimeError catch (e) {
+    // Prints: no handler: PermissionError: Permission denied: '/etc/passwd'
     print('no handler: $e');
     _check(e.exception.excType == 'PermissionError', 'declined');
   }
 
+  // The caught runtime error above leaves the session usable.
   // An async handler cannot decline: its throw rejects the future it
   // returns, and a future that fails with OsCallNotHandledException
   // raises TypeError in the sandbox instead of declining. One that
@@ -231,15 +303,13 @@ result
     );
     throw StateError('an async decline did not raise');
   } on MontyRuntimeError catch (e) {
+    // Prints one line: async decline: TypeError: Cannot convert
+    // OsCallNotHandledException to Monty value — wrap class instances in
+    // ClassInstance(...)
     print('async decline: $e');
     _check(e.exception.excType == 'TypeError', 'async decline');
   }
 }
-
-String _text(MontyValue value) => switch (value) {
-  MontyString(:final value) || MontyPath(:final value) => value,
-  _ => throw ArgumentError.value(value, 'value', 'not a string or path'),
-};
 
 void _check(bool ok, String what) {
   if (!ok) throw StateError('unexpected result: $what');

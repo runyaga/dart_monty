@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core_root import core_root
 
 # Release provenance is recorded here because hosted core omits tool/.
-RELEASE = {'version': '0.140.0-rc.1', 'upstream': '1.4.0',
+RELEASE = {'version': '0.140.0', 'upstream': '1.4.0',
            'upstreamCommit': '4b015dc4a1e08394b0a98e0255ed8c81de1fbbf6'}
 UPSTREAM_PIN = Path('tool/upstream-version.json')
 
@@ -83,7 +83,11 @@ def main():
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--upstream-pin', type=Path)
     args = parser.parse_args()
-    tier_files = re.findall(r"'([^']+\.json)'", Path('example/web/bin/ladder_showcase.dart').read_text().split('const _tierFiles = [')[1].split('];')[0])
+    showcase = Path('example/web/bin/ladder_showcase.dart').read_text()
+    tiers = re.search(r'\b_tiers\s*=\s*\[(.*?)\n\];', showcase, re.S)
+    if tiers is None:
+        raise SystemExit('ladder_showcase.dart: no _tiers list')
+    tier_files = re.findall(r"file: '([^']+\.json)'", tiers[1])
     tier_manifest = Path('example/web/web/ladder-manifest.json')
     if args.check:
         assert json.loads(tier_manifest.read_text()) == tier_files

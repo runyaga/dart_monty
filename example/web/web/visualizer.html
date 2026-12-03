@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>dart_monty — Resumable Sorting Visualizer</title>
+  <title>dart_monty: Resumable Sorting Visualizer</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="site.css">
   <script defer src="site.js"></script>
@@ -14,7 +14,7 @@
     <section class="dm-page-head">
       <div>
         <h1>Resumable Python Sorting Visualizer</h1>
-        <p>Every comparison and swap suspends Python via <code>yield_state(...)</code>. Pause halfway through any sort to download a suspended <code>.monty</code> snapshot, reload the page, and upload it to continue from the exact step.</p>
+        <p>Every comparison and swap suspends Python via <code>yield_state(...)</code>. Pause halfway through any sort to download a suspended <code>.monty</code> snapshot, reload the page, and upload it to continue from the exact step. Resuming without a reload counts the saved step again.</p>
       </div>
       <div class="dm-pills">
         <span class="dm-pill accent" id="status">Initializing WASM Worker...</span>
@@ -60,7 +60,7 @@
         </div>
         <label class="dm-row">
           <input type="checkbox" id="descending">
-          <span class="dm-muted">Descending input (otherwise random; deterministic [1..size] expected output)</span>
+          <span class="dm-muted">Descending input (otherwise random, with a deterministic [1..size] expected output)</span>
         </label>
       </div>
     </section>
@@ -284,7 +284,7 @@
 
     function onVisualizerReady() {
       statusEl.className = 'dm-pill ok';
-      statusEl.textContent = 'Ready — choose an algorithm and click Start';
+      statusEl.textContent = 'Ready: choose an algorithm and click Start';
       startBtn.disabled = false;
     }
 
@@ -310,7 +310,7 @@
       window.__sortFinal = activeRun.final;
       renderBars(Array.from(arr), -1, -1, 'done');
       activeRun.completed = true;
-      finishUi(`Complete — ${comparisons} comparisons, ${swaps} swaps, ${steps} steps`, 'dm-pill ok');
+      finishUi(`Complete: ${comparisons} comparisons, ${swaps} swaps, ${steps} steps`, 'dm-pill ok');
     }
 
     function onVisualizerSnapshot(base64, bytes, runId) {

@@ -19,40 +19,55 @@
 //         maxSuspensions), OsPolicy (datetime, timezone, sleep,
 //         randomStart), withSession(limits:, osPolicy:), MontyRuntimeError.
 //
+// Docs: https://runyaga.github.io/dart_monty/user/api-reference.html#bound-execution-and-set-os-defaults
+// Docs: https://runyaga.github.io/dart_monty/deep-dives/error-hierarchy.html#distinguish-limits-from-worker-death
+// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
+// Limits that are not set take the defaults in the Default limits table:
+// https://runyaga.github.io/dart_monty/user/api-reference.html#default-limits
 // Run: dart run example/core/09_session_settings.dart
 
 import 'package:dart_monty/dart_monty.dart';
 
 Future<void> main() async {
-  await Monty.withPool((monty) async {
-    await monty.withSession(
+  await Monty.withPool((pool) async {
+    await pool.withSession(
       (session) async {
         print('\n── maxFeedDuration ──');
+        // The interpreter stops at about 200 ms. The default 1 s grace gives
+        // this feed a 1.2 s backstop, which would kill an unresponsive worker.
         await _expectLimit(session, 'while True:\n    pass', 'TimeoutError');
 
         print('\n── maxMemory ──');
         await _expectLimit(
           session,
-          // Local to a function, so the memory is freed when it raises.
-          'def grow():\n'
-              '    chunks = []\n'
-              '    while True:\n'
-              '        chunks.append("x" * 100000)\n'
-              'grow()',
+          // Keep chunks local: unwinding frees it. A global list can retain
+          // the allocation past maxMemory and make later feeds fail too.
+          '''
+def grow():
+    chunks = []
+    while True:
+        chunks.append("x" * 100000)
+grow()
+''',
           'MemoryError',
         );
 
         print('\n── maxRecursionDepth ──');
         await _expectLimit(
           session,
-          'def down(n):\n    return down(n + 1)\ndown(0)',
+          '''
+def down(n):
+    return down(n + 1)
+down(0)
+''',
           'RecursionError',
         );
 
         // Within the limits the session works as usual.
-        final ok = await session.feedRun('sum(range(1000))');
-        print('\nafter the limits: $ok');
-        _check(ok == const MontyInt(499500), 'session survives');
+        final total = await session.feedRun('sum(range(1000))');
+        print('\nafter the limits: $total');
+        // Prints: after the limits: MontyInt(499500)
+        _check(total == const MontyInt(499500), 'session survives');
       },
       limits: const ResourceLimits(
         maxFeedDuration: Duration(milliseconds: 200),
@@ -61,21 +76,34 @@ Future<void> main() async {
       ),
     );
 
-    // Each host call is a suspension; maxSuspensions bounds them per session.
-    await monty.withSession((session) async {
+    // Direct ping() calls consume one suspension each. Reading the name first
+    // adds a lookup suspension. The budget spans this whole session checkout.
+    await pool.withSession((session) async {
       print('\n── maxSuspensions ──');
+      final lookup = {
+        'ping': MontyHostFunction('ping', (_, _) => const MontyNone()),
+      };
+      await session.feedRun(
+        'for i in range(3):\n    ping()',
+        externalLookup: lookup,
+      );
+      // The third call here is the sixth overall and aborts before ping runs.
       await _expectLimit(
         session,
-        'for i in range(10):\n    ping()',
+        'for i in range(3):\n    ping()',
         'RuntimeError',
-        externalLookup: {
-          'ping': MontyHostFunction('ping', (_, _) => const MontyNone()),
-        },
+        externalLookup: lookup,
       );
+      final ok = await session.feedRun('1 + 2');
+      print('after maxSuspensions (no suspensions): $ok');
+      _check(ok == const MontyInt(3), 'survives maxSuspensions');
     }, limits: const ResourceLimits(maxSuspensions: 5));
 
     // ── OsPolicy ─────────────────────────────────────────────────────────────
     print('\n── OsPolicy ──');
+    // These modules are built into the worker. With this policy, sleep does
+    // not wait, the fixed clock reports 0.0 elapsed seconds, and each fresh
+    // session starts from the same random seed. These calls do not suspend.
     final policy = OsPolicy(
       datetime: DateTimePolicy.fixed(DateTime.utc(2030, 1, 2, 3, 4, 5)),
       timezone: const TimeZonePolicy.utc(),
@@ -90,17 +118,24 @@ start = time.time()
 time.sleep(30)
 (str(datetime.datetime.now()), time.time() - start, random.random())
 ''';
-    final first = await monty.withSession(
+    final first = await pool.withSession(
       (session) => session.feedRun(code),
       osPolicy: policy,
     );
-    final second = await monty.withSession(
+    final second = await pool.withSession(
       (session) => session.feedRun(code),
       osPolicy: policy,
     );
     print('now, slept, random: ${first.dartValue}');
-    final items = (first as MontyTuple).items;
-    _check(items[0] == const MontyString('2030-01-02 03:04:05'), 'fixed now');
+    // Prints:
+    // now, slept, random: [2030-01-02 03:04:05, 0.0, 0.6394267984578837]
+    final fixedNow = switch (first) {
+      MontyTuple(items: [MontyString(:final value), _, _]) => value,
+      _ => throw StateError(
+        'expected a 3-tuple starting with a string: $first',
+      ),
+    };
+    _check(fixedNow == '2030-01-02 03:04:05', 'fixed now');
     _check(first == second, 'two runs under one policy agree');
   });
 }

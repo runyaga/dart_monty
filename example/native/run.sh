@@ -3,8 +3,8 @@
 # Native Example Runner
 # =============================================================================
 # Runs the native Dart examples. Python runs in dart_monty's worker
-# process; set DART_MONTY_WORKER to a worker executable, or leave it unset
-# for core's own discovery.
+# process. type_check_demo.dart reads DART_MONTY_WORKER when set and passes
+# it as workerLocation. Other examples use default worker discovery.
 #
 # Usage: bash example/native/run.sh
 # =============================================================================

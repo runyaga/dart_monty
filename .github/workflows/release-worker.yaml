@@ -160,6 +160,10 @@ jobs:
           print(f"PASS: verified release dart_monty_worker.wasm ({len(wasm)} bytes)")
           PY
       - run: |
+          python3 -m venv "$RUNNER_TEMP/docs-venv"
+          "$RUNNER_TEMP/docs-venv/bin/python3" -m pip install -r requirements-docs.lock
+          echo "$RUNNER_TEMP/docs-venv/bin" >> "$GITHUB_PATH"
+      - run: |
           dart pub get
           (cd example/web && dart pub get)
       - run: python3 tool/check_browser_versions.py
@@ -316,6 +320,10 @@ jobs:
               )
           print(f"PASS: verified release dart_monty_worker.wasm ({len(wasm)} bytes)")
           PY
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/docs-venv"
+          "$RUNNER_TEMP/docs-venv/bin/python3" -m pip install -r requirements-docs.lock
+          echo "$RUNNER_TEMP/docs-venv/bin" >> "$GITHUB_PATH"
       - run: |
           dart pub get
           (cd example/web && dart pub get)

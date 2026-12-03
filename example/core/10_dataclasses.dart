@@ -12,6 +12,13 @@
 // Covers: MontyClassProxy (classType, id, attrs),
 //         MontyClassTypeProxy (name, isDataclass), hydrating Dart objects.
 //
+// feedRun returns the value of the last expression as a MontyValue, or
+// MontyNone() when the code ends in a statement, such as the class
+// definitions below. The interpreter provides the dataclasses module, so no
+// host function registration is needed.
+//
+// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
+// Docs: https://runyaga.github.io/dart_monty/user/values.html#read-python-class-instances
 // Run: dart run example/core/10_dataclasses.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -33,24 +40,43 @@ final class Order {
   String toString() => 'Order(#$id, $total)';
 }
 
+// User hydration selects name and age and drops active. Dispatch uses the
+// class name. Unlike the values page, _hydrate does not require
+// classType.isDataclass.
 /// Builds a Dart object from a sandbox instance, by class name.
 final Map<String, Object Function(Map<String, MontyValue> attrs)> _registry = {
-  'User': (a) =>
-      User((a['name']! as MontyString).value, (a['age']! as MontyInt).value),
-  'Order': (a) =>
-      Order((a['id']! as MontyInt).value, (a['total']! as MontyFloat).value),
+  'User': (attrs) => switch (attrs) {
+    {
+      'name': MontyString(value: final name),
+      'age': MontyInt(value: final age),
+    } =>
+      User(name, age),
+    _ => throw StateError('malformed User attributes: $attrs'),
+  },
+  'Order': (attrs) => switch (attrs) {
+    {
+      'id': MontyInt(value: final id),
+      'total': MontyFloat(value: final total),
+    } =>
+      Order(id, total),
+    _ => throw StateError('malformed Order attributes: $attrs'),
+  },
 };
 
 Object _hydrate(MontyValue value) => switch (value) {
   MontyClassProxy(:final classType, :final attrs) =>
-    (_registry[classType.name] ??
-        (throw StateError('no Dart class for ${classType.name}')))(attrs),
+    switch (_registry[classType.name]) {
+      final build? => build(attrs),
+      null => throw StateError('no Dart class for ${classType.name}'),
+    },
   _ => throw ArgumentError.value(value, 'value', 'not a class instance'),
 };
 
 Future<void> main() async {
   await Monty.withPool(
     (monty) => monty.withSession((session) async {
+      // Imports and definitions remain available to later feeds in the
+      // same session.
       await session.feedRun('''
 from dataclasses import dataclass
 
@@ -68,25 +94,35 @@ class Order:
 
       // ── Reading attributes directly ───────────────────────────────────────
       print('\n── reading attributes ──');
-      final u = await session.feedRun('User("Alice", 30)') as MontyClassProxy;
+      final user = switch (await session.feedRun('User("Alice", 30)')) {
+        final MontyClassProxy proxy => proxy,
+        final other => throw StateError(
+          'expected a class instance, got $other',
+        ),
+      };
       print(
-        'class: ${u.classType.name} (dataclass: ${u.classType.isDataclass})',
+        'class: ${user.classType.name} '
+        '(dataclass: ${user.classType.isDataclass})',
       );
-      print('instance id: ${u.id}');
-      for (final MapEntry(:key, :value) in u.attrs.entries) {
+      // The instance ID is a generated UUID v4 that varies by run. It is
+      // separate from user.classType.id.
+      print('instance id: ${user.id}');
+      // Direct printing shows wrappers, for example name = MontyString(Alice).
+      for (final MapEntry(:key, :value) in user.attrs.entries) {
         print('  $key = $value');
       }
-      _check(u.classType.isDataclass, 'isDataclass');
-      _check(u.attrs['active'] == const MontyBool(true), 'default field');
+      _check(user.classType.isDataclass, 'isDataclass');
+      _check(user.attrs['active'] == const MontyBool(true), 'default field');
 
       // ── Building Dart objects ─────────────────────────────────────────────
       print('\n── hydrating ──');
-      final mixed =
-          await session.feedRun(
-                '[User("Bob", 41), Order(7, 19.5), User("Cy", 25)]',
-              )
-              as MontyList;
-      final objects = mixed.items.map(_hydrate).toList();
+      final mixed = switch (await session.feedRun(
+        '[User("Bob", 41), Order(7, 19.5), User("Cy", 25)]',
+      )) {
+        MontyList(:final items) => items,
+        final other => throw StateError('expected a list, got $other'),
+      };
+      final objects = mixed.map(_hydrate).toList();
       print(objects.join('\n'));
       _check(objects.whereType<User>().length == 2, 'two users');
       _check(objects.whereType<Order>().single.total == 19.5, 'order total');

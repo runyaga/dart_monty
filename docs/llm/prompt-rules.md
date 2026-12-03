@@ -17,7 +17,7 @@ prompt. Host callbacks validate positional and keyword arguments.
 7. Use f-strings or concatenation for formatted strings. Do not use `%`
    string formatting.
 8. Write assignments separately. Do not use chained assignment.
-9. Do not use `locals()`, `globals()`, `eval()`, or `exec()`.
+9. `eval()`, `exec()`, and `locals()` are supported. Do not use `globals()`.
 
 ## Monty Sandbox Limitations
 
@@ -46,7 +46,7 @@ item
 ```
 
 Generated code should rely only on failures documented by the application.
-[Host dispatch](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/core/host_answers.dart)
+[Host dispatch](https://github.com/runyaga/dart_monty/blob/v0.140.0/lib/src/core/host_answers.dart)
 defines error translation.
 
 ## Filesystem

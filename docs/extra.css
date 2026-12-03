@@ -41,3 +41,13 @@
 .md-typeset .admonition {
   border-left-color: #7aa2f7;
 }
+
+/* The pub.dev link sits beside the repository link and keeps its own width. */
+.md-header__source.dm-pub-source {
+  width: 6.5rem;
+  margin-left: 1rem;
+}
+
+.dm-pub-source .md-source__fact::before {
+  display: none;
+}

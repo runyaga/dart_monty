@@ -14,21 +14,25 @@
 //
 // Ordinary Python errors leave a healthy session usable. A worker memory
 // kill raises MontyRuntimeError with MemoryError and ends the session.
-// Syntax, runtime, and typing errors carry `exception` (a MontyExceptionValue).
-// Syntax and runtime errors carry traceback Frames and render with display().
+// Every MontyError carries `exception` (a MontyExceptionValue). For a
+// MontyTypingError it is an empty TypeError placeholder. Syntax and runtime
+// errors carry traceback Frames and render with display([format]).
+// MontyTypingError renders its diagnostics with display().
 //
 // Covers: the four MontyError subtypes, exception, traceback, Frame,
-//         display formats, timedOut, an exhaustive switch.
+//         display formats, timedOut, exitStatus, an exhaustive switch.
 //
+// Docs: https://runyaga.github.io/dart_monty/deep-dives/error-hierarchy.html#catch-and-format-python-errors
+// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
 // Run: dart run example/core/08_all_errors.dart
 
 import 'package:dart_monty/dart_monty.dart';
 
 Future<void> main() async {
-  await Monty.withPool((monty) async {
-    await monty.withSession(_syntaxError);
-    await monty.withSession(_runtimeError);
-    await monty.withSession(
+  await Monty.withPool((pool) async {
+    await pool.withSession(_syntaxError);
+    await pool.withSession(_runtimeError);
+    await pool.withSession(
       _typingError,
       typeCheck: true,
     );
@@ -39,10 +43,17 @@ Future<void> main() async {
 // ── MontySyntaxError ─────────────────────────────────────────────────────────
 Future<void> _syntaxError(MontySession session) async {
   print('\n── MontySyntaxError ──');
-  final error = await _expectError(session, 'def f(:\n    pass');
-  _check(error is MontySyntaxError, 'syntax error type');
-  print(_describe(error));
-  print((error as MontySyntaxError).display('type-msg'));
+  try {
+    await session.feedRun('def f(:\n    pass');
+    throw StateError('expected MontySyntaxError');
+  } on MontySyntaxError catch (error) {
+    print(_describe(error));
+    print(error.display('type-msg'));
+    _check(
+      await session.feedRun('1 + 1') == const MontyInt(2),
+      'survives syntax',
+    );
+  }
 }
 
 // ── MontyRuntimeError ────────────────────────────────────────────────────────
@@ -55,20 +66,26 @@ def parse(text):
 def load(rows):
     return [parse(r) for r in rows]
 ''');
-  final error = await _expectError(session, 'load(["1", "two"])');
-  _check(error is MontyRuntimeError, 'runtime error type');
-  final runtime = error as MontyRuntimeError;
-  print(_describe(runtime));
-  print('frames, outermost first:');
-  for (final frame in runtime.traceback) {
-    print(
-      '  ${frame.filename}:${frame.line}:${frame.column} '
-      'in ${frame.functionName}: ${frame.sourceLine?.trim()}',
-    );
+  try {
+    await session.feedRun('load(["1", "two"])');
+    throw StateError('expected MontyRuntimeError');
+  } on MontyRuntimeError catch (runtime) {
+    print(_describe(runtime));
+    // Three frames: the calling feed, load, then parse. The list
+    // comprehension adds no frame.
+    print('frames, outermost first:');
+    for (final frame in runtime.traceback) {
+      final source = frame.sourceLine?.trim();
+      print(
+        '  ${frame.filename}:${frame.line}:${frame.column} '
+        'in ${frame.functionName}${source == null ? '' : ': $source'}',
+      );
+    }
+    _check(runtime.exception.excType == 'ValueError', 'excType');
+    _check(runtime.traceback.length >= 3, 'traceback depth');
+    print('msg: ${runtime.display('msg')}');
+    print('--- display() ---\n${runtime.display()}');
   }
-  _check(runtime.exception.excType == 'ValueError', 'excType');
-  _check(runtime.traceback.length >= 3, 'traceback depth');
-  print('--- display() ---\n${runtime.display()}');
 
   // The session survives: earlier definitions are still there.
   _check(
@@ -80,23 +97,34 @@ def load(rows):
 // ── MontyTypingError ─────────────────────────────────────────────────────────
 Future<void> _typingError(MontySession session) async {
   print('\n── MontyTypingError ──');
-  final error = await _expectError(session, 'x: int = "not an int"');
-  _check(error is MontyTypingError, 'typing error type');
-  print(_describe(error));
+  try {
+    await session.feedRun('x: int = "not an int"');
+    throw StateError('expected MontyTypingError');
+  } on MontyTypingError catch (typing) {
+    print(_describe(typing));
+    _check(typing.display() == typing.toString(), 'typing display');
+    _check(
+      await session.feedRun('x: int = 1\nx') == const MontyInt(1),
+      'survives typing',
+    );
+  }
 }
 
 // ── MontyCrashedError ────────────────────────────────────────────────────────
-// A turn that outlives the pool's requestTimeout has its worker killed.
+// This pool has no interpreter feed-duration limit. A turn that outlives its
+// requestTimeout has its worker killed: timedOut=true and exitStatus=null.
 Future<void> _crashedError() async {
   print('\n── MontyCrashedError ──');
   await Monty.withPool(
-    (monty) => monty.withSession((session) async {
-      final error = await _expectError(session, 'while True:\n    pass');
-      _check(error is MontyCrashedError, 'crashed error type');
-      final crashed = error as MontyCrashedError;
-      print(_describe(crashed));
-      print('timedOut=${crashed.timedOut} exitStatus=${crashed.exitStatus}');
-      _check(crashed.timedOut, 'timedOut');
+    (pool) => pool.withSession((session) async {
+      try {
+        await session.feedRun('while True:\n    pass');
+        throw StateError('expected MontyCrashedError');
+      } on MontyCrashedError catch (crashed) {
+        print(_describe(crashed));
+        print('timedOut=${crashed.timedOut} exitStatus=${crashed.exitStatus}');
+        _check(crashed.timedOut, 'timedOut');
+      }
     }),
     requestTimeout: const Duration(milliseconds: 500),
   );
@@ -109,15 +137,6 @@ String _describe(MontyError error) => switch (error) {
   MontyTypingError() => 'the type check failed:\n$error',
   MontyCrashedError() => 'restart the work: $error',
 };
-
-Future<MontyError> _expectError(MontySession session, String code) async {
-  try {
-    await session.feedRun(code);
-  } on MontyError catch (e) {
-    return e;
-  }
-  throw StateError('no error from: $code');
-}
 
 void _check(bool ok, String what) {
   if (!ok) throw StateError('unexpected result: $what');

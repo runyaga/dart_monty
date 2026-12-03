@@ -37,6 +37,7 @@ JSFunction asyncJsonAction2(
 
 /// Formats a [MontyError] or arbitrary [Object] into a user-facing string.
 String formatDemoError(Object error) {
+  if (error is MontyTypingError) return error.display();
   if (error is MontyError) {
     final exc = error.exception;
     final msg = exc.message ?? '';
@@ -47,15 +48,49 @@ String formatDemoError(Object error) {
   return '$error';
 }
 
-/// Serializes [value] into a JSON-safe Dart representation.
+/// Decodes [json] into a JSON object, or throws a [FormatException].
+Map<String, Object?> decodeJsonObject(String json) =>
+    switch (jsonDecode(json)) {
+      final Map<String, Object?> object => object,
+      _ => throw const FormatException('Expected a JSON object'),
+    };
+
+/// The string at [key] in [object], or [fallback] when the key is missing or
+/// null. Any other type throws a [FormatException].
+String jsonStringField(
+  Map<String, Object?> object,
+  String key, [
+  String fallback = '',
+]) => jsonOptionalString(object, key) ?? fallback;
+
+/// The string at [key] in [object], or null when the key is missing or null.
+/// Any other type throws a [FormatException].
+String? jsonOptionalString(Map<String, Object?> object, String key) =>
+    switch (object[key]) {
+      null => null,
+      final String value => value,
+      _ => throw FormatException('Expected a string for "$key"'),
+    };
+
+/// The number at [key] in [object] as an int, or [fallback] when the key is
+/// missing or null. Any other type throws a [FormatException].
+int jsonIntField(Map<String, Object?> object, String key, int fallback) =>
+    switch (object[key]) {
+      null => fallback,
+      final num value => value.toInt(),
+      _ => throw FormatException('Expected a number for "$key"'),
+    };
+
+/// Projects ordinary finite, acyclic values into JSON-compatible data. Map keys
+/// are stringified and need to stay distinct.
 Object? jsonSafeValue(Object? value) => switch (value) {
   null || bool() || num() || String() => value,
   final MontyClassProxy proxy => _classProxyJson(proxy),
   final MontyValue wrapped => jsonSafeValue(wrapped.dartValue),
   final List<Object?> items => items.map(jsonSafeValue).toList(),
   final Map<Object?, Object?> map => {
-    for (final MapEntry(key: k, value: v) in map.entries)
-      '$k': jsonSafeValue(v),
+    for (final MapEntry(:key, :value) in map.entries)
+      '$key': jsonSafeValue(value),
   },
   _ => '$value',
 };
@@ -69,7 +104,11 @@ Map<String, Object?> _classProxyJson(MontyClassProxy proxy) => {
   },
 };
 
-/// Runs [code] on [session], collecting printed output and duration.
+/// Runs [code] on [session], collecting printed output and duration. `value`
+/// is the final expression's `MontyValue` projected into JSON, and `repr` is
+/// its Dart `toString()` such as `MontyDict(2 entries)`, not Python `repr`.
+/// A feed that ends in a statement returns `MontyNone()`. `prints` joins the
+/// print callback's text unchanged, newlines included.
 Future<Map<String, Object?>> runFeedWithPrints(
   MontySession session,
   String code, {
@@ -96,20 +135,31 @@ Future<Map<String, Object?>> runFeedWithPrints(
       'prints': prints.join(),
       'durationMs': stopwatch.elapsedMicroseconds / 1000.0,
     };
-  } on Object catch (error) {
+  } on MontyError catch (error) {
     stopwatch.stop();
 
-    return {
-      'ok': false,
-      'error': formatDemoError(error),
-      'errorType': error is MontyError
-          ? error.exception.excType
-          : error.runtimeType.toString(),
-      'prints': prints.join(),
-      'durationMs': stopwatch.elapsedMicroseconds / 1000.0,
-    };
+    return _failure(error, error.exception.excType, prints, stopwatch);
+  } on Object catch (error) {
+    // A caught failure, including library ArgumentError and StateError,
+    // reaches the page as data when its error text formats.
+    stopwatch.stop();
+
+    return _failure(error, error.runtimeType.toString(), prints, stopwatch);
   }
 }
+
+Map<String, Object?> _failure(
+  Object error,
+  String errorType,
+  List<String> prints,
+  Stopwatch stopwatch,
+) => {
+  'ok': false,
+  'error': formatDemoError(error),
+  'errorType': errorType,
+  'prints': prints.join(),
+  'durationMs': stopwatch.elapsedMicroseconds / 1000.0,
+};
 
 Future<JSString> _encodeResult(
   Future<Map<String, Object?>> Function() action,
@@ -119,6 +169,8 @@ Future<JSString> _encodeResult(
 
     return jsonEncode(payload, toEncodable: (value) => '$value').toJS;
   } on Object catch (error) {
+    // A caught failure reaches the JS caller as a JSON response when its
+    // error text formats and encodes.
     return jsonEncode({'ok': false, 'error': formatDemoError(error)}).toJS;
   }
 }

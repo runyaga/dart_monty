@@ -10,14 +10,16 @@
 // The limits that a dump does not carry keep the destination's.
 //
 // Every probe here restores a dump into a fresh checkout and runs one
-// expression in it, so each measurement stands on its own: the recursion
-// depth, the suspension budget, the heap, the feed and turn clocks and
-// the total sleep of the restored session are the ones the dump and the
-// destination agree on.
+// primary expression in it. After an expected runtime error, a separate
+// `1 + 1` feed checks that the session is still usable. Each primary probe
+// starts from an independently restored state, so the recursion depth, the
+// suspension budget, the heap, the feed and turn clocks and the total sleep
+// are the ones the dump and the destination agree on.
 //
 // Covers: loadSession, loadSnapshot, ResourceLimits on restore,
 //         FunctionSnapshot.resume, MontyRuntimeError.
 //
+// Docs: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#restore-under-destination-limits
 // Run: dart run example/core/17_restore_limits.dart
 
 import 'dart:io';
@@ -27,10 +29,11 @@ import 'package:dart_monty/dart_monty.dart';
 
 // ── The Python the checks run ───────────────────────────────────────────────
 
-// The Python starts at the first character on purpose: a leading newline
-// would be part of the source the interpreter reads.
-// ignore: leading_newlines_in_multiline_strings
-const _bootstrap = '''def recurse(n):
+// len, range and eval are Python builtins supplied by the interpreter.
+// time is a standard-library module that the interpreter provides.
+//
+const _bootstrap = '''
+def recurse(n):
     if n <= 0:
         return 0
     return 1 + recurse(n - 1)
@@ -55,13 +58,15 @@ def nap(seconds):
 42
 ''';
 
-// The checkpoint starts at the first character too.
-// ignore: leading_newlines_in_multiline_strings
-const _checkpoint = '''gate()
+const _checkpoint = '''
+gate()
 gate()
 expression = gate()
 eval(expression)
 ''';
+
+// Placeholder return value for `gate()` and `tick()` probes.
+const _probeAck = MontyInt(0);
 
 // ── The limits ───────────────────────────────────────────────────────────────
 
@@ -126,6 +131,12 @@ const _sleepOnly = ResourceLimits(maxTotalSleep: Duration(milliseconds: 125));
 
 // ── The shapes of the checks ────────────────────────────────────────────────
 
+/// The limits a source session runs under.
+enum _Profile { main, turn, sleep, optional }
+
+/// What a dump holds: an idle session, or one parked on a call.
+enum _Mode { idle, snapshot }
+
 /// A dump of one profile in one mode, and the suspensions its source saw.
 typedef _Dump = ({Uint8List bytes, int sourceSeen});
 
@@ -133,15 +144,57 @@ typedef _Dump = ({Uint8List bytes, int sourceSeen});
 typedef _Destination = ({String name, ResourceLimits? limits});
 
 /// One expression to run in a restored session, and what it must do.
-typedef _Probe = ({
-  String expression,
-  int? value,
-  String? errorType,
-  String? errorExact,
-  String? errorPrefix,
-  String? errorSuffix,
-  bool errorTraceback,
-});
+sealed class _Probe {
+  const _Probe(this.expression);
+
+  final String expression;
+}
+
+/// A probe that must return [value].
+final class _OkProbe extends _Probe {
+  const _OkProbe(super.expression, this.value);
+
+  final int value;
+}
+
+/// A probe that must raise [errorType], optionally with a message and a
+/// traceback.
+final class _FailProbe extends _Probe {
+  const _FailProbe(
+    super.expression,
+    this.errorType, {
+    this.exact,
+    this.prefix,
+    this.suffix,
+    this.traceback = false,
+  });
+
+  final String errorType;
+  final String? exact;
+  final String? prefix;
+  final String? suffix;
+  final bool traceback;
+}
+
+/// What one probe did: it returned a value or raised an error, after
+/// [returned] suspensions.
+sealed class _DriveOutcome {
+  const _DriveOutcome(this.returned);
+
+  final int returned;
+}
+
+final class _DriveValue extends _DriveOutcome {
+  const _DriveValue(this.output, super.returned);
+
+  final MontyValue output;
+}
+
+final class _DriveError extends _DriveOutcome {
+  const _DriveError(this.error, super.returned);
+
+  final MontyRuntimeError error;
+}
 
 /// One run of a group: its label, its destinations and their probes.
 typedef _Run = ({
@@ -151,7 +204,7 @@ typedef _Run = ({
 });
 
 /// One profile in one mode, with the runs that print its PASS lines.
-typedef _Group = ({String profile, String mode, List<_Run> runs});
+typedef _Group = ({_Profile profile, _Mode mode, List<_Run> runs});
 
 Future<void> main() async {
   try {
@@ -163,10 +216,8 @@ Future<void> main() async {
       feedDurationLimitGrace: const Duration(seconds: 5),
       turnDurationLimitGrace: const Duration(seconds: 5),
     );
-  } on Object catch (error, stack) {
-    stderr
-      ..writeln('restore_limits: $error')
-      ..writeln(stack);
+  } on _CheckFailure catch (failure) {
+    stderr.writeln(failure);
     exitCode = 1;
 
     return;
@@ -213,80 +264,82 @@ Future<void> _run(Monty monty) async {
 }
 
 List<_Group> _groups() => [
-  _mainGroup('idle'),
-  _mainGroup('snapshot'),
-  _turnGroup('idle'),
-  _turnGroup('snapshot'),
-  _sleepGroup('idle'),
-  _sleepGroup('snapshot'),
-  _optionalGroup('idle'),
-  _optionalGroup('snapshot'),
+  _mainGroup(_Mode.idle),
+  _mainGroup(_Mode.snapshot),
+  _turnGroup(_Mode.idle),
+  _turnGroup(_Mode.snapshot),
+  _sleepGroup(_Mode.idle),
+  _sleepGroup(_Mode.snapshot),
+  _optionalGroup(_Mode.idle),
+  _optionalGroup(_Mode.snapshot),
 ];
 
 // ── The dumps the probes restore ────────────────────────────────────────────
 
-Future<Map<String, _Dump>> _sourceDumps(Monty monty) async {
-  final dumps = <String, _Dump>{};
-  for (final profile in const ['main', 'turn', 'sleep', 'optional']) {
-    for (final mode in const ['idle', 'snapshot']) {
+Future<Map<(_Profile, _Mode), _Dump>> _sourceDumps(Monty monty) async {
+  final dumps = <(_Profile, _Mode), _Dump>{};
+  for (final profile in _Profile.values) {
+    for (final mode in _Mode.values) {
       final dump = await _sourceDump(monty, profile, mode);
-      dumps['$profile/$mode'] = dump;
-      print('OBS dump profile=$profile mode=$mode bytes=${dump.bytes.length}');
+      dumps[(profile, mode)] = dump;
+      print(
+        'OBS dump profile=${profile.name} mode=${mode.name} '
+        'bytes=${dump.bytes.length}',
+      );
     }
   }
 
   return dumps;
 }
 
-Future<_Dump> _sourceDump(Monty monty, String profile, String mode) async {
-  final session = await monty.checkout(limits: _sourceLimits(profile));
-  try {
-    final value = await session.feedRun(_bootstrap);
-    if (value is! MontyInt || value.value != 42) {
-      _fail('the $profile bootstrap did not return 42');
-    }
-    if (mode == 'idle') {
-      final bytes = await session.dump();
-      if (bytes.isEmpty) _fail('the idle dump of $profile is empty');
+Future<_Dump> _sourceDump(Monty monty, _Profile profile, _Mode mode) =>
+    monty.withSession((session) async {
+      // feedRun returns the final expression, 42. The definitions stay in the
+      // session and are carried into both kinds of dump.
+      final value = await session.feedRun(_bootstrap);
+      if (value is! MontyInt || value.value != 42) {
+        _fail('the ${profile.name} bootstrap did not return 42');
+      }
+      if (mode == _Mode.idle) {
+        final bytes = await session.dump();
+        if (bytes.isEmpty) _fail('the idle dump of ${profile.name} is empty');
 
-      return (bytes: bytes, sourceSeen: 0);
-    }
+        return (bytes: bytes, sourceSeen: 0);
+      }
 
-    return await _suspendedDump(session, profile);
-  } finally {
-    await session.close();
-  }
-}
+      return _suspendedDump(session, profile);
+    }, limits: _sourceLimits(profile));
 
-ResourceLimits _sourceLimits(String profile) => switch (profile) {
-  'main' => _mainSource,
-  'turn' => _turnSource,
-  'sleep' => _sleepSource,
-  _ => _optionalSource,
+ResourceLimits _sourceLimits(_Profile profile) => switch (profile) {
+  _Profile.main => _mainSource,
+  _Profile.turn => _turnSource,
+  _Profile.sleep => _sleepSource,
+  _Profile.optional => _optionalSource,
 };
 
-Future<_Dump> _suspendedDump(MontySession session, String profile) async {
+Future<_Dump> _suspendedDump(MontySession session, _Profile profile) async {
+  // gate and tick have no definition: calls suspend for the host to answer.
   var snapshot = await session.feedStart(_checkpoint);
   var seen = 0;
   while (seen < 2) {
     final gate = _gateOf(snapshot, profile);
     seen++;
-    snapshot = await gate.resume(const ExternalReturnValue(MontyInt(0)));
+    snapshot = await gate.resume(const ExternalReturnValue(_probeAck));
   }
   final third = _gateOf(snapshot, profile);
   seen++;
   final bytes = await third.dump();
-  if (bytes.isEmpty) _fail('the suspended dump of $profile is empty');
+  if (bytes.isEmpty) _fail('the suspended dump of ${profile.name} is empty');
 
   return (bytes: bytes, sourceSeen: seen);
 }
 
-FunctionSnapshot _gateOf(MontySnapshot snapshot, String profile) {
+FunctionSnapshot _gateOf(MontySnapshot snapshot, _Profile profile) {
   if (snapshot is! FunctionSnapshot) {
-    _fail('the $profile checkpoint did not park on a call');
+    _fail('the ${profile.name} checkpoint did not park on a call');
   }
   if (snapshot.functionName != 'gate' || snapshot.isOsFunction) {
-    _fail('the $profile checkpoint did not park on gate');
+    _fail('the ${profile.name} checkpoint did not park on gate');
   }
 
   return snapshot;
@@ -296,14 +349,17 @@ FunctionSnapshot _gateOf(MontySnapshot snapshot, String profile) {
 
 Future<void> _probes(
   Monty monty,
-  Map<String, _Dump> dumps,
+  Map<(_Profile, _Mode), _Dump> dumps,
   _Group group,
   _Destination destination,
   List<_Probe> probes,
 ) async {
-  final dump = dumps['${group.profile}/${group.mode}']!;
-  for (var index = 0; index < probes.length; index++) {
-    await _probe(monty, dump, group, destination, index, probes[index]);
+  final dump = dumps[(group.profile, group.mode)];
+  if (dump == null) {
+    _fail('missing dump for ${group.profile.name}/${group.mode.name}');
+  }
+  for (final (index, probe) in probes.indexed) {
+    await _probe(monty, dump, group, destination, index, probe);
   }
 }
 
@@ -316,73 +372,73 @@ Future<void> _probe(
   _Probe probe,
 ) async {
   final id = _caseId(group, destination, index, probe.expression);
-  final limits = destination.limits;
-  final session = limits == null
-      ? await monty.checkout()
-      : await monty.checkout(limits: limits);
-  try {
+  // A session without limits defaults recursion and suspension ceilings to
+  // 1000 each. Restoring a dump tightens them to the dump's 32 and 5.
+  await monty.withSession((session) async {
     final stopwatch = Stopwatch()..start();
     final gate = await _restore(session, dump.bytes, group.mode);
     stopwatch.stop();
     print('OBS restore case=$id micros=${stopwatch.elapsedMicroseconds}');
-    final outcome = await _drive(session, gate, probe, group.mode);
-    final error = outcome.error;
-    if (error == null) {
-      _expectValue(probe, outcome.output);
-    } else {
-      _expectFailure(probe, error);
-      await _healthCheck(session);
+    final outcome = await _drive(session, gate, probe);
+    switch (outcome) {
+      case _DriveValue(:final output):
+        _expectValue(probe, output);
+      case _DriveError(:final error):
+        _expectFailure(probe, error);
+        await _healthCheck(session);
     }
-    if (group.mode == 'snapshot' && probe.expression == 'calls(30)') {
+    // Loading restarts the suspension counter. The re-announced gate uses
+    // one slot, then four ticks fit when the destination is omitted or
+    // looser and two fit when it is tighter. returned_after_load therefore
+    // prints 5, 5 and 3 while source_seen is 3.
+    if (group.mode == _Mode.snapshot && probe.expression == 'calls(30)') {
       final seen = dump.sourceSeen;
       print(
         'OBS carry case=$id source_seen=$seen '
         'returned_after_load=${outcome.returned}',
       );
     }
-  } finally {
-    await session.close();
-  }
+  }, limits: destination.limits);
 }
 
 Future<FunctionSnapshot?> _restore(
   MontySession session,
   Uint8List bytes,
-  String mode,
+  _Mode mode,
 ) async {
-  if (mode == 'idle') {
+  if (mode == _Mode.idle) {
     await session.loadSession(bytes);
 
     return null;
   }
-  final snapshot = await session.loadSnapshot(bytes);
-  if (snapshot is! FunctionSnapshot) {
-    _fail('the restored checkpoint is not a call');
-  }
-  if (snapshot.functionName != 'gate' || snapshot.isOsFunction) {
-    _fail('the restored checkpoint is not the gate');
-  }
 
-  return snapshot;
+  return switch (await session.loadSnapshot(bytes)) {
+    final FunctionSnapshot snapshot
+        when snapshot.functionName == 'gate' && !snapshot.isOsFunction =>
+      snapshot,
+    final other => _fail('the restored checkpoint is not the gate: $other'),
+  };
 }
 
-Future<({MontyValue? output, MontyRuntimeError? error, int returned})> _drive(
+/// Runs [probe] to completion. A [gate] resumes the restored checkpoint with
+/// the probe, and no gate feeds the probe to the restored idle session.
+Future<_DriveOutcome> _drive(
   MontySession session,
   FunctionSnapshot? gate,
   _Probe probe,
-  String mode,
 ) async {
   final expression = '${probe.expression}\n';
   var returned = 0;
   var sleeps = 0;
   try {
     final MontySnapshot first;
-    if (mode == 'snapshot') {
-      if (gate == null) _fail('the restored checkpoint is missing');
-      returned = 1;
-      first = await gate.resume(ExternalReturnValue(MontyString(expression)));
-    } else {
+    if (gate == null) {
       first = await session.feedStart(expression);
+    } else {
+      returned = 1;
+      // This string becomes the return value of the paused third gate().
+      // The saved checkpoint then evaluates it.
+      first = await gate.resume(ExternalReturnValue(MontyString(expression)));
     }
     var snapshot = first;
     while (snapshot is! MontyComplete) {
@@ -390,31 +446,30 @@ Future<({MontyValue? output, MontyRuntimeError? error, int returned})> _drive(
       if (returned > 30) {
         _fail('${probe.expression}: too many suspensions');
       }
-      if (_isSleepCall(snapshot)) sleeps++;
-      snapshot = await _answer(snapshot, probe);
+      switch (snapshot) {
+        case final FunctionSnapshot call:
+          if (call.isOsFunction && call.functionName == 'system.sleep') {
+            sleeps++;
+          }
+          _expectCall(call, probe);
+          // Python time.sleep(seconds) arrives as an OS system.sleep call.
+          // This driver answers at once instead of waiting, and the requested
+          // duration still counts toward the sleep limit.
+          snapshot = await call.resume(const ExternalReturnValue(_probeAck));
+        case FutureSnapshot() || NameLookupSnapshot():
+          _fail('${probe.expression}: unexpected ${snapshot.runtimeType}');
+        case MontyComplete():
+          break;
+      }
     }
     if (probe.expression.startsWith('nap') && sleeps != 1) {
       _fail('${probe.expression}: expected one system.sleep call');
     }
 
-    return (output: snapshot.output, error: null, returned: returned);
+    return _DriveValue(snapshot.output, returned);
   } on MontyRuntimeError catch (error) {
-    return (output: null, error: error, returned: returned);
+    return _DriveError(error, returned);
   }
-}
-
-bool _isSleepCall(MontySnapshot snapshot) =>
-    snapshot is FunctionSnapshot &&
-    snapshot.isOsFunction &&
-    snapshot.functionName == 'system.sleep';
-
-Future<MontySnapshot> _answer(MontySnapshot snapshot, _Probe probe) {
-  if (snapshot is! FunctionSnapshot) {
-    _fail('${probe.expression}: unexpected ${snapshot.runtimeType}');
-  }
-  _expectCall(snapshot, probe);
-
-  return snapshot.resume(const ExternalReturnValue(MontyInt(0)));
 }
 
 void _expectCall(FunctionSnapshot snapshot, _Probe probe) {
@@ -438,42 +493,44 @@ void _expectCall(FunctionSnapshot snapshot, _Probe probe) {
 
 // ── What a probe must show ──────────────────────────────────────────────────
 
-void _expectValue(_Probe probe, MontyValue? output) {
-  final value = probe.value;
-  if (value == null) {
-    _fail('${probe.expression}: expected ${probe.errorType}');
-  }
-  if (output is! MontyInt || output.value != value) {
-    _fail('${probe.expression}: expected $value, got $output');
+void _expectValue(_Probe probe, MontyValue output) {
+  switch (probe) {
+    case _OkProbe(:final expression, :final value):
+      if (output != MontyInt(value)) {
+        _fail('$expression: expected $value, got $output');
+      }
+    case _FailProbe(:final expression, :final errorType):
+      _fail('$expression: expected $errorType');
   }
 }
 
 void _expectFailure(_Probe probe, MontyRuntimeError error) {
-  final type = probe.errorType;
   final actual = error.exception.excType;
-  if (type == null) {
-    _fail('${probe.expression}: unexpected $actual');
-  }
-  if (actual != type) {
-    _fail('${probe.expression}: expected $type, got $actual');
-  }
-  _expectMessage(probe, error.exception.message ?? '');
-  if (probe.errorTraceback && error.traceback.isEmpty) {
-    _fail('${probe.expression}: the error carries no traceback');
+  switch (probe) {
+    case _OkProbe(:final expression):
+      _fail('$expression: unexpected $actual');
+    case _FailProbe(:final expression, :final errorType, :final traceback):
+      if (actual != errorType) {
+        _fail('$expression: expected $errorType, got $actual');
+      }
+      _expectMessage(probe, error.exception.message ?? '');
+      if (traceback && error.traceback.isEmpty) {
+        _fail('$expression: the error carries no traceback');
+      }
   }
 }
 
-void _expectMessage(_Probe probe, String message) {
+void _expectMessage(_FailProbe probe, String message) {
   final expression = probe.expression;
-  final exact = probe.errorExact;
+  final exact = probe.exact;
   if (exact != null && message != exact) {
     _fail('$expression: expected "$exact", got "$message"');
   }
-  final prefix = probe.errorPrefix;
+  final prefix = probe.prefix;
   if (prefix != null && !message.startsWith(prefix)) {
     _fail('$expression: expected "$prefix...", got "$message"');
   }
-  final suffix = probe.errorSuffix;
+  final suffix = probe.suffix;
   if (suffix != null && !message.endsWith(suffix)) {
     _fail('$expression: expected "...$suffix", got "$message"');
   }
@@ -481,7 +538,7 @@ void _expectMessage(_Probe probe, String message) {
 
 Future<void> _healthCheck(MontySession session) async {
   final value = await session.feedRun('1 + 1\n');
-  if (value is! MontyInt || value.value != 2) {
+  if (value != const MontyInt(2)) {
     _fail('the session is not healthy after the error');
   }
 }
@@ -493,59 +550,46 @@ String _caseId(
   String expression,
 ) {
   final slug = expression
-      .replaceAll(RegExp('[^a-z0-9]+'), '-')
-      .replaceAll(RegExp(r'-$'), '');
+      .replaceAll(_nonAlphanumeric, '-')
+      .replaceAll(_trailingDash, '');
 
-  return '${group.mode}-${group.profile}-${destination.name}-$index-$slug';
+  return '${group.mode.name}-${group.profile.name}-'
+      '${destination.name}-$index-$slug';
 }
 
-Never _fail(String message) => throw StateError('restore_limits: $message');
+final _nonAlphanumeric = RegExp('[^a-z0-9]+');
+final _trailingDash = RegExp(r'-$');
+
+Never _fail(String message) => throw _CheckFailure(message);
+
+/// The check failure [_fail] throws, reported by `main`.
+final class _CheckFailure implements Exception {
+  const _CheckFailure(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'restore_limits: $message';
+}
 
 // ── The probes of every group ───────────────────────────────────────────────
 
-_Probe _ok(String expression, int value) => (
-  expression: expression,
-  value: value,
-  errorType: null,
-  errorExact: null,
-  errorPrefix: null,
-  errorSuffix: null,
-  errorTraceback: false,
-);
-
-_Probe _fails(
-  String expression,
-  String type, {
-  String? exact,
-  String? prefix,
-  String? suffix,
-  bool traceback = false,
-}) => (
-  expression: expression,
-  value: null,
-  errorType: type,
-  errorExact: exact,
-  errorPrefix: prefix,
-  errorSuffix: suffix,
-  errorTraceback: traceback,
-);
-
-_Group _mainGroup(String mode) => (
-  profile: 'main',
+_Group _mainGroup(_Mode mode) => (
+  profile: _Profile.main,
   mode: mode,
   runs: [
     (
-      label: '$mode-omitted',
+      label: '${mode.name}-omitted',
       destinations: const [(name: 'omitted', limits: null)],
       probes: (_) => _mainProbes(tighter: false),
     ),
     (
-      label: '$mode-looser',
+      label: '${mode.name}-looser',
       destinations: const [(name: 'looser', limits: _mainLooser)],
       probes: (_) => _mainProbes(tighter: false),
     ),
     (
-      label: '$mode-tighter',
+      label: '${mode.name}-tighter',
       destinations: const [(name: 'tighter', limits: _mainTighter)],
       probes: (_) => _mainProbes(tighter: true),
     ),
@@ -555,14 +599,18 @@ _Group _mainGroup(String mode) => (
 List<_Probe> _mainProbes({required bool tighter}) {
   if (tighter) {
     return [
-      _ok('recurse(2)', 2),
-      _ok('allocate(4096)', 4096),
-      _ok('calls(1)', 1),
-      _ok('7', 7),
-      _fails('recurse(16)', 'RecursionError'),
-      _fails('allocate(1048576)', 'MemoryError', traceback: true),
-      _fails('calls(30)', 'RuntimeError', exact: 'suspension limit 3 exceeded'),
-      _fails(
+      const _OkProbe('recurse(2)', 2),
+      const _OkProbe('allocate(4096)', 4096),
+      const _OkProbe('calls(1)', 1),
+      const _OkProbe('7', 7),
+      const _FailProbe('recurse(16)', 'RecursionError'),
+      const _FailProbe('allocate(1048576)', 'MemoryError', traceback: true),
+      const _FailProbe(
+        'calls(30)',
+        'RuntimeError',
+        exact: 'suspension limit 3 exceeded',
+      ),
+      const _FailProbe(
         'spin()',
         'TimeoutError',
         prefix: 'feed time limit exceeded:',
@@ -572,16 +620,20 @@ List<_Probe> _mainProbes({required bool tighter}) {
   }
 
   return [
-    _ok('recurse(2)', 2),
-    _ok('recurse(16)', 16),
-    _ok('allocate(4096)', 4096),
-    _ok('allocate(1048576)', 1048576),
-    _ok('calls(1)', 1),
-    _ok('7', 7),
-    _fails('recurse(64)', 'RecursionError'),
-    _fails('allocate(4194304)', 'MemoryError', traceback: true),
-    _fails('calls(30)', 'RuntimeError', exact: 'suspension limit 5 exceeded'),
-    _fails(
+    const _OkProbe('recurse(2)', 2),
+    const _OkProbe('recurse(16)', 16),
+    const _OkProbe('allocate(4096)', 4096),
+    const _OkProbe('allocate(1048576)', 1048576),
+    const _OkProbe('calls(1)', 1),
+    const _OkProbe('7', 7),
+    const _FailProbe('recurse(64)', 'RecursionError'),
+    const _FailProbe('allocate(4194304)', 'MemoryError', traceback: true),
+    const _FailProbe(
+      'calls(30)',
+      'RuntimeError',
+      exact: 'suspension limit 5 exceeded',
+    ),
+    const _FailProbe(
       'spin()',
       'TimeoutError',
       prefix: 'feed time limit exceeded:',
@@ -590,12 +642,12 @@ List<_Probe> _mainProbes({required bool tighter}) {
   ];
 }
 
-_Group _turnGroup(String mode) => (
-  profile: 'turn',
+_Group _turnGroup(_Mode mode) => (
+  profile: _Profile.turn,
   mode: mode,
   runs: [
     (
-      label: '$mode-turn',
+      label: '${mode.name}-turn',
       destinations: const [
         (name: 'omitted', limits: null),
         (name: 'looser', limits: _turnLooser),
@@ -608,8 +660,8 @@ _Group _turnGroup(String mode) => (
 );
 
 List<_Probe> _turnProbes({required bool tighter}) => [
-  _ok('7', 7),
-  _fails(
+  const _OkProbe('7', 7),
+  _FailProbe(
     'spin()',
     'TimeoutError',
     prefix: 'turn time limit exceeded:',
@@ -617,12 +669,12 @@ List<_Probe> _turnProbes({required bool tighter}) => [
   ),
 ];
 
-_Group _sleepGroup(String mode) => (
-  profile: 'sleep',
+_Group _sleepGroup(_Mode mode) => (
+  profile: _Profile.sleep,
   mode: mode,
   runs: [
     (
-      label: '$mode-sleep',
+      label: '${mode.name}-sleep',
       destinations: const [
         (name: 'omitted', limits: null),
         (name: 'looser', limits: _sleepLooser),
@@ -635,8 +687,8 @@ _Group _sleepGroup(String mode) => (
 );
 
 List<_Probe> _sleepProbes({required bool tighter}) => [
-  _ok('nap(0.0625)', 7),
-  _fails(
+  const _OkProbe('nap(0.0625)', 7),
+  _FailProbe(
     tighter ? 'nap(0.25)' : 'nap(0.5)',
     'TimeoutError',
     exact: tighter
@@ -645,12 +697,12 @@ List<_Probe> _sleepProbes({required bool tighter}) => [
   ),
 ];
 
-_Group _optionalGroup(String mode) => (
-  profile: 'optional',
+_Group _optionalGroup(_Mode mode) => (
+  profile: _Profile.optional,
   mode: mode,
   runs: [
     (
-      label: '$mode-optional',
+      label: '${mode.name}-optional',
       destinations: const [
         (name: 'memory', limits: _memoryOnly),
         (name: 'feed', limits: _feedOnly),
@@ -665,12 +717,12 @@ _Group _optionalGroup(String mode) => (
 
 List<_Probe> _optionalProbes(String destination) => switch (destination) {
   'memory' => [
-    _ok('allocate(4096)', 4096),
-    _fails('allocate(1048576)', 'MemoryError', traceback: true),
+    const _OkProbe('allocate(4096)', 4096),
+    const _FailProbe('allocate(1048576)', 'MemoryError', traceback: true),
   ],
   'feed' => [
-    _ok('7', 7),
-    _fails(
+    const _OkProbe('7', 7),
+    const _FailProbe(
       'spin()',
       'TimeoutError',
       prefix: 'feed time limit exceeded:',
@@ -678,8 +730,8 @@ List<_Probe> _optionalProbes(String destination) => switch (destination) {
     ),
   ],
   'turn' => [
-    _ok('7', 7),
-    _fails(
+    const _OkProbe('7', 7),
+    const _FailProbe(
       'spin()',
       'TimeoutError',
       prefix: 'turn time limit exceeded:',
@@ -687,12 +739,16 @@ List<_Probe> _optionalProbes(String destination) => switch (destination) {
     ),
   ],
   'sleep' => [
-    _ok('nap(0.0625)', 7),
-    _fails(
+    const _OkProbe('nap(0.0625)', 7),
+    const _FailProbe(
       'nap(0.25)',
       'TimeoutError',
       exact: 'sleep limit exceeded: 250ms > 125ms',
     ),
   ],
-  _ => [_ok('allocate(4194304)', 4194304), _ok('nap(0.5)', 7), _ok('7', 7)],
+  _ => [
+    const _OkProbe('allocate(4194304)', 4194304),
+    const _OkProbe('nap(0.5)', 7),
+    const _OkProbe('7', 7),
+  ],
 };
