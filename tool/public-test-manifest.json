@@ -529,7 +529,27 @@
     },
     {
       "dependencies": [],
+      "path": "example/web/bin/agent_demo.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/bin/home_demo.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "example/web/bin/ladder_showcase.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/bin/sandbox_demo.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/bin/snapshots_demo.dart",
       "role": "support"
     },
     {
@@ -540,6 +560,11 @@
     {
       "dependencies": [],
       "path": "example/web/bin/visualizer.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/lib/demo_bridge.dart",
       "role": "support"
     },
     {
@@ -584,6 +609,11 @@
     },
     {
       "dependencies": [],
+      "path": "example/web/web/agent.html",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "example/web/web/build-meta.json",
       "role": "support"
     },
@@ -619,12 +649,22 @@
     },
     {
       "dependencies": [],
+      "path": "example/web/web/sandbox.html",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "example/web/web/site.css",
       "role": "support"
     },
     {
       "dependencies": [],
       "path": "example/web/web/site.js",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "example/web/web/snapshots.html",
       "role": "support"
     },
     {
@@ -744,6 +784,11 @@
     },
     {
       "dependencies": [],
+      "path": "lib/src/transport/channel_factory_io.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "lib/src/transport/in_process_bindings.dart",
       "role": "support"
     },
@@ -804,7 +849,22 @@
     },
     {
       "dependencies": [],
+      "path": "lib/src/transport/wasm_host_guidance.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "lib/src/transport/worker/worker_locator.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/worker/worker_manifest.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/worker/worker_manifest_data.dart",
       "role": "support"
     },
     {
@@ -920,7 +980,12 @@
     },
     {
       "dependencies": [
-        "lib/dart_monty.dart"
+        "lib/dart_monty.dart",
+        "lib/src/transport/channel_factory_io.dart",
+        "lib/src/transport/wasm_host_guidance.dart",
+        "lib/src/transport/worker/worker_locator.dart",
+        "lib/src/transport/worker/worker_manifest.dart",
+        "lib/src/transport/worker/worker_manifest_data.dart"
       ],
       "path": "test/core/pool_backend_vm_test.dart",
       "role": "test"
@@ -1318,9 +1383,14 @@
     },
     {
       "dependencies": [
+        "example/web/bin/agent_demo.dart",
+        "example/web/bin/home_demo.dart",
         "example/web/bin/ladder_showcase.dart",
+        "example/web/bin/sandbox_demo.dart",
+        "example/web/bin/snapshots_demo.dart",
         "example/web/bin/vfs_demo.dart",
         "example/web/bin/visualizer.dart",
+        "example/web/web/agent.html",
         "example/web/web/build-meta.json",
         "example/web/web/coi-serviceworker.js",
         "example/web/web/examples.json",
@@ -1328,8 +1398,10 @@
         "example/web/web/ladder-manifest.json",
         "example/web/web/ladder.html",
         "example/web/web/nav.inc",
+        "example/web/web/sandbox.html",
         "example/web/web/site.css",
         "example/web/web/site.js",
+        "example/web/web/snapshots.html",
         "example/web/web/vfs.html",
         "example/web/web/visualizer.html",
         "test/legacy/dart_monty/integration/demo_harness.dart",
@@ -1485,11 +1557,19 @@
     },
     {
       "dependencies": [
+        "example/web/bin/agent_demo.dart",
+        "example/web/bin/home_demo.dart",
         "example/web/bin/ladder_showcase.dart",
+        "example/web/bin/sandbox_demo.dart",
+        "example/web/bin/snapshots_demo.dart",
         "example/web/bin/vfs_demo.dart",
         "example/web/bin/visualizer.dart",
+        "example/web/lib/demo_bridge.dart",
+        "example/web/web/agent.html",
         "example/web/web/index.html",
         "example/web/web/ladder.html",
+        "example/web/web/sandbox.html",
+        "example/web/web/snapshots.html",
         "example/web/web/vfs.html",
         "example/web/web/visualizer.html"
       ],
@@ -1524,7 +1604,7 @@
         "cell": "vm-unit",
         "expected_skip_identities": [],
         "group": "unit",
-        "passed": 213,
+        "passed": 214,
         "skipped": 0,
         "suites": 14
       },

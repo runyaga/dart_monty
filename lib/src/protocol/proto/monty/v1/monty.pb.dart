@@ -167,6 +167,7 @@ enum MontyNode_Kind {
   cycle,
   complex,
   module,
+  decimal,
   notSet
 }
 
@@ -209,6 +210,7 @@ class MontyNode extends $pb.GeneratedMessage {
     $core.String? cycle,
     Complex? complex,
     ModuleNode? module,
+    $core.String? decimal,
   }) {
     final result = MontyNode._();
     if (ellipsis != null) result.ellipsis = ellipsis;
@@ -243,6 +245,7 @@ class MontyNode extends $pb.GeneratedMessage {
     if (cycle != null) result.cycle = cycle;
     if (complex != null) result.complex = complex;
     if (module != null) result.module = module;
+    if (decimal != null) result.decimal = decimal;
     return result;
   }
 
@@ -288,6 +291,7 @@ class MontyNode extends $pb.GeneratedMessage {
     30: MontyNode_Kind.cycle,
     31: MontyNode_Kind.complex,
     32: MontyNode_Kind.module,
+    33: MontyNode_Kind.decimal,
     0: MontyNode_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -326,7 +330,8 @@ class MontyNode extends $pb.GeneratedMessage {
       29,
       30,
       31,
-      32
+      32,
+      33
     ])
     ..aOM<Unit>(1, _omitFieldNames ? '' : 'ellipsis',
         subBuilder: Unit.$_createMessage)
@@ -386,6 +391,7 @@ class MontyNode extends $pb.GeneratedMessage {
         subBuilder: Complex.$_createMessage)
     ..aOM<ModuleNode>(32, _omitFieldNames ? '' : 'module',
         subBuilder: ModuleNode.$_createMessage)
+    ..aOS(33, _omitFieldNames ? '' : 'decimal')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -440,6 +446,7 @@ class MontyNode extends $pb.GeneratedMessage {
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
   MontyNode_Kind whichKind() => _MontyNode_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
@@ -473,6 +480,7 @@ class MontyNode extends $pb.GeneratedMessage {
   @$pb.TagNumber(30)
   @$pb.TagNumber(31)
   @$pb.TagNumber(32)
+  @$pb.TagNumber(33)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -824,6 +832,18 @@ class MontyNode extends $pb.GeneratedMessage {
   void clearModule() => $_clearField(32);
   @$pb.TagNumber(32)
   ModuleNode ensureModule() => $_ensure(31);
+
+  /// A decimal.Decimal as its canonical string, str(d): "1.20", "1E+5",
+  /// "-NaN12", "Infinity". Carried as text; whoever builds a Decimal from it
+  /// parses it as Decimal(text) and rejects malformed text there.
+  @$pb.TagNumber(33)
+  $core.String get decimal => $_getSZ(32);
+  @$pb.TagNumber(33)
+  set decimal($core.String value) => $_setString(32, value);
+  @$pb.TagNumber(33)
+  $core.bool hasDecimal() => $_has(32);
+  @$pb.TagNumber(33)
+  void clearDecimal() => $_clearField(33);
 }
 
 /// Indexes of a container's children (list, tuple, set, frozenset items).

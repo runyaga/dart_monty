@@ -523,6 +523,9 @@ abstract interface class MontySession implements _InterpreterClose {
   /// native standard streams or the browser console. Inputs over 256 MiB throw
   /// [MontyRuntimeError] and leave the session usable. `system.async_sleep`
   /// waits through the futures protocol, so sibling tasks run while it waits.
+  ///
+  /// Sleeps, OS calls, name lookups and host calls suspend the session, so a
+  /// concurrent [feedRun] on it fails with [StateError], as upstream does.
   // Divergence: C-2: Inputs require MontyValue instead of CPython objects because Dart has no Python object references (upstream crates/monty-python/src/pool.rs:303 at 1.3.0)
   Future<MontyValue> feedRun(
     String code, {

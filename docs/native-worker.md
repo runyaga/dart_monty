@@ -15,7 +15,7 @@ then tries the verified per-user cache and the package-relative executable.
 AOT applications use self-relaunch when the entrypoint arms it and the bundled
 library resolves. An unresolved worker raises `MontyCrashedError`.
 
-This adapts [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/01_one_shot.dart). Save it as
+This adapts [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/01_one_shot.dart). Save it as
 `bin/main.dart` and pass the worker executable path as its only argument.
 
 ```dart
@@ -71,9 +71,9 @@ hooks:
       build_wasm_host: true
 ```
 
-With the define set, the hook fetches the host archive for the build target, verifies it against the bundled manifest hashes and adds it as a code asset. Without it, selecting `MontyBackend.ffiWasm` throws a `MontyBackendException` that names the define.
+With the define set, the hook fetches the host archive for the build target, verifies it against the bundled manifest hashes and adds it as a code asset. The build fails when the manifest has no published host for that target. Without the define, selecting `MontyBackend.ffiWasm` throws a `MontyBackendException` that names the define when a host is published. When no host is published for the target, the exception names `DMW_HOST_LIBRARY` for a locally built host.
 
-Published host archives cover `linux-arm64`, `macos-arm64` and `windows-x64`. Each archive is named `dart_monty_wasm_host-<target>.gz`, and the `worker_mirror` user define selects the mirror for host archives as it does for worker archives.
+The bundled manifest determines which host archives are published. The `worker_mirror` user define selects the mirror for host archives as it does for worker archives.
 
 The FFI and process backends resolve no host symbol, and a consumer that does not set the define fetches no host archive.
 
@@ -83,7 +83,7 @@ Source: `hook/build.dart`, `lib/src/transport/worker/worker_manifest.dart`, `lib
 
 ## Self-relaunch
 
-Follows [`example.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/example.dart). Call
+Follows [`example.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/example.dart). Call
 `runMontyWorkerIfChild(args)` as the first application operation.
 Save this complete entrypoint as `bin/main.dart`:
 
@@ -161,8 +161,8 @@ with a valid signature.
 
 The hook installs a manifest-selected archive into a per-user cache. A
 manifest with an empty targets map installs no prebuilt worker.
-[`workerCacheRoot`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/transport/worker/worker_cache.dart) defines
-cache placement, and [`WorkerFingerprint`](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/transport/worker/worker_fingerprint.dart)
+[`workerCacheRoot`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/transport/worker/worker_cache.dart) defines
+cache placement, and [`WorkerFingerprint`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/transport/worker/worker_fingerprint.dart)
 defines its fingerprint.
 
 ## Downloaded workers

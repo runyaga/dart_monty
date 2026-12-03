@@ -422,6 +422,13 @@ bool _floatEquals(double a, double b) => a == b || (a.isNaN && b.isNaN);
 /// parts as floats, then the real parts exactly, an integer against a float
 /// never by converting the integer to a double.
 bool _numEquals(Object a, Object b) {
+  if (a is MontyDecimal) return a._equals(b);
+  if (b is MontyDecimal) return b._equals(a);
+
+  return _nonDecimalEquals(a, b);
+}
+
+bool _nonDecimalEquals(Object a, Object b) {
   final x = _number(a);
   final y = _number(b);
   if (x == null || y == null || !_floatEquals(x.$2, y.$2)) return false;
@@ -442,22 +449,22 @@ bool _intEqualsDouble(BigInt i, double d) =>
 /// The largest magnitude whose hash is an `int`'s on every compiler.
 const int _maxSafeInt = 9007199254740992; // 2^53
 
-/// The hash of the integer [v]: an `int`'s within ±2^53, a [BigInt]'s
-/// beyond, on every compiler (on dart2js an `int` beyond 2^53 is a double).
+/// Hashes small integers directly and larger integers by exact signature.
 int _intHash(int v) =>
-    v > _maxSafeInt || v < -_maxSafeInt ? BigInt.from(v).hashCode : v.hashCode;
+    v > _maxSafeInt || v < -_maxSafeInt ? _bigHash(BigInt.from(v)) : v.hashCode;
 
 /// The hash of the integer [v], as [_intHash] gives it.
 int _bigHash(BigInt v) =>
     v.bitLength <= 53 || v.abs() == BigInt.from(_maxSafeInt)
     ? v.toInt().hashCode
-    : v.hashCode;
+    : _DecimalNumber.integer(v).key.hashCode;
 
 /// The hash of [d]: an integral value's as its integer's, NaN one constant.
 int _doubleHash(double d) {
   if (d.isNaN) return 0x7FF80000;
-  if (d.isInfinite || d != d.truncateToDouble()) return d.hashCode;
+  if (d.isInfinite) return d.hashCode;
+  if (d != d.truncateToDouble()) return _DecimalNumber.floating(d).key.hashCode;
   if (d.abs() <= _maxSafeInt) return _intHash(d.toInt());
 
-  return BigInt.from(d).hashCode;
+  return _bigHash(BigInt.from(d));
 }

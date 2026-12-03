@@ -12,9 +12,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  release-ready:
     if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.repository == 'runyaga/dart_monty' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-rc.')
     # GitHub-hosted: the release wait must not hold a self-hosted runner that release-worker needs.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check package version and stable tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+          test "$(sed -n 's/^version: //p' pubspec.yaml)" = "${TAG#v}"
+      # Both workflows start on the tag. A public release is the completion signal.
+      - name: Wait for the worker release
+        run: |
+          for attempt in $(seq 1 240); do
+            if [ "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
+
+  publish:
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.repository == 'runyaga/dart_monty' && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-rc.')
+    # Runs after release-ready, so the pub.dev token from setup-dart is fresh at upload.
+    needs: release-ready
     runs-on: ubuntu-24.04
     environment: pub-dev
     timeout-minutes: 100
@@ -42,18 +73,9 @@ jobs:
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
           test "$(sed -n 's/^version: //p' pubspec.yaml)" = "${TAG#v}"
-      # Both workflows start on the tag. A public release is the completion signal.
-      - name: Wait for the worker release and bundle verified hashes
+      - name: Bundle verified hashes from the public release
         run: |
-          ready=false
-          for attempt in $(seq 1 240); do
-            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = false ]; then
-              ready=true
-              break
-            fi
-            sleep 20
-          done
-          test "$ready" = true
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
           gh release download "$TAG" --pattern dart_monty_worker.wasm --dir lib/assets
           python3 - <<'PYCODE'
           import hashlib, json

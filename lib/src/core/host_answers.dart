@@ -1859,6 +1859,7 @@ const Map<Type, String> _hostTypeNames = {
   MontyInt: 'int',
   MontyBigInt: 'int',
   MontyFloat: 'float',
+  MontyDecimal: 'decimal.Decimal',
   MontyString: 'str',
   MontyBytes: 'bytes',
   MontyList: 'list',

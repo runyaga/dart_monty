@@ -17,8 +17,8 @@ defaults:
 jobs:
   build:
     if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: [self-hosted, Linux, ARM64, shared]
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -30,6 +30,84 @@ jobs:
           "$RUNNER_TEMP/docs-venv/bin/python3" -m pip install -r requirements-docs.lock
           echo "$RUNNER_TEMP/docs-venv/bin" >> "$GITHUB_PATH"
       - run: bash tool/check_demo_pages.sh --docs-only
+      - name: Fetch and unpack latest stable demo asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')
+          if [ -z "$tag" ]; then
+            echo "INFO: no stable release found; deploying docs with demos placeholder"
+            exit 0
+          fi
+          sha_name="demo-site-${tag}.tar.gz.sha256"
+          demo_dir="$RUNNER_TEMP/release-demos"
+          max_attempts=3
+          for attempt in $(seq 1 "$max_attempts"); do
+            attempt_dir="$demo_dir/attempt-$attempt"
+            rm -rf "$attempt_dir"
+            mkdir -p "$attempt_dir"
+            assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+            has_sha=$(printf '%s\n' "$assets" | grep -Fx "$sha_name" || true)
+            has_any_tar=$(printf '%s\n' "$assets" | grep -E "^demo-site-${tag}(-[0-9a-f]{12})?\.tar\.gz$" || true)
+            if [ -z "$has_any_tar" ] && [ -z "$has_sha" ]; then
+              echo "INFO: latest stable release $tag has no demo asset; deploying docs with demos placeholder"
+              exit 0
+            fi
+            if [ -z "$has_sha" ] || [ -z "$has_any_tar" ]; then
+              if [ "$attempt" -lt "$max_attempts" ]; then
+                echo "WARN: release $tag demo assets incomplete on attempt $attempt; retrying" >&2
+                continue
+              fi
+              echo "FAIL: release $tag is missing a matching demo tarball or $sha_name" >&2
+              exit 1
+            fi
+            if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$sha_name" --dir "$attempt_dir" --clobber; then
+              if [ "$attempt" -lt "$max_attempts" ]; then
+                echo "WARN: failed downloading $sha_name on attempt $attempt; retrying selection" >&2
+                continue
+              fi
+              exit 1
+            fi
+            tar_name=$(python3 - "$attempt_dir/$sha_name" "$tag" <<'PY'
+          import re, sys
+          from pathlib import Path
+          lines = [l.strip() for l in Path(sys.argv[1]).read_text(encoding='utf-8').splitlines() if l.strip()]
+          if len(lines) != 1:
+              raise SystemExit('FAIL: demo sha256 file must contain exactly one entry')
+          pattern = r'[0-9a-f]{64}  (demo-site-' + re.escape(sys.argv[2]) + r'(?:-[0-9a-f]{12})?\.tar\.gz)'
+          match = re.fullmatch(pattern, lines[0])
+          if not match:
+              raise SystemExit(f'FAIL: malformed demo sha256 pointer: {lines[0]}')
+          print(match[1])
+          PY
+          )
+            if ! printf '%s\n' "$assets" | grep -Fxq "$tar_name"; then
+              if [ "$attempt" -lt "$max_attempts" ]; then
+                echo "WARN: referenced demo asset $tar_name absent on attempt $attempt; retrying selection" >&2
+                continue
+              fi
+              echo "FAIL: release $tag is missing referenced demo asset $tar_name" >&2
+              exit 1
+            fi
+            if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$tar_name" --dir "$attempt_dir" --clobber; then
+              if [ "$attempt" -lt "$max_attempts" ]; then
+                echo "WARN: download of $tar_name failed on attempt $attempt; retrying selection" >&2
+                continue
+              fi
+              exit 1
+            fi
+            if bash tool/check_demo_pages.sh --combine-demos "$attempt_dir/$tar_name" "$attempt_dir/$sha_name"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt "$max_attempts" ]; then
+              latest_assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+              if [ "$latest_assets" != "$assets" ]; then
+                echo "WARN: release $tag assets changed during combine on attempt $attempt; retrying selection" >&2
+                continue
+              fi
+            fi
+            exit 1
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: pages-review
@@ -39,8 +117,8 @@ jobs:
   smoke:
     if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: build
-    runs-on: [self-hosted, Linux, shared]
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -50,19 +128,15 @@ jobs:
         with:
           name: pages-review
           path: build/demo-site
-      - run: |
-          python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
-          python3 -m venv "$RUNNER_TEMP/docs-venv"
-          "$RUNNER_TEMP/docs-venv/bin/python3" -m pip install -r requirements-docs.lock
-          echo "$RUNNER_TEMP/docs-venv/bin" >> "$GITHUB_PATH"
-      - run: bash tool/check_demo_pages.sh --docs-smoke-only
+      - run: python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
+      - run: python3 tool/check_site_tree.py build/demo-site
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: build/demo-site
   deploy:
     needs: smoke
     if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.event_name != 'pull_request'
-    runs-on: [self-hosted, Linux, shared]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
       group: pages-production

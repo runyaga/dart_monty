@@ -7,8 +7,8 @@ for native directories or bounded in-memory directory sources.
 
 ## Read, write and append
 
-This follows [14_file_io.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/14_file_io.dart) and the OS
-handler setup in [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/03_externals_and_os.dart).
+This follows [14_file_io.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/14_file_io.dart) and the OS
+handler setup in [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/03_externals_and_os.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -62,7 +62,7 @@ An uncaught failure reaches Dart as `MontyRuntimeError`.
 ## Compose an OS handler
 
 This follows the custom handler in
-[03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/03_externals_and_os.dart).
+[03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/03_externals_and_os.dart).
 An `OsHandler` receives a name, positional arguments and keyword arguments.
 Handle selected operations and delegate the rest to `OSAccess.call`.
 
@@ -133,5 +133,5 @@ policy. Core enforces per-feed mount budgets and overlay lifetime. See
 
 `package:dart_monty/unsafe_callback_file.dart` exports `CallbackFile` for
 application-backed file contents. Its callbacks run host code with host
-permissions. Review the [security contract](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/src/core/mount/callback_file.dart)
+permissions. Review the [security contract](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/src/core/mount/callback_file.dart)
 before exposing that capability.

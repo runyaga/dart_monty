@@ -41,7 +41,7 @@ const int protocolVersion = 6;
 
 /// What the driver reports as its version in `Configure`. Informational
 /// only. The worker never checks it.
-const String _driverVersion = '1.3.0';
+const String _driverVersion = '1.4.0';
 
 /// One Python session on one worker.
 ///

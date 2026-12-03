@@ -1,9 +1,16 @@
 @TestOn('vm')
 library;
 
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:dart_monty/dart_monty.dart';
+import 'package:dart_monty/src/transport/channel_factory_io.dart'
+    show platformChannelFactory;
+import 'package:dart_monty/src/transport/wasm_host_guidance.dart';
+import 'package:dart_monty/src/transport/worker/worker_locator.dart';
+import 'package:dart_monty/src/transport/worker/worker_manifest.dart';
+import 'package:dart_monty/src/transport/worker/worker_manifest_data.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -54,23 +61,59 @@ void main() {
   );
 
   test(
-    'ffiWasm refuses an absent bundled host before acquisition',
+    'ffiWasm refuses an absent bundled host with target-specific guidance',
     () async {
-      await expectLater(
-        Monty.start(
-          backend: MontyBackend.ffiWasm,
-        ),
+      final currentTarget = workerHostKey(Abi.current());
+      final isPublished = bundledWorkerManifest.wasmHosts.containsKey(
+        currentTarget,
+      );
+      expect(
+        () => platformChannelFactory(MontyBackend.ffiWasm),
         throwsA(
           isA<MontyBackendException>().having(
             (error) => error.message,
             'message',
-            contains('build_wasm_host: true'),
+            isPublished
+                ? contains('build_wasm_host: true')
+                : allOf(
+                    contains('No prebuilt wasm host is published'),
+                    contains('DMW_HOST_LIBRARY'),
+                  ),
           ),
         ),
       );
     },
     skip: hasWasmArtifacts ? 'DMW_HOST_LIBRARY is set for host tests.' : false,
   );
+
+  test('wasm host guidance follows the manifest host key', () {
+    final absent = WorkerManifest(targets: const {});
+    const artifact = WorkerArtifact(file: 'host', bytes: 1, sha256: 'hash');
+    final published = WorkerManifest(
+      targets: const {},
+      wasmHosts: {
+        'host-key': (
+          library: artifact,
+          provenance: (
+            sourceCommit: 'commit',
+            buildInputSha256: 'input',
+            bundleSha256: 'bundle',
+            wasmProvenanceSha256: 'provenance',
+            reactorSha256: 'reactor',
+            reactorBytes: 1,
+          ),
+        ),
+      },
+    );
+    expect(
+      wasmHostMissingMessage(absent, 'host-key'),
+      contains('No prebuilt wasm host'),
+    );
+    expect(
+      wasmHostMissingMessage(published, 'host-key'),
+      contains('build_wasm_host: true'),
+    );
+  });
 
   test('process reports failed eager startup', () async {
     await expectLater(

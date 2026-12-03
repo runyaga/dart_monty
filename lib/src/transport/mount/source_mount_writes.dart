@@ -192,7 +192,7 @@ Uint8List? _openOverlay(
 ///
 /// A file of the source keeps its place, and the overlay holds nothing for
 /// it. A tombstone names no file, so the overlay may create one over it.
-// Upstream: crates/monty-fs/src/overlay.rs:192 at 9ccbaffd.
+// Upstream: crates/monty-fs/src/overlay.rs:231 at 9ccbaffd.
 MountFailure? _ensureOverlayAppendTarget(
   _SourceMount mount,
   String relative,

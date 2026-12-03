@@ -212,6 +212,27 @@ def checked_browser_assets(assets, opener):
     return blobs
 
 
+def checked_demo_asset(tag, assets, opener):
+    sha_name = f'demo-site-{tag}.tar.gz.sha256'
+    if sha_name not in assets:
+        raise ValueError('release omits demo site archive or checksum')
+    checksum_lines = [line.strip() for line in request_bytes(
+        assets[sha_name]['browser_download_url'], opener).decode('utf-8').splitlines() if line.strip()]
+    if len(checksum_lines) != 1:
+        raise ValueError('malformed demo archive checksum list')
+    pattern = r'([0-9a-f]{64})  (demo-site-' + re.escape(tag) + r'(?:-[0-9a-f]{12})?\.tar\.gz)'
+    match = re.fullmatch(pattern, checksum_lines[0])
+    if not match:
+        raise ValueError('malformed demo archive checksum list')
+    tar_name = match[2]
+    if tar_name not in assets:
+        raise ValueError('release omits demo site archive or checksum')
+    tarball = request_bytes(assets[tar_name]['browser_download_url'], opener)
+    if hashlib.sha256(tarball).hexdigest() != match[1]:
+        raise ValueError('served demo archive differs from its checksum')
+    return tar_name, tarball, archive_files(tarball)
+
+
 def verify_native_release(tag, assets, directory, opener, runner=subprocess.run):
     targets = ('linux-x64', 'linux-arm64', 'macos-arm64', 'windows-x64')
     required = {'worker-manifest.json'} | {
@@ -232,14 +253,22 @@ def archive_files(blob):
     with tempfile.TemporaryDirectory(prefix='release-probe-') as directory:
         path = Path(directory) / 'package.tar.gz'; path.write_bytes(blob)
         result = {}
+        seen = set()
         with tarfile.open(path, 'r:gz') as archive:
             for member in archive.getmembers():
-                name = member.name.removeprefix('./')
-                pure = Path(name)
-                if pure.is_absolute() or '..' in pure.parts:
+                raw = member.name
+                if '\\' in raw:
                     raise ValueError('package archive contains an unsafe path')
-                if name in result:
+                if member.isdir() and raw in ('.', './'):
+                    continue
+                stripped = raw.removeprefix('./').rstrip('/') if member.isdir() else raw.removeprefix('./')
+                parts = stripped.split('/')
+                if not stripped or raw.startswith('/') or any(part in ('', '.', '..') for part in parts):
+                    raise ValueError('package archive contains an unsafe or non-canonical path')
+                name = '/'.join(parts)
+                if name in seen:
                     raise ValueError('package archive contains duplicate members')
+                seen.add(name)
                 if member.isfile():
                     stream = archive.extractfile(member)
                     if stream is None: raise ValueError('package archive member cannot be read')
@@ -490,11 +519,18 @@ def run_public(command, args, opener=urllib.request.urlopen, runner=subprocess.r
     if command == 'assets':
         if not RELEASE_TAG.fullmatch(args.tag): raise ValueError('release tag required')
         _, assets = release_asset_map(args.tag, opener)
+        demo_tar_name, _, _ = checked_demo_asset(args.tag, assets, opener)
         expected_assets = {'worker-manifest.json', 'dart_monty_worker.js',
-                           'dart_monty_worker.wasm', 'browser-worker-sha256.txt'} | {
+                           'dart_monty_worker.wasm', 'browser-worker-sha256.txt',
+                           demo_tar_name, f'demo-site-{args.tag}.tar.gz.sha256'} | {
             f'{prefix}-{target}.gz' for target in ('linux-x64', 'linux-arm64', 'macos-arm64', 'windows-x64')
             for prefix in ('dart_monty_worker', 'dart_monty_worker_library')}
-        if set(assets) != expected_assets:
+        superseded_demo = re.compile(
+            r'^demo-site-' + re.escape(args.tag) + r'(?:-[0-9a-f]{12})?\.tar\.gz$'
+        )
+        missing = expected_assets - set(assets)
+        extras = {name for name in set(assets) - expected_assets if not superseded_demo.fullmatch(name)}
+        if missing or extras:
             raise ValueError('release asset set is missing files or contains extras')
         checked_browser_assets(assets, opener)
         with tempfile.TemporaryDirectory(prefix='release-probe-native-') as directory:
@@ -561,6 +597,28 @@ def run_public(command, args, opener=urllib.request.urlopen, runner=subprocess.r
         if 'meta http-equiv="refresh"' not in request_bytes(root + 'landing.html', opener).decode().lower():
             raise ValueError('Pages redirect fixture is missing')
         validate_documentation_sources(docs, opener, 'v' + args.version)
+        tag = 'v' + args.version
+        _, release_assets = release_asset_map(tag, opener)
+        _, _, demo_members = checked_demo_asset(tag, release_assets, opener)
+        for required_demo in ('index.html', 'build-meta.json', 'dart_monty_worker.js', 'dart_monty_worker.wasm'):
+            if required_demo not in demo_members:
+                raise ValueError('release demo archive omits ' + required_demo)
+        demo_htmls = sorted(name for name in demo_members if '/' not in name and name.endswith('.html'))
+        if not demo_htmls:
+            raise ValueError('release demo archive contains no demo pages')
+        for name in sorted(demo_members):
+            served = request_bytes(root + 'demos/' + urllib.parse.quote(name, safe='/'), opener)
+            expected_blob = demo_members[name]
+            if REPOSITORY != 'runyaga/dart_monty' and Path(name).suffix in {'.html', '.inc', '.json', '.xml', '.txt', '.md'}:
+                text = expected_blob.decode('utf-8')
+                text = text.replace('https://runyaga.github.io/dart_monty/', root)
+                text = re.sub(r"(?<=/)runyaga/dart_monty(?=/|[)#\s'\"]|$)", REPOSITORY, text)
+                expected_blob = text.encode('utf-8')
+            if served != expected_blob:
+                raise ValueError(f'Pages demos/{name} differs from release demo archive')
+        meta = json.loads(demo_members['build-meta.json'].decode('utf-8'))
+        if meta.get('runtime') != args.version:
+            raise ValueError('Pages demos/build-meta.json version mismatch')
         return
     if command == 'consumers':
         platforms = args.platforms.split(',')

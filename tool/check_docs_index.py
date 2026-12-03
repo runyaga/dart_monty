@@ -25,6 +25,7 @@ INDENTED_CODE = re.compile(r'^(?: {4}|\t)')
 TABLE_DIVIDER = re.compile(
     r'^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$'
 )
+GENERATED_SITE_LINKS = frozenset({'demos/index.html'})
 
 
 def label(value: str) -> str:
@@ -361,6 +362,8 @@ def check(root: Path) -> list[str]:
     listed: dict[Path, list[int]] = {}
     docs = root / 'docs'
     for number, target, text, is_page in index_links(root):
+        if text in GENERATED_SITE_LINKS:
+            continue
         if not target.exists():
             findings.append(f'{display(root, index)}:{number}: linked file does not exist: {text}')
             continue

@@ -1,8 +1,205 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Python examples</title>
-<link rel="stylesheet" href="site.css"><script defer src="site.js"></script></head>
-<body data-page="index"><div id="site-nav"></div><h1>Python examples</h1><nav>
-<a href="vfs.html">Memory files</a>
-<a href="visualizer.html">Sorting steps</a>
-<a href="ladder.html">Interpreter fixtures</a>
-</nav><script>window.__montyDemoReady = 'index';</script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dart_monty — Sandboxed Python in Rust/WASM for Dart</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body class="dm-shell" data-page="home">
+  <div id="site-nav"></div>
+  <main class="dm-container dm-stack">
+    <section class="dm-page-head">
+      <div>
+        <h1>dart_monty Interactive Showcase</h1>
+        <p>Sandboxed Python running in a Rust WebAssembly worker inside Dart — with portable byte snapshots, mid-execution host-call suspension, custom Dart classes, virtual filesystems, and hard resource limits.</p>
+      </div>
+      <div class="dm-pills">
+        <span class="dm-pill accent" id="hero-status">Booting WASM worker...</span>
+        <span class="dm-pill" id="hero-latency">—</span>
+      </div>
+    </section>
+
+    <section class="dm-grid-split">
+      <div class="dm-card">
+        <div class="dm-card-head">
+          <span class="dm-card-title">Live Python Sandbox (runs right in your browser)</span>
+          <div class="dm-row">
+            <button class="dm-btn primary sm" id="hero-run" disabled>Run Python</button>
+          </div>
+        </div>
+        <div class="dm-card-body dm-stack">
+          <textarea class="dm-code" id="hero-code" rows="8" spellcheck="false">from dataclasses import dataclass
+
+@dataclass
+class Task:
+    name: str
+    ms: float
+
+tasks = [Task("parse", 0.3), Task("sandbox", 0.8), Task("snapshot", 0.4)]
+total = round(sum(t.ms for t in tasks), 2)
+print(f"Ran {len(tasks)} tasks in {total}ms total")
+{"tasks": [t.name for t in tasks], "total_ms": total}</textarea>
+          <pre class="dm-pre ok" id="hero-output">Waiting for worker...</pre>
+        </div>
+      </div>
+
+      <div class="dm-card">
+        <div class="dm-card-head">
+          <span class="dm-card-title">Why Monty? Live Cold-Start &amp; Snapshot Benchmark</span>
+          <button class="dm-btn sm" id="bench-run" disabled>Spawn 10 Isolated Sessions</button>
+        </div>
+        <div class="dm-card-body dm-stack">
+          <p class="dm-muted">Spawns 10 fresh isolated Python sessions in your browser right now, executes Python in each, and dumps a portable binary state snapshot.</p>
+          <div class="dm-pills" id="bench-stats">
+            <span class="dm-pill" id="bench-total">Total: —</span>
+            <span class="dm-pill" id="bench-avg">Avg / session: —</span>
+            <span class="dm-pill purple" id="bench-snap">Snapshot size: —</span>
+          </div>
+          <div class="dm-bench-bars" id="bench-bars"></div>
+          <p class="dm-muted dm-mono" id="bench-note">Click "Spawn 10 Isolated Sessions" to measure on this machine.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="dm-page-head" style="margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0;font-size:19px;">Explore Every Capability</h2>
+        </div>
+      </div>
+      <div class="dm-grid-3" id="showcase-cards">
+        <a class="dm-showcase-card" href="snapshots.html">
+          <div class="dm-pills"><span class="dm-pill purple">dump() / loadSession()</span></div>
+          <h3>Time-Travel &amp; Portable Snapshots</h3>
+          <p>Build persistent Python state, fork branches side-by-side, destroy the worker, download a tiny .monty file, and re-upload it to resume.</p>
+        </a>
+        <a class="dm-showcase-card" href="agent.html">
+          <div class="dm-pills"><span class="dm-pill accent">Suspend + HostClass + .pyi</span></div>
+          <h3>AI Agent Sandbox &amp; Custom Classes</h3>
+          <p>Approve, edit, or reject mid-execution host tool calls (even download a suspended .monty), toggle HostClass policies, and type-check against .pyi stubs.</p>
+        </a>
+        <a class="dm-showcase-card" href="vfs.html">
+          <div class="dm-pills"><span class="dm-pill ok">VFS + Sub-Scripts + Plugins</span></div>
+          <h3>Multi-File VFS &amp; Plugin Script OS</h3>
+          <p>Edit or drag-and-drop .py and .csv files into an in-memory VFS, run isolated child scripts, and import /plugins/*.py via lazy module factories.</p>
+        </a>
+        <a class="dm-showcase-card" href="sandbox.html">
+          <div class="dm-pills"><span class="dm-pill warn">Limits + 4-Worker Pool</span></div>
+          <h3>Break-the-Sandbox &amp; Parallel Pool</h3>
+          <p>Test memory, recursion, and timeout limits against hostile scripts, then dispatch parallel Python jobs across 4 browser workers with fault isolation.</p>
+        </a>
+        <a class="dm-showcase-card" href="visualizer.html">
+          <div class="dm-pills"><span class="dm-pill accent">Mid-Run Suspension</span></div>
+          <h3>Resumable Sorting Visualizer</h3>
+          <p>Watch Python sorting algorithms step via host calls, pause halfway through, download the suspended .monty snapshot, and resume after reload.</p>
+        </a>
+        <a class="dm-showcase-card" href="ladder.html">
+          <div class="dm-pills"><span class="dm-pill ok">20 Conformance Tiers</span></div>
+          <h3>Python Compatibility Ladder</h3>
+          <p>Live 20-tier dashboard executing Monty's Python subset in your browser — classes, dataclasses, comprehensions, stdlib, and error semantics.</p>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const statusEl = document.getElementById('hero-status');
+    const latencyEl = document.getElementById('hero-latency');
+    const runBtn = document.getElementById('hero-run');
+    const benchBtn = document.getElementById('bench-run');
+    const codeEl = document.getElementById('hero-code');
+    const outEl = document.getElementById('hero-output');
+    const benchTotal = document.getElementById('bench-total');
+    const benchAvg = document.getElementById('bench-avg');
+    const benchSnap = document.getElementById('bench-snap');
+    const benchBars = document.getElementById('bench-bars');
+    const benchNote = document.getElementById('bench-note');
+
+    async function runHeroSnippet() {
+      runBtn.disabled = true;
+      try {
+        const res = JSON.parse(await window.HomeDemo.run(codeEl.value));
+        latencyEl.textContent = `${res.durationMs.toFixed(1)} ms`;
+        if (res.ok) {
+          outEl.className = 'dm-pre ok';
+          const lines = [];
+          if (res.prints) lines.push(res.prints.trimEnd());
+          lines.push('=> ' + JSON.stringify(res.value, null, 2));
+          outEl.textContent = lines.join('\n');
+        } else {
+          outEl.className = 'dm-pre err';
+          outEl.textContent = res.error;
+        }
+        return res;
+      } finally {
+        runBtn.disabled = false;
+      }
+    }
+
+    async function runBenchmark() {
+      benchBtn.disabled = true;
+      benchNote.textContent = 'Running 10 isolated sessions...';
+      try {
+        const res = JSON.parse(await window.HomeDemo.benchmark());
+        if (!res.ok) {
+          benchNote.textContent = 'Error: ' + res.error;
+          return res;
+        }
+        benchTotal.textContent = `Total: ${res.totalMs.toFixed(1)} ms`;
+        benchAvg.textContent = `Avg / session: ${res.avgMs.toFixed(2)} ms`;
+        benchSnap.textContent = `Snapshot: ${(res.snapshotBytes / 1024).toFixed(2)} KB`;
+        const max = Math.max(...res.perSessionMs, 0.5);
+        benchBars.innerHTML = '';
+        res.perSessionMs.forEach((ms, idx) => {
+          const bar = document.createElement('div');
+          bar.className = 'dm-bench-bar';
+          bar.style.height = Math.max(10, Math.round((ms / max) * 100)) + '%';
+          bar.title = `Session #${idx + 1}: ${ms.toFixed(2)} ms`;
+          benchBars.appendChild(bar);
+        });
+        benchNote.textContent = `Spawned ${res.sessions} isolated sessions in ${res.totalMs.toFixed(1)} ms (snapshot = ${res.snapshotBytes} bytes).`;
+        return res;
+      } finally {
+        benchBtn.disabled = false;
+      }
+    }
+
+    runBtn.addEventListener('click', runHeroSnippet);
+    benchBtn.addEventListener('click', runBenchmark);
+
+    const waitBoot = setInterval(async () => {
+      if (window.HomeDemo) {
+        clearInterval(waitBoot);
+        statusEl.textContent = 'WASM Worker Ready';
+        statusEl.className = 'dm-pill ok';
+        runBtn.disabled = false;
+        benchBtn.disabled = false;
+        await runHeroSnippet();
+      }
+    }, 40);
+
+    window.__montyCheckControls = async () => {
+      const until = Date.now() + 20000;
+      while ((!document.querySelector('#site-nav nav') || !window.HomeDemo) && Date.now() < until) {
+        await new Promise(r => setTimeout(r, 50));
+      }
+      if (!document.querySelector('#site-nav nav')) throw Error('Site navigation missing');
+      const hrefs = Array.from(document.querySelectorAll('#showcase-cards a')).map(a => a.getAttribute('href'));
+      for (const req of ['snapshots.html', 'agent.html', 'vfs.html', 'sandbox.html', 'visualizer.html', 'ladder.html']) {
+        if (!hrefs.includes(req)) throw Error('Missing showcase card: ' + req);
+      }
+      const heroRes = await runHeroSnippet();
+      if (!heroRes.ok) throw Error('Hero snippet failed: ' + heroRes.error);
+      const benchRes = await runBenchmark();
+      if (!benchRes.ok || benchRes.sessions !== 10 || benchRes.snapshotBytes <= 0) {
+        throw Error('Benchmark failed');
+      }
+      return true;
+    };
+  </script>
+  <script defer src="home_demo.dart.js"></script>
+</body>
+</html>

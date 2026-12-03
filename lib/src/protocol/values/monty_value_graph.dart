@@ -158,7 +158,9 @@ List<(MontyValue, MontyValue)> _entries(
 /// Visits charged for a payload leaf, beyond the visit itself: one per 16
 /// units of payload (8 for bytes, which compare element by element).
 int _payloadCharge(Object v) => switch (v) {
-  MontyString(:final value) || MontyPath(:final value) => value.length >> 4,
+  MontyString(:final value) ||
+  MontyPath(:final value) ||
+  MontyDecimal(:final value) => value.length >> 4,
   MontyBytes(:final value) => value.length >> 3,
   MontyBigInt(:final value) => value.bitLength >> 9,
   _ => _textCharge(v),
@@ -1645,10 +1647,10 @@ Never _refuseDartCycle(bool parity) {
   if (parity) {
     throw const ExternalException('ValueError', 'Circular reference detected');
   }
-  throw ArgumentError('Cannot convert a List or Map that contains itself');
+  throw ArgumentError('Cannot convert a List, Map or Set that contains itself');
 }
 
-/// The value for a Dart scalar, or null for a List or Map.
+/// The value for a Dart scalar, or null for a List, Map or Set.
 MontyValue? _fromDartScalar(Object? value) => switch (value) {
   final MontyValue mv => mv,
   null => const MontyNone(),
@@ -1658,6 +1660,14 @@ MontyValue? _fromDartScalar(Object? value) => switch (value) {
   final DateTime dt => _fromDartDateTime(dt),
   final Uint8List bytes => MontyBytes(bytes),
   List<Object?>() || Map<dynamic, dynamic>() => null,
+  _ => _fromDartOther(value),
+};
+
+/// The value for a BigInt or Duration, null for a Set, else an error.
+MontyValue? _fromDartOther(Object value) => switch (value) {
+  final BigInt b => MontyBigInt(b),
+  final Duration d => _fromDartDuration(d),
+  Set<Object?>() => null,
   _ => throw ArgumentError('Cannot convert ${value.runtimeType} to MontyValue'),
 };
 
@@ -1669,6 +1679,27 @@ MontyValue _fromDartNumber(num n) {
   }
 
   return n is int ? MontyInt(n) : MontyFloat(n.toDouble());
+}
+
+/// Splits exact microseconds into Python's normalized timedelta components.
+MontyTimeDelta _fromDartDuration(Duration d) {
+  final total = BigInt.from(d.inMicroseconds);
+  final perSecond = BigInt.from(Duration.microsecondsPerSecond);
+  final perDay = BigInt.from(Duration.microsecondsPerDay);
+  final remainder = total % perDay;
+  final days = (total - remainder) ~/ perDay;
+  if (days.abs() > BigInt.from(999999999)) {
+    throw ArgumentError(
+      'Cannot convert Duration: timedelta days must be '
+      'in -999999999..999999999',
+    );
+  }
+
+  return MontyTimeDelta(
+    days: days.toInt(),
+    seconds: (remainder ~/ perSecond).toInt(),
+    microseconds: (remainder % perSecond).toInt(),
+  );
 }
 
 /// An aware datetime at [d]'s instant: its own fields with its UTC offset,
@@ -1710,8 +1741,8 @@ Object? _scalarKey(Object? c, Map<String, String> strings) {
   return _FromDart._memoKey(c);
 }
 
-/// Converts Lists and Maps without recursion. One reached twice becomes one
-/// value. One that contains itself is an [ArgumentError].
+/// Converts Lists, Maps and Sets without recursion and shares repeated values.
+/// A container that contains itself is an [ArgumentError].
 final class _FromDart {
   /// Whether conversion uses host callback refusal messages.
   bool parity = false;
@@ -1768,6 +1799,8 @@ final class _FromDart {
     switch (v) {
       case final List<Object?> l:
         l.forEach(_push);
+      case final Set<Object?> s:
+        s.forEach(_push);
       case final Map<dynamic, dynamic> m:
         for (final MapEntry(:key, :value) in m.entries) {
           _push(key);
@@ -1781,7 +1814,9 @@ final class _FromDart {
   void _push(Object? c) {
     if (c == null ||
         c is Uint8List ||
-        (c is! List<Object?> && c is! Map<dynamic, dynamic>)) {
+        (c is! List<Object?> &&
+            c is! Map<dynamic, dynamic> &&
+            c is! Set<Object?>)) {
       return;
     }
     if (_done.containsKey(c)) return;
@@ -1794,6 +1829,7 @@ final class _FromDart {
 
   MontyValue _build(Object v) {
     if (v is List<Object?>) return MontyList([for (final c in v) _value(c)]);
+    if (v is Set<Object?>) return _buildSet(v, _value, parity: parity);
     final map = v as Map<dynamic, dynamic>;
 
     return MontyDict([
@@ -1812,4 +1848,17 @@ final class _FromDart {
       );
     }
   }
+}
+
+/// A MontySet of [values] converted by [convert], refused when the writer
+/// refuses a member.
+MontySet _buildSet(
+  Set<Object?> values,
+  MontyValue Function(Object?) convert, {
+  required bool parity,
+}) {
+  final set = MontySet([for (final value in values) convert(value)]);
+  ArenaWriter(objects: HostObjects()).add(set, parity: parity);
+
+  return set;
 }

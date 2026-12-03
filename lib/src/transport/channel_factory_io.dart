@@ -3,6 +3,7 @@
 /// Internal to the package; nothing here is exported.
 library;
 
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:dart_monty/src/protocol/monty_backend.dart';
@@ -14,7 +15,9 @@ import 'package:dart_monty/src/transport/monty_channel.dart';
 import 'package:dart_monty/src/transport/process_channel.dart';
 import 'package:dart_monty/src/transport/spawn_handle.dart';
 import 'package:dart_monty/src/transport/wasm_channel_factory.dart';
+import 'package:dart_monty/src/transport/wasm_host_guidance.dart';
 import 'package:dart_monty/src/transport/worker/worker_locator.dart';
+import 'package:dart_monty/src/transport/worker/worker_manifest_data.dart';
 
 /// The native transport: one worker process per channel.
 ChannelFactory platformChannelFactory([
@@ -70,10 +73,12 @@ ChannelFactory _wasmFactory() {
   }
   final factory = _resolveBundledWasmFactory();
   if (factory == null) {
-    throw const MontyBackendException(
+    throw MontyBackendException(
       MontyBackend.ffiWasm,
-      'The wasm host is not installed. Set build_wasm_host: true under '
-      'hooks.user_defines.dart_monty in the root pubspec.yaml.',
+      wasmHostMissingMessage(
+        bundledWorkerManifest,
+        workerHostKey(Abi.current()),
+      ),
     );
   }
 

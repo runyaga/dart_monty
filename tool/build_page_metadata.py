@@ -11,8 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core_root import core_root
 
 # Release provenance is recorded here because hosted core omits tool/.
-RELEASE = {'version': '0.130.0', 'upstream': '1.3.0',
-           'upstreamCommit': '9ccbaffdd2cfd5839e0a0ff1248ab901de51eb4c'}
+RELEASE = {'version': '0.140.0-rc.1', 'upstream': '1.4.0',
+           'upstreamCommit': '4b015dc4a1e08394b0a98e0255ed8c81de1fbbf6'}
 UPSTREAM_PIN = Path('tool/upstream-version.json')
 
 
@@ -41,16 +41,32 @@ def site_metadata(version, core_version, release, pin):
                 upstream=release['upstream'], upstreamCommit=release['upstreamCommit'])
 
 
+def resolve_upstream_pin(workspace, explicit=None, package_root=None):
+    base = Path(package_root) if package_root is not None else Path.cwd()
+    if explicit is not None:
+        pin_path = Path(explicit)
+    elif os.environ.get('DART_MONTY_UPSTREAM_PIN'):
+        pin_path = Path(os.environ['DART_MONTY_UPSTREAM_PIN'])
+    else:
+        for candidate in (base / UPSTREAM_PIN, workspace / UPSTREAM_PIN):
+            if candidate.is_file():
+                return candidate
+        workspace_pins = sorted(
+            workspace.glob('packages/*/tool/upstream/upstream-pin.json')
+        )
+        if len(workspace_pins) == 1:
+            return workspace_pins[0]
+        pin_path = base / UPSTREAM_PIN
+    return pin_path if pin_path.is_absolute() else base / pin_path
+
+
 def metadata(upstream_pin_path=None):
     version = re.search(r'^version:\s*(\S+)', Path('pubspec.yaml').read_text(), re.M)[1]
     workspace = workspace_root(Path.cwd())
     directory = core_root(workspace / '.dart_tool' / 'package_config.json')
     assert directory is not None, 'dart_monty is not resolved in the workspace'
     core_version = re.search(r'^version:\s*(\S+)', (directory / 'pubspec.yaml').read_text(), re.M)[1]
-    pin_path = Path(upstream_pin_path or os.environ.get(
-        'DART_MONTY_UPSTREAM_PIN', UPSTREAM_PIN))
-    if not pin_path.is_absolute():
-        pin_path = Path.cwd() / pin_path
+    pin_path = resolve_upstream_pin(workspace, upstream_pin_path)
     pin = json.loads(pin_path.read_text())
     import yaml
     lock = yaml.safe_load((workspace / 'pubspec.lock').read_text())

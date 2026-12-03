@@ -13,17 +13,15 @@ final class _OsAccessTree {
         file.path.startsWith('/') ? file.path : _joinPath(root, file.path),
       );
       final parts = _parts(file.path);
-      var subtree = entries;
-      for (final part in parts.take(parts.length - 1)) {
-        final entry = subtree.children.putIfAbsent(part, _Directory.new);
-        if (entry is! _Directory) {
-          throw ArgumentError(
-            'Cannot put file $file within sub-directory of file $entry',
-          );
-        }
-        subtree = entry;
+      final subtree = _seedParent(entries, parts, file);
+      final name = parts.lastOrNull ?? '';
+      final entry = subtree.children[name];
+      if (entry is _Directory) {
+        throw ArgumentError(
+          'Cannot put file $file at path of directory ${_directoryText(entry)}',
+        );
       }
-      subtree.children[parts.lastOrNull ?? ''] = file;
+      subtree.children[name] = file;
     }
   }
 
@@ -64,6 +62,36 @@ final class _OsAccessTree {
 final class _Directory {
   final Map<String, Object> children = {};
 }
+
+_Directory _seedParent(
+  _Directory root,
+  List<String> parts,
+  AbstractFile file,
+) {
+  var subtree = root;
+  for (final part in parts.take(parts.length - 1)) {
+    final entry = subtree.children.putIfAbsent(part, _Directory.new);
+    if (entry is! _Directory) {
+      throw ArgumentError(
+        'Cannot put file $file within sub-directory of file $entry',
+      );
+    }
+    subtree = entry;
+  }
+
+  return subtree;
+}
+
+String _directoryText(_Directory directory) {
+  final items = directory.children.entries.map(
+    (entry) => '${pythonRepr(entry.key)}: ${_entryText(entry.value)}',
+  );
+
+  return '{${items.join(', ')}}';
+}
+
+String _entryText(Object entry) =>
+    entry is _Directory ? _directoryText(entry) : entry.toString();
 
 List<String> _parts(String path) {
   final normalized = purePosixPath(path);

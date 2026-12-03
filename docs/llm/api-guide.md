@@ -19,6 +19,7 @@ See [Execution API](../user/api-reference.md) for pool and session usage.
 | [`MontyBool`](https://pub.dev/documentation/dart_monty/latest/dart_monty/MontyBool-class.html) | class | Represents a Python `bool` value. |
 | [`MontyBytes`](https://pub.dev/documentation/dart_monty/latest/dart_monty/MontyBytes-class.html) | class | Represents a Python `bytes` value. |
 | [`MontyCrashedError`](https://pub.dev/documentation/dart_monty/latest/dart_monty/MontyCrashedError-class.html) | class | Reports worker death, a deadline termination or a protocol violation that finishes the session. |
+| [`MontyDecimal`](https://pub.dev/documentation/dart_monty/latest/dart_monty/MontyDecimal-class.html) | class | Represents a Python `decimal.Decimal` with its exact decimal text. |
 | [`MontyDict`](https://pub.dev/documentation/dart_monty/latest/dart_monty/MontyDict-class.html) | class | Represents a Python `dict` value. |
 | [`MontyError`](https://pub.dev/documentation/dart_monty/latest/dart_monty/MontyError-class.html) | class | Provides the common error type for sandbox failures. |
 | [`MontyExceptionValue`](https://pub.dev/documentation/dart_monty/latest/dart_monty/MontyExceptionValue-class.html) | class | Represents a Python exception object passed as a value. |
@@ -126,6 +127,7 @@ Tagged maps retain type metadata. Host wrappers retain their Dart objects.
 | `MontyComplex` | `complex` | Tagged `Map<String, Object?>` with real and imaginary components. |
 | `MontyDate` | `datetime.date` | Local `DateTime` from year, month and day. |
 | `MontyDateTime` | `datetime.datetime` | UTC `DateTime` at the instant for an aware value, or local `DateTime` from the fields for a naive value. |
+| `MontyDecimal` | `decimal.Decimal` | The `MontyDecimal` itself. `value` retains the exact decimal text, including scale, sign and NaN payload. |
 | `MontyDict` | `dict` | `Map<String, Object?>` for all-string keys, or `List<List<Object?>>` of two-element key-value lists otherwise. |
 | `MontyEllipsis` | `Ellipsis` (`...`) | The `MontyEllipsis` itself. |
 | `MontyExceptionValue` | Exception object | Tagged `Map<String, Object?>` with exception type and message. |

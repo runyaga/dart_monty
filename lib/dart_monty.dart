@@ -92,6 +92,7 @@ export 'src/protocol/values/monty_value.dart'
         MontyComplex,
         MontyDate,
         MontyDateTime,
+        MontyDecimal,
         MontyDict,
         MontyEllipsis,
         MontyExceptionValue,

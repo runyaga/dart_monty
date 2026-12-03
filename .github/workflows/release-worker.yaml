@@ -4,12 +4,17 @@ on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (vX.Y.Z or vX.Y.Z-rc.N) to rebuild and replace the demo asset
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-worker-${{ github.ref }}
+  group: release-worker-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 defaults:
@@ -19,6 +24,9 @@ defaults:
 
 env:
   TAG: ${{ github.ref_name }}
+  PUBLIC_SITE_REPOSITORY: ${{ github.repository }}
+  PUBLIC_CHROME_VERSION: ${{ vars.PUBLIC_CHROME_VERSION }}
+  PUBLIC_FIREFOX_VERSION: ${{ vars.PUBLIC_FIREFOX_VERSION }}
 
 jobs:
   native:
@@ -111,9 +119,69 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  demos:
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    needs: [wasm]
+    runs-on: [self-hosted, Linux, ARM64, shared, chrome]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check release tag and package version
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+          test "$(sed -n 's/^version: //p' pubspec.yaml)" = "${TAG#v}"
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+        with:
+          sdk: 3.14.0
+      - name: Check Python version
+        run: python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: browser-worker
+          path: dist/browser
+      - name: Verify release browser worker WASM against provenance
+        run: |
+          mkdir -p lib/assets
+          cp dist/browser/dart_monty_worker.wasm lib/assets/dart_monty_worker.wasm
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          expected = json.loads(Path('tool/wasm-provenance.json').read_text())['assets']['dart_monty_worker.wasm']
+          wasm = Path('lib/assets/dart_monty_worker.wasm').read_bytes()
+          if len(wasm) != expected['bytes'] or hashlib.sha256(wasm).hexdigest() != expected['sha256']:
+              raise SystemExit(
+                  f"FAIL: release dart_monty_worker.wasm ({len(wasm)}B, {hashlib.sha256(wasm).hexdigest()}) "
+                  f"does not match tool/wasm-provenance.json ({expected['bytes']}B, {expected['sha256']})"
+              )
+          print(f"PASS: verified release dart_monty_worker.wasm ({len(wasm)} bytes)")
+          PY
+      - run: |
+          dart pub get
+          (cd example/web && dart pub get)
+      - run: python3 tool/check_browser_versions.py
+      - run: bash tool/check_demo_pages.sh --demo-build-only --demo-tarball "dist/demos/demo-site-${TAG}.tar.gz"
+      - run: DEMO_PAGES_STRICT=1 bash tool/check_demo_pages.sh --demo-smoke-only
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: demo-smoke-evidence
+          path: build/demo-smoke-evidence
+          if-no-files-found: warn
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: demo-site
+          path: dist/demos
+          if-no-files-found: error
+          retention-days: 1
+
   release:
     if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
-    needs: [native, wasm]
+    needs: [native, wasm, demos]
     runs-on: [self-hosted, Linux, shared]
     timeout-minutes: 15
     permissions:
@@ -143,14 +211,19 @@ jobs:
         with:
           name: browser-worker
           path: dist/browser
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: demo-site
+          path: dist/demos
       - run: |
           python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
-      - name: Assemble and verify native manifest
+      - name: Assemble and verify native manifest and demo archive
         run: |
           dart run tool/worker_release.dart manifest --tag "$TAG" --fragments dist/native --out dist/native/worker-manifest.json
           rm dist/native/*.fragment.json
           dart run tool/worker_release.dart verify --manifest dist/native/worker-manifest.json --assets dist/native --tag "$TAG"
           (cd dist/browser && sha256sum --check browser-worker-sha256.txt)
+          (cd dist/demos && sha256sum --check "demo-site-${TAG}.tar.gz.sha256")
       - name: Create or resume a draft release
         run: |
           if gh release view "$TAG" --json isDraft > release.json; then
@@ -158,15 +231,121 @@ jobs:
           else
             prerelease=()
             if [[ "$TAG" == *-rc.* ]]; then prerelease=(--prerelease); fi
-            gh release create "$TAG" --verify-tag --draft "${prerelease[@]}" --title "$TAG" --notes "Worker assets for $TAG"
+            gh release create "$TAG" --verify-tag --draft "${prerelease[@]}" --title "$TAG" --notes "Worker and demo assets for $TAG"
           fi
       - name: Upload and verify served assets
         run: |
-          gh release upload "$TAG" dist/native/* dist/browser/* --clobber
-          mkdir -p served/native served/browser
-          gh release download "$TAG" --dir served/native --pattern '*.gz' --pattern worker-manifest.json
+          gh release upload "$TAG" dist/native/* dist/browser/* dist/demos/* --clobber
+          mkdir -p served/native served/browser served/demos
+          gh release download "$TAG" --dir served/native --pattern worker-manifest.json
+          native_archives=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path('served/native/worker-manifest.json').read_text(encoding='utf-8'))
+          names = []
+          for section in (manifest.get('targets') or {}, manifest.get('wasmHosts') or {}):
+              for target in section.values():
+                  if not isinstance(target, dict):
+                      continue
+                  for artifact in target.values():
+                      if isinstance(artifact, dict) and isinstance(artifact.get('archive'), dict):
+                          name = artifact['archive'].get('name')
+                          if isinstance(name, str) and name:
+                              names.append(name)
+          names = sorted(set(names))
+          if not names:
+              raise SystemExit('FAIL: worker-manifest.json lists no native archives')
+          print('\n'.join(names))
+          PY
+          )
+          native_patterns=()
+          while IFS= read -r archive; do
+            [ -n "$archive" ] && native_patterns+=(--pattern "$archive")
+          done <<< "$native_archives"
+          gh release download "$TAG" --dir served/native "${native_patterns[@]}"
           gh release download "$TAG" --dir served/browser --pattern '*.js' --pattern '*.wasm' --pattern browser-worker-sha256.txt
+          gh release download "$TAG" --dir served/demos --pattern "demo-site-${TAG}.tar.gz" --pattern "demo-site-${TAG}.tar.gz.sha256"
           dart run tool/worker_release.dart verify --manifest served/native/worker-manifest.json --assets served/native --tag "$TAG"
           (cd served/browser && sha256sum --check browser-worker-sha256.txt)
+          (cd served/demos && sha256sum --check "demo-site-${TAG}.tar.gz.sha256")
       - name: Make verified assets public
         run: gh release edit "$TAG" --draft=false
+
+  demos-dispatch:
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.event_name == 'workflow_dispatch' && inputs.tag != ''
+    runs-on: [self-hosted, Linux, ARM64, shared, chrome]
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DISPATCH_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate and checkout release tag
+        run: |
+          [[ "$DISPATCH_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+          git fetch --depth=1 origin "refs/tags/${DISPATCH_TAG}:refs/tags/${DISPATCH_TAG}"
+          git checkout --detach "refs/tags/${DISPATCH_TAG}"
+          test "$(sed -n 's/^version: //p' pubspec.yaml)" = "${DISPATCH_TAG#v}"
+      - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
+        with:
+          sdk: 3.14.0
+      - name: Check Python version
+        run: python3 -c 'import sys; sys.exit("Python 3.11 or later required") if sys.version_info < (3, 11) else None'
+      - name: Download and verify release browser worker WASM
+        run: |
+          gh release view "$DISPATCH_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          mkdir -p lib/assets
+          gh release download "$DISPATCH_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern dart_monty_worker.wasm \
+            --output lib/assets/dart_monty_worker.wasm --clobber
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          expected = json.loads(Path('tool/wasm-provenance.json').read_text())['assets']['dart_monty_worker.wasm']
+          wasm = Path('lib/assets/dart_monty_worker.wasm').read_bytes()
+          if len(wasm) != expected['bytes'] or hashlib.sha256(wasm).hexdigest() != expected['sha256']:
+              raise SystemExit(
+                  f"FAIL: release dart_monty_worker.wasm ({len(wasm)}B, {hashlib.sha256(wasm).hexdigest()}) "
+                  f"does not match tool/wasm-provenance.json ({expected['bytes']}B, {expected['sha256']})"
+              )
+          print(f"PASS: verified release dart_monty_worker.wasm ({len(wasm)} bytes)")
+          PY
+      - run: |
+          dart pub get
+          (cd example/web && dart pub get)
+      - run: python3 tool/check_browser_versions.py
+      - run: bash tool/check_demo_pages.sh --demo-build-only --demo-tarball "dist/demos/demo-site-${DISPATCH_TAG}.tar.gz"
+      - run: DEMO_PAGES_STRICT=1 bash tool/check_demo_pages.sh --demo-smoke-only
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: demo-smoke-evidence-dispatch
+          path: build/demo-smoke-evidence
+          if-no-files-found: warn
+          retention-days: 1
+      - name: Replace release demo asset and verify served checksum
+        run: |
+          (cd dist/demos && sha256sum --check "demo-site-${DISPATCH_TAG}.tar.gz.sha256")
+          tar_sha=$(awk '{print $1}' "dist/demos/demo-site-${DISPATCH_TAG}.tar.gz.sha256")
+          imm_tar="demo-site-${DISPATCH_TAG}-${tar_sha:0:12}.tar.gz"
+          sha_file="demo-site-${DISPATCH_TAG}.tar.gz.sha256"
+          cp "dist/demos/demo-site-${DISPATCH_TAG}.tar.gz" "dist/demos/${imm_tar}"
+          printf '%s  %s\n' "$tar_sha" "$imm_tar" > "dist/demos/${sha_file}"
+          (cd dist/demos && sha256sum --check "$sha_file")
+          existing_assets=$(gh release view "$DISPATCH_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if ! printf '%s\n' "$existing_assets" | grep -Fxq "$imm_tar"; then
+            gh release upload "$DISPATCH_TAG" --repo "$GITHUB_REPOSITORY" "dist/demos/${imm_tar}"
+          fi
+          mkdir -p served/demos
+          cp "dist/demos/${sha_file}" "served/demos/${sha_file}"
+          gh release download "$DISPATCH_TAG" --repo "$GITHUB_REPOSITORY" --dir served/demos --pattern "$imm_tar" --clobber
+          (cd served/demos && sha256sum --check "$sha_file")
+          gh release upload "$DISPATCH_TAG" --repo "$GITHUB_REPOSITORY" "dist/demos/${sha_file}" --clobber
+          gh release download "$DISPATCH_TAG" --repo "$GITHUB_REPOSITORY" --dir served/demos --pattern "$sha_file" --clobber
+          (cd served/demos && sha256sum --check "$sha_file")

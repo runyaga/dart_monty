@@ -23,6 +23,7 @@ final class _OsAccessRepr {
     MontyInt(:final value) => '$value',
     MontyBigInt(:final value) => value.toString(),
     MontyFloat(:final value) => _floatRepr(value),
+    MontyDecimal(:final value) => 'Decimal(${pythonRepr(_decimalText(value))})',
     MontyString(:final value) => pythonRepr(value),
     MontyBytes(:final value) => _bytesRepr(value),
     _ => _structured(arg),
@@ -112,4 +113,70 @@ String _complexRepr(double real, double imag) {
   final sign = imaginary.startsWith('-') ? '' : '+';
 
   return '($realText$sign${imaginary}j)';
+}
+
+/// Python's Decimal text retains scale and uses scientific notation below 1e-6.
+String _decimalText(String value) {
+  var text = decimalLiteral(value);
+  final sign = text.startsWith('-') ? '-' : '';
+  text = text.replaceFirst(RegExp('^[+-]'), '');
+  final special = RegExp(
+    r'^(s?nan|inf(?:inity)?)([0-9]*)$',
+    caseSensitive: false,
+  ).firstMatch(text);
+  if (special != null) return '$sign${_decimalSpecialText(special)}';
+
+  return _finiteDecimalText(text, sign);
+}
+
+String _decimalSpecialText(RegExpMatch special) {
+  final kind = (special[1] ?? '').toLowerCase();
+  final name = switch (kind) {
+    'inf' || 'infinity' => 'Infinity',
+    'snan' => 'sNaN',
+    _ => 'NaN',
+  };
+  final payload = (special[2] ?? '').replaceFirst(RegExp('^0+'), '');
+
+  return '$name$payload';
+}
+
+String _finiteDecimalText(String text, String sign) {
+  final parts = text.toLowerCase().split('e');
+  final mantissa = parts.firstOrNull ?? '';
+  final dot = mantissa.indexOf('.');
+  final fraction = dot < 0 ? 0 : mantissa.length - dot - 1;
+  final exponentText = parts.length == 1 ? '0' : parts.lastOrNull ?? '';
+  final exponent = _reprDecimalExponent(exponentText) - BigInt.from(fraction);
+  var digits = mantissa.replaceAll('.', '').replaceFirst(RegExp('^0+'), '');
+  if (digits.isEmpty) digits = '0';
+  final adjusted = exponent + BigInt.from(digits.length - 1);
+  if (exponent > BigInt.zero || adjusted < BigInt.from(-6)) {
+    return _scientificDecimalText(digits, adjusted, sign);
+  }
+  return _fixedDecimalText(digits, exponent.toInt(), sign);
+}
+
+String _scientificDecimalText(String digits, BigInt adjusted, String sign) {
+  final coefficient = digits.length == 1
+      ? digits
+      : '${digits[0]}.${digits.substring(1)}';
+
+  return '$sign${coefficient}E${adjusted.isNegative ? '' : '+'}$adjusted';
+}
+
+BigInt _reprDecimalExponent(String text) {
+  final magnitude = text
+      .replaceFirst(RegExp('^[+-]'), '')
+      .replaceFirst(RegExp('^0+'), '');
+  final parsed = BigInt.parse(magnitude.isEmpty ? '0' : magnitude);
+
+  return text.startsWith('-') ? -parsed : parsed;
+}
+
+String _fixedDecimalText(String digits, int exponent, String sign) {
+  final point = digits.length + exponent;
+  if (point <= 0) return '${sign}0.${'0' * -point}$digits';
+  if (point == digits.length) return '$sign$digits';
+  return '$sign${digits.substring(0, point)}.${digits.substring(point)}';
 }

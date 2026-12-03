@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dart_monty — Time-Travel &amp; Portable Snapshots</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body class="dm-shell" data-page="snapshots">
+  <div id="site-nav"></div>
+  <main class="dm-container dm-stack">
+    <section class="dm-page-head">
+      <div>
+        <h1>Time-Travel &amp; Portable State Snapshots</h1>
+        <p>Every Python run dumps portable bytes with <code>session.dump()</code>. Download a <code>.monty</code> file, completely destroy the WASM worker, upload it back (even in another browser or on native Dart CLI), and keep running from the exact state.</p>
+      </div>
+      <div class="dm-pills">
+        <span class="dm-pill accent" id="snap-status">Booting worker...</span>
+        <span class="dm-pill purple" id="snap-size">No snapshot yet</span>
+      </div>
+    </section>
+
+    <section class="dm-grid-split">
+      <div class="dm-card">
+        <div class="dm-card-head">
+          <span class="dm-card-title">1. Build Persistent Python State</span>
+          <div class="dm-row">
+            <button class="dm-btn sm" data-preset="setup">1. Setup</button>
+            <button class="dm-btn sm" data-preset="mutate">2. Mutate</button>
+            <button class="dm-btn sm" data-preset="query">3. Query</button>
+            <button class="dm-btn primary sm" id="step-run" disabled>Run &amp; Snapshot</button>
+          </div>
+        </div>
+        <div class="dm-card-body dm-stack">
+          <textarea class="dm-code" id="step-code" rows="8" spellcheck="false">from dataclasses import dataclass
+
+@dataclass
+class Entry:
+    item: str
+    amount: int
+
+ledger = [Entry("coffee", 5), Entry("books", 42)]
+def balance():
+    return sum(e.amount for e in ledger)
+
+f"{len(ledger)} entries, total=${balance()}"</textarea>
+          <pre class="dm-pre ok" id="step-output">Run a step to populate session state and capture a snapshot.</pre>
+        </div>
+      </div>
+
+      <div class="dm-card">
+        <div class="dm-card-head">
+          <span class="dm-card-title">2. Portable .monty File &amp; Worker Reset</span>
+        </div>
+        <div class="dm-card-body dm-stack">
+          <div class="dm-row">
+            <button class="dm-btn success" id="btn-download" disabled>Download .monty</button>
+            <button class="dm-btn primary" id="btn-broadcast" disabled>Teleport to Other Tabs</button>
+            <button class="dm-btn danger" id="btn-destroy" disabled>Destroy Worker &amp; Wipe</button>
+            <label class="dm-btn" for="file-upload" style="cursor:pointer;">Upload .monty</label>
+            <input type="file" id="file-upload" accept=".monty,application/octet-stream" style="display:none;">
+          </div>
+          <div id="tab-relay-bar" class="dm-row" style="padding:8px 10px;border-radius:8px;background:var(--dm-surface-alt);border:1px solid var(--dm-border);">
+            <span class="dm-pill accent" id="tab-id-pill">Tab</span>
+            <span class="dm-muted" id="tab-relay-msg">Open this page in a second tab and click "Teleport to Other Tabs" to stream live .monty bytes across tabs via BroadcastChannel.</span>
+            <button class="dm-btn sm success" id="btn-accept-relay" style="display:none;">Restore Received Snapshot</button>
+          </div>
+          <div>
+            <div class="dm-card-title" style="margin-bottom:6px;">Timeline Checkpoints (click to rewind)</div>
+            <div class="dm-chips" id="checkpoint-list">
+              <span class="dm-muted">No checkpoints captured yet.</span>
+            </div>
+          </div>
+          <div>
+            <div class="dm-card-title" style="margin-bottom:6px;">Resume this exact browser file on native Dart CLI</div>
+            <pre class="dm-pre">final bytes = File('monty-state.monty').readAsBytesSync();
+await pool.withSession((session) async {
+  await session.loadSession(bytes);
+  print((await session.feedRun('balance()')).dartValue);
+});</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dm-card">
+      <div class="dm-card-head">
+        <span class="dm-card-title">3. Fork Two Parallel Branches From the Active Checkpoint</span>
+        <button class="dm-btn primary sm" id="btn-fork" disabled>Fork &amp; Compare Side-by-Side</button>
+      </div>
+      <div class="dm-card-body dm-grid-2">
+        <div class="dm-stack">
+          <div class="dm-row">
+            <span class="dm-pill accent">Branch A</span>
+            <span class="dm-muted">Independent restored worker</span>
+          </div>
+          <textarea class="dm-code" id="branch-a-code" rows="4" spellcheck="false">ledger.append(Entry("server", 120))
+{"branch": "A", "count": len(ledger), "total": balance()}</textarea>
+          <pre class="dm-pre" id="branch-a-out">—</pre>
+        </div>
+        <div class="dm-stack">
+          <div class="dm-row">
+            <span class="dm-pill purple">Branch B</span>
+            <span class="dm-muted">Independent restored worker</span>
+          </div>
+          <textarea class="dm-code" id="branch-b-code" rows="4" spellcheck="false">ledger.clear()
+ledger.append(Entry("refund", -15))
+{"branch": "B", "count": len(ledger), "total": balance()}</textarea>
+          <pre class="dm-pre" id="branch-b-out">—</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const PRESETS = {
+      setup: `from dataclasses import dataclass
+
+@dataclass
+class Entry:
+    item: str
+    amount: int
+
+ledger = [Entry("coffee", 5), Entry("books", 42)]
+def balance():
+    return sum(e.amount for e in ledger)
+
+f"{len(ledger)} entries, total=\${balance()}"`,
+      mutate: `ledger.append(Entry("keyboard", 135))
+{"entries": [e.item for e in ledger], "total": balance()}`,
+      query: `{"entries": [(e.item, e.amount) for e in ledger], "total": balance()}`,
+    };
+
+    const statusEl = document.getElementById('snap-status');
+    const sizeEl = document.getElementById('snap-size');
+    const stepCode = document.getElementById('step-code');
+    const stepOut = document.getElementById('step-output');
+    const stepBtn = document.getElementById('step-run');
+    const dlBtn = document.getElementById('btn-download');
+    const broadcastBtn = document.getElementById('btn-broadcast');
+    const destroyBtn = document.getElementById('btn-destroy');
+    const uploadInput = document.getElementById('file-upload');
+    const tabIdPill = document.getElementById('tab-id-pill');
+    const tabRelayMsg = document.getElementById('tab-relay-msg');
+    const acceptRelayBtn = document.getElementById('btn-accept-relay');
+    const cpList = document.getElementById('checkpoint-list');
+    const forkBtn = document.getElementById('btn-fork');
+    const branchACode = document.getElementById('branch-a-code');
+    const branchBCode = document.getElementById('branch-b-code');
+    const branchAOut = document.getElementById('branch-a-out');
+    const branchBOut = document.getElementById('branch-b-out');
+
+    const myTabId = 'tab-' + Math.random().toString(36).slice(2, 6);
+    tabIdPill.textContent = myTabId;
+    const snapChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('dart_monty_snapshots') : null;
+    let pendingRelay = null;
+
+    if (snapChannel) {
+      snapChannel.onmessage = (event) => {
+        const msg = event.data;
+        if (!msg || msg.sender === myTabId || msg.type !== 'snapshot') return;
+        pendingRelay = msg;
+        tabRelayMsg.textContent = `Received ${msg.label} (${(msg.bytes / 1024).toFixed(2)} KB) from ${msg.sender}!`;
+        acceptRelayBtn.style.display = '';
+      };
+    }
+
+    acceptRelayBtn.addEventListener('click', async () => {
+      if (!pendingRelay) return;
+      const relay = pendingRelay;
+      pendingRelay = null;
+      acceptRelayBtn.style.display = 'none';
+      await uploadSnapshotBase64(relay.base64, `${relay.sender}:${relay.label}`);
+      tabRelayMsg.textContent = `Loaded ${relay.label} from ${relay.sender} into ${myTabId}'s worker.`;
+    });
+
+    broadcastBtn.addEventListener('click', () => {
+      if (!activeCp || !snapChannel) return;
+      snapChannel.postMessage({
+        type: 'snapshot',
+        sender: myTabId,
+        label: activeCp.label,
+        bytes: activeCp.bytes,
+        base64: activeCp.base64,
+      });
+      tabRelayMsg.textContent = `Teleported ${activeCp.label} (${(activeCp.bytes / 1024).toFixed(2)} KB) from ${myTabId} to other open tabs.`;
+    });
+
+    const checkpoints = [];
+    let activeCp = null;
+
+    for (const btn of document.querySelectorAll('[data-preset]')) {
+      btn.addEventListener('click', () => {
+        stepCode.value = PRESETS[btn.dataset.preset];
+      });
+    }
+
+    function renderCheckpoints() {
+      if (!checkpoints.length) {
+        cpList.innerHTML = '<span class="dm-muted">No checkpoints captured yet.</span>';
+        dlBtn.disabled = true;
+        forkBtn.disabled = true;
+        return;
+      }
+      cpList.innerHTML = '';
+      for (const cp of checkpoints) {
+        const btn = document.createElement('button');
+        btn.className = 'dm-chip' + (activeCp && activeCp.id === cp.id ? ' active' : '');
+        btn.textContent = `${cp.label} · ${(cp.bytes / 1024).toFixed(2)} KB`;
+        btn.addEventListener('click', () => restoreById(cp.id));
+        cpList.appendChild(btn);
+      }
+      dlBtn.disabled = !activeCp;
+      broadcastBtn.disabled = !activeCp || !snapChannel;
+      forkBtn.disabled = !activeCp;
+      if (activeCp) {
+        sizeEl.textContent = `${activeCp.label}: ${(activeCp.bytes / 1024).toFixed(2)} KB (${activeCp.bytes} B)`;
+      }
+    }
+
+    function formatResult(res) {
+      if (!res.ok) return res.error;
+      const lines = [];
+      if (res.prints) lines.push(res.prints.trimEnd());
+      lines.push('=> ' + JSON.stringify(res.value, null, 2));
+      lines.push(`(${res.durationMs.toFixed(1)} ms)`);
+      return lines.join('\n');
+    }
+
+    async function runStep() {
+      stepBtn.disabled = true;
+      try {
+        const res = JSON.parse(await window.SnapshotsDemo.runStep(stepCode.value));
+        stepOut.className = 'dm-pre ' + (res.ok ? 'ok' : 'err');
+        stepOut.textContent = formatResult(res);
+        if (res.ok) {
+          const cp = {
+            id: res.checkpointId,
+            label: `v${checkpoints.length + 1}`,
+            bytes: res.bytes,
+            base64: res.base64,
+          };
+          checkpoints.push(cp);
+          activeCp = cp;
+          renderCheckpoints();
+        }
+        return res;
+      } finally {
+        stepBtn.disabled = false;
+      }
+    }
+
+    async function restoreById(id) {
+      const res = JSON.parse(await window.SnapshotsDemo.restoreCheckpoint(id));
+      if (res.ok) {
+        activeCp = checkpoints.find(c => c.id === id) || activeCp;
+        renderCheckpoints();
+        stepOut.className = 'dm-pre ok';
+        stepOut.textContent = `Restored ${activeCp.label} (${res.bytes} bytes) into a fresh session.`;
+      } else {
+        stepOut.className = 'dm-pre err';
+        stepOut.textContent = res.error;
+      }
+      return res;
+    }
+
+    function downloadActive() {
+      if (!activeCp) return;
+      const bin = Uint8Array.from(atob(activeCp.base64), c => c.charCodeAt(0));
+      const blob = new Blob([bin], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `monty-${activeCp.label}.monty`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function destroyWorker() {
+      destroyBtn.disabled = true;
+      try {
+        const res = JSON.parse(await window.SnapshotsDemo.destroyWorker());
+        stepOut.className = 'dm-pre warn';
+        stepOut.textContent = res.message + ' Try querying `balance()` — it will raise NameError until you upload or rewind a snapshot.';
+        statusEl.textContent = 'Worker wiped (empty)';
+        statusEl.className = 'dm-pill warn';
+        return res;
+      } finally {
+        destroyBtn.disabled = false;
+      }
+    }
+
+    async function uploadSnapshotBase64(b64, label) {
+      const res = JSON.parse(await window.SnapshotsDemo.importSnapshot(b64));
+      if (res.ok) {
+        const cp = { id: res.checkpointId, label, bytes: res.bytes, base64: res.base64 };
+        checkpoints.push(cp);
+        activeCp = cp;
+        renderCheckpoints();
+        statusEl.textContent = 'Snapshot restored';
+        statusEl.className = 'dm-pill ok';
+        stepOut.className = 'dm-pre ok';
+        stepOut.textContent = `Uploaded & restored ${label} (${res.bytes} bytes) into a fresh worker.`;
+      } else {
+        stepOut.className = 'dm-pre err';
+        stepOut.textContent = res.error;
+      }
+      return res;
+    }
+
+    uploadInput.addEventListener('change', async () => {
+      const file = uploadInput.files[0];
+      if (!file) return;
+      const buf = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i]);
+      await uploadSnapshotBase64(btoa(binary), file.name);
+      uploadInput.value = '';
+    });
+
+    async function runFork() {
+      if (!activeCp) return;
+      forkBtn.disabled = true;
+      try {
+        const res = JSON.parse(await window.SnapshotsDemo.forkCompare(JSON.stringify({
+          checkpointId: activeCp.id,
+          codeA: branchACode.value,
+          codeB: branchBCode.value,
+        })));
+        if (!res.ok) {
+          branchAOut.className = 'dm-pre err';
+          branchAOut.textContent = res.error;
+          return res;
+        }
+        branchAOut.className = 'dm-pre ' + (res.branchA.ok ? 'ok' : 'err');
+        branchAOut.textContent = formatResult(res.branchA);
+        branchBOut.className = 'dm-pre ' + (res.branchB.ok ? 'ok' : 'err');
+        branchBOut.textContent = formatResult(res.branchB);
+        return res;
+      } finally {
+        forkBtn.disabled = false;
+      }
+    }
+
+    stepBtn.addEventListener('click', runStep);
+    dlBtn.addEventListener('click', downloadActive);
+    destroyBtn.addEventListener('click', destroyWorker);
+    forkBtn.addEventListener('click', runFork);
+
+    const waitBoot = setInterval(() => {
+      if (window.SnapshotsDemo) {
+        clearInterval(waitBoot);
+        statusEl.textContent = 'Worker Ready';
+        statusEl.className = 'dm-pill ok';
+        stepBtn.disabled = false;
+        destroyBtn.disabled = false;
+      }
+    }, 40);
+
+    window.__montyCheckControls = async () => {
+      const until = Date.now() + 20000;
+      while (!window.SnapshotsDemo && Date.now() < until) {
+        await new Promise(r => setTimeout(r, 50));
+      }
+      stepCode.value = PRESETS.setup;
+      const r1 = await runStep();
+      if (!r1.ok || !r1.base64) throw Error('Step 1 snapshot failed');
+      const savedBase64 = r1.base64;
+      await destroyWorker();
+      stepCode.value = 'balance()';
+      const wiped = await runStep();
+      if (wiped.ok) throw Error('Expected NameError after worker wipe');
+      const imported = await uploadSnapshotBase64(savedBase64, 'uploaded.monty');
+      if (!imported.ok) throw Error('Snapshot upload restore failed');
+      stepCode.value = 'balance()';
+      const r2 = await runStep();
+      if (!r2.ok || r2.value !== 47) throw Error('Restored balance mismatch: ' + JSON.stringify(r2));
+      const fork = await runFork();
+      if (!fork.ok || !fork.branchA.ok || !fork.branchB.ok) throw Error('Fork comparison failed');
+      if (fork.branchA.value.total !== 167 || fork.branchB.value.total !== -15) {
+        throw Error('Unexpected fork values: ' + JSON.stringify(fork));
+      }
+      return true;
+    };
+  </script>
+  <script defer src="snapshots_demo.dart.js"></script>
+</body>
+</html>
