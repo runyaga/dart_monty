@@ -2,90 +2,111 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>dart_monty — Algorithm Visualizer</title>
-
-<link rel="stylesheet" href="site.css"><script defer src="site.js"></script></head>
-<body data-page="visualizer"><div id="site-nav"></div>
-  <h1>Algorithm Visualizer</h1>
-  <div style="padding:12px 20px;background:#24283b;border-bottom:1px solid #3b4261;display:flex;align-items:center;gap:16px;">
-    <a href="index.html" style="color:#565f89;text-decoration:none;font-size:13px;">&larr; Home</a>
-    <span style="font-size:16px;font-weight:600;color:#7aa2f7;">Sorting Visualizer</span>
-    <span class="version-badge" style="color:#565f89;font-size:12px;margin-left:auto;white-space:nowrap;"></span>
-    <span style="font-size:11px;padding:2px 8px;border-radius:4px;background:#2d3a5e;color:#7dcfff;">WASM</span>
-  </div>
-
-  <div id="status" class="init">Initializing WASM Worker...</div>
-
-  <div class="controls">
-    <div class="control-row">
-      <span class="control-label">Algorithm</span>
-      <div class="algo-buttons">
-        <button class="algo-btn active" data-algo="bubble">Bubble</button>
-        <button class="algo-btn" data-algo="selection">Selection</button>
-        <button class="algo-btn" data-algo="insertion">Insertion</button>
-        <button class="algo-btn" data-algo="quick">Quick</button>
-        <button class="algo-btn" data-algo="tim">Tim</button>
-        <button class="algo-btn" data-algo="shell">Shell</button>
-        <button class="algo-btn" data-algo="cocktail">Cocktail</button>
-        <button class="algo-btn" data-algo="sleep">Sleep</button>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dart_monty — Resumable Sorting Visualizer</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body class="dm-shell" data-page="visualizer">
+  <div id="site-nav"></div>
+  <main class="dm-container dm-stack">
+    <section class="dm-page-head">
+      <div>
+        <h1>Resumable Python Sorting Visualizer</h1>
+        <p>Every comparison and swap suspends Python via <code>yield_state(...)</code>. Pause halfway through any sort to download a suspended <code>.monty</code> snapshot, reload the page, and upload it to continue from the exact step.</p>
       </div>
-    </div>
-    <div class="control-row">
-      <span class="control-label">Array Size</span>
-      <div class="slider-group">
-        <input type="range" id="size-slider" min="8" max="100" value="25" step="5">
-        <span class="slider-value" id="size-value">25</span>
+      <div class="dm-pills">
+        <span class="dm-pill accent" id="status">Initializing WASM Worker...</span>
       </div>
-    </div>
-    <div class="control-row">
-      <span class="control-label">Speed</span>
-      <div class="slider-group">
-        <input type="range" id="speed-slider" min="0" max="4" value="2" step="1">
-        <span class="slider-value" id="speed-value">Medium</span>
+    </section>
+
+    <section class="dm-card">
+      <div class="dm-card-head">
+        <span class="dm-card-title">Controls &amp; Mid-Sort Snapshot</span>
+        <div class="dm-row">
+          <button class="dm-btn primary sm" id="start-btn" disabled>Start</button>
+          <button class="dm-btn warn sm" id="snap-btn" style="display:none;">Pause &amp; Download .monty</button>
+          <button class="dm-btn danger sm" id="stop-btn" style="display:none;">Stop</button>
+          <label class="dm-btn sm" for="resume-upload" style="cursor:pointer;">Upload .monty &amp; Resume</label>
+          <input type="file" id="resume-upload" accept=".monty,application/octet-stream" style="display:none;">
+        </div>
       </div>
-    </div>
-    <div class="control-row">
-      <span class="control-label"></span>
-      <label><input type="checkbox" id="descending"> Descending input (otherwise random)</label><button id="start-btn" disabled>Start</button>
-      <button id="stop-btn" style="display:none">Stop</button>
-    </div>
-  </div>
+      <div class="dm-card-body dm-stack">
+        <div class="dm-row">
+          <span class="dm-card-title" style="min-width:84px;">Algorithm</span>
+          <div class="dm-row">
+            <button class="dm-btn sm algo-btn primary" data-algo="bubble">Bubble</button>
+            <button class="dm-btn sm algo-btn" data-algo="selection">Selection</button>
+            <button class="dm-btn sm algo-btn" data-algo="insertion">Insertion</button>
+            <button class="dm-btn sm algo-btn" data-algo="quick">Quick</button>
+            <button class="dm-btn sm algo-btn" data-algo="tim">Tim</button>
+            <button class="dm-btn sm algo-btn" data-algo="shell">Shell</button>
+            <button class="dm-btn sm algo-btn" data-algo="cocktail">Cocktail</button>
+            <button class="dm-btn sm algo-btn" data-algo="sleep">Sleep</button>
+          </div>
+        </div>
+        <div class="dm-grid-2">
+          <label class="dm-row">
+            <span class="dm-card-title" style="min-width:84px;">Array Size</span>
+            <input type="range" id="size-slider" min="8" max="100" value="25" step="5" style="flex:1;">
+            <span class="dm-mono" id="size-value">25</span>
+          </label>
+          <label class="dm-row">
+            <span class="dm-card-title" style="min-width:84px;">Speed (live)</span>
+            <input type="range" id="speed-slider" min="0" max="6" value="3" step="1" style="flex:1;">
+            <span class="dm-mono" id="speed-value" style="min-width:110px;text-align:right;">Medium (75ms)</span>
+          </label>
+        </div>
+        <label class="dm-row">
+          <input type="checkbox" id="descending">
+          <span class="dm-muted">Descending input (otherwise random; deterministic [1..size] expected output)</span>
+        </label>
+      </div>
+    </section>
 
-  <div class="code-panel">
-    <div class="code-header">
-      <span class="code-header-label">Python Code</span>
-      <span class="code-hint">INPUT_ARRAY is replaced with the random array at runtime</span>
-    </div>
-    <textarea id="code-editor" spellcheck="false"></textarea>
-  </div>
+    <section class="dm-card">
+      <div class="dm-card-head">
+        <span class="dm-card-title">Live Bar Chart</span>
+        <div class="dm-pills">
+          <span class="dm-pill">Comparisons: <strong id="stat-compares">0</strong></span>
+          <span class="dm-pill">Swaps: <strong id="stat-swaps">0</strong></span>
+          <span class="dm-pill">Steps: <strong id="stat-steps">0</strong></span>
+        </div>
+      </div>
+      <div class="dm-card-body">
+        <div id="chart" style="min-height:260px;display:flex;align-items:flex-end;justify-content:center;gap:2px;padding:12px;background:var(--dm-code-bg);border-radius:8px;"></div>
+        <div class="dm-row" style="margin-top:10px;font-size:12px;color:var(--dm-muted);">
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#60a5fa;margin-right:4px;"></span>Default</span>
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#fbbf24;margin-right:4px;"></span>Comparing</span>
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#fb7185;margin-right:4px;"></span>Swapped</span>
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#4ade80;margin-right:4px;"></span>Sorted</span>
+        </div>
+      </div>
+    </section>
 
-  <div class="chart-container" id="chart"></div>
-
-  <div class="stats">
-    <div><span class="stat-label">Comparisons:</span><span class="stat-value" id="stat-compares">0</span></div>
-    <div><span class="stat-label">Swaps:</span><span class="stat-value" id="stat-swaps">0</span></div>
-    <div><span class="stat-label">Steps:</span><span class="stat-value" id="stat-steps">0</span></div>
-  </div>
-
-  <div class="legend">
-    <div class="legend-item"><div class="legend-dot blue"></div> Default</div>
-    <div class="legend-item"><div class="legend-dot yellow"></div> Comparing</div>
-    <div class="legend-item"><div class="legend-dot red"></div> Swapped</div>
-    <div class="legend-item"><div class="legend-dot green"></div> Sorted</div>
-  </div>
+    <section class="dm-card">
+      <div class="dm-card-head">
+        <span class="dm-card-title">Python Algorithm Source (editable)</span>
+        <span class="dm-muted" style="font-size:12px;">INPUT_ARRAY is replaced with the array at runtime</span>
+      </div>
+      <div class="dm-card-body">
+        <textarea class="dm-code" id="code-editor" rows="10" spellcheck="false"></textarea>
+      </div>
+    </section>
+  </main>
 
   <script>
-    // ── Algorithm templates ──────────────────────────────────────────────
     const algoTemplates = {};
     const templatesReady = fetch('examples.json').then(r => r.json()).then(all => {
       for (const e of all.filter(e => e.setup === 'visualizer')) algoTemplates[e.id] = e.code;
-      codeEditor.value = algoTemplates[selectedAlgo];
+      codeEditor.value = algoTemplates[selectedAlgo] || '';
     });
 
-    // ── State ──────────────────────────────────────────────────────────────
     let selectedAlgo = 'bubble';
     let sorting = false;
     let stopRequested = false;
+    let snapshotRequested = false;
     let startResolve = null;
     let pendingStart = null;
     let activeRun = null;
@@ -94,13 +115,56 @@
     let swaps = 0;
     let steps = 0;
 
-    const speedMap = [500, 200, 100, 40, 10];
-    const speedLabels = ['Slow', 'Moderate', 'Medium', 'Fast', 'Fastest'];
+    const speedMap = [600, 300, 150, 75, 30, 8, 0];
+    const speedLabels = [
+      'Slow (600ms)',
+      'Relaxed (300ms)',
+      'Moderate (150ms)',
+      'Medium (75ms)',
+      'Fast (30ms)',
+      'Turbo (8ms)',
+      'Max (0ms)',
+    ];
+    let stepTimer = null;
+    let stepResolve = null;
+    let stepStartedAt = 0;
 
-    // ── DOM refs ──────────────────────────────────────────────────────────
+    function rescheduleStepDelay() {
+      if (!stepResolve) return;
+      if (stepTimer !== null) {
+        clearTimeout(stepTimer);
+        stepTimer = null;
+      }
+      if (stopRequested || snapshotRequested) {
+        const resolve = stepResolve;
+        stepResolve = null;
+        resolve();
+        return;
+      }
+      const targetMs = speedMap[speedSlider.value];
+      const remaining = Math.max(0, targetMs - (performance.now() - stepStartedAt));
+      stepTimer = setTimeout(() => {
+        stepTimer = null;
+        const resolve = stepResolve;
+        stepResolve = null;
+        if (resolve) resolve();
+      }, remaining);
+    }
+
+    function waitForStepDelay() {
+      return new Promise((resolve) => {
+        stepStartedAt = performance.now();
+        stepResolve = resolve;
+        rescheduleStepDelay();
+      });
+    }
+
     const statusEl = document.getElementById('status');
     const chartEl = document.getElementById('chart');
     const startBtn = document.getElementById('start-btn');
+    const snapBtn = document.getElementById('snap-btn');
+    const stopBtn = document.getElementById('stop-btn');
+    const resumeUpload = document.getElementById('resume-upload');
     const sizeSlider = document.getElementById('size-slider');
     const sizeValue = document.getElementById('size-value');
     const speedSlider = document.getElementById('speed-slider');
@@ -110,120 +174,124 @@
     const statSteps = document.getElementById('stat-steps');
     const algoBtns = document.querySelectorAll('.algo-btn');
     const codeEditor = document.getElementById('code-editor');
-    const stopBtn = document.getElementById('stop-btn');
 
-    // Populate editor with initial template
-    codeEditor.value = algoTemplates[selectedAlgo];
-
-    // ── Controls ──────────────────────────────────────────────────────────
-    sizeSlider.addEventListener('input', () => {
-      sizeValue.textContent = sizeSlider.value;
-    });
-
+    sizeSlider.addEventListener('input', () => { sizeValue.textContent = sizeSlider.value; });
     speedSlider.addEventListener('input', () => {
       speedValue.textContent = speedLabels[speedSlider.value];
+      rescheduleStepDelay();
     });
 
     algoBtns.forEach(btn => {
       btn.addEventListener('click', () => {
         if (sorting) return;
-        algoBtns.forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+        algoBtns.forEach(b => b.classList.remove('primary'));
+        btn.classList.add('primary');
         selectedAlgo = btn.dataset.algo;
-        codeEditor.value = algoTemplates[selectedAlgo];
+        codeEditor.value = algoTemplates[selectedAlgo] || '';
       });
     });
 
-    startBtn.addEventListener('click', () => {
-      if (!sorting) {
-        // Invalidate callbacks from any earlier run immediately.
-        activeRun = {id: ++nextRunId, frames: 0, final: null, completed: false};
-        window.__sortRun = activeRun;
-        window.__sortFinal = null;
-        window.__sortFrames = 0;
-        stopRequested = false;
-        const config = JSON.stringify({
-          runId: activeRun.id,
-          descending: document.getElementById('descending').checked,
-          algorithm: selectedAlgo,
-          code: codeEditor.value,
-          size: parseInt(sizeSlider.value),
-          speed: speedMap[speedSlider.value],
-        });
-        if (startResolve) {
-          const resolve = startResolve;
-          startResolve = null;
-          resolve(config);
-        } else {
-          // Done can enable Start before Dart has finished session cleanup.
-          pendingStart = config;
-        }
+    function dispatchStart(payload) {
+      if (startResolve) {
+        const resolve = startResolve;
+        startResolve = null;
+        resolve(payload);
+      } else {
+        pendingStart = payload;
       }
-    });
+    }
 
-    stopBtn.addEventListener('click', () => {
-      stopRequested = true;
+    function beginSortRun(extra = {}) {
+      if (sorting) return;
+      sorting = true;
+      stopRequested = false;
+      snapshotRequested = false;
+      const runId = ++nextRunId;
+      activeRun = { id: runId, completed: false, frames: 0, final: null };
+      if (!extra.resumeBase64) {
+        comparisons = 0; swaps = 0; steps = 0;
+        statCompares.textContent = '0';
+        statSwaps.textContent = '0';
+        statSteps.textContent = '0';
+      }
+      setControlsEnabled(false);
+      startBtn.style.display = 'none';
+      snapBtn.style.display = '';
+      stopBtn.style.display = '';
+      dispatchStart(JSON.stringify({
+        algorithm: selectedAlgo,
+        code: codeEditor.value,
+        size: parseInt(sizeSlider.value, 10),
+        descending: document.getElementById('descending').checked,
+        runId,
+        ...extra,
+      }));
+    }
+
+    startBtn.addEventListener('click', () => beginSortRun());
+    stopBtn.addEventListener('click', () => { stopRequested = true; rescheduleStepDelay(); });
+    snapBtn.addEventListener('click', () => { snapshotRequested = true; rescheduleStepDelay(); });
+
+    resumeUpload.addEventListener('change', async () => {
+      const file = resumeUpload.files[0];
+      if (!file || sorting) return;
+      const buf = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i]);
+      beginSortRun({ resumeBase64: btoa(binary) });
+      resumeUpload.value = '';
     });
 
     function setControlsEnabled(enabled) {
-      algoBtns.forEach(b => b.disabled = !enabled);
-      sizeSlider.disabled = !enabled;
       startBtn.disabled = !enabled;
-      codeEditor.readOnly = !enabled;
-      codeEditor.style.opacity = enabled ? '1' : '0.7';
+      sizeSlider.disabled = !enabled;
+      codeEditor.disabled = !enabled;
+      algoBtns.forEach(b => { b.disabled = !enabled; });
     }
 
-    // ── Bar rendering ─────────────────────────────────────────────────────
-    function renderBars(arr, highlightI, highlightJ, action) {
-      const maxVal = Math.max(...arr);
-      const maxHeight = 240;
-
-      // Create bars if needed
-      while (chartEl.children.length < arr.length) {
-        const bar = document.createElement('div');
-        bar.className = 'bar';
-        chartEl.appendChild(bar);
-      }
-      while (chartEl.children.length > arr.length) {
-        chartEl.removeChild(chartEl.lastChild);
-      }
-
-      for (let k = 0; k < arr.length; k++) {
-        const bar = chartEl.children[k];
-        const h = Math.max(4, (arr[k] / maxVal) * maxHeight);
-        bar.style.height = h + 'px';
-        bar.className = 'bar';
-        if (action === 'done') {
-          bar.classList.add('done');
-        } else if (k === highlightI || k === highlightJ) {
-          bar.classList.add(action === 'swap' ? 'swapped' : 'comparing');
+    function renderBars(arr, idxI, idxJ, action) {
+      const maxVal = Math.max(...arr, 1);
+      if (chartEl.children.length !== arr.length) {
+        chartEl.innerHTML = '';
+        for (let k = 0; k < arr.length; k++) {
+          const bar = document.createElement('div');
+          bar.style.flex = '1';
+          bar.style.maxWidth = '22px';
+          bar.style.minWidth = '2px';
+          bar.style.borderRadius = '3px 3px 0 0';
+          bar.style.transition = 'height 0.06s ease-out, background-color 0.1s';
+          chartEl.appendChild(bar);
         }
       }
+      for (let k = 0; k < arr.length; k++) {
+        const bar = chartEl.children[k];
+        bar.style.height = Math.max(4, Math.round((arr[k] / maxVal) * 230)) + 'px';
+        if (action === 'done') bar.style.background = '#4ade80';
+        else if (k === idxI || k === idxJ) bar.style.background = action === 'swap' ? '#fb7185' : '#fbbf24';
+        else bar.style.background = '#60a5fa';
+      }
     }
 
-    // ── Callbacks for Dart ────────────────────────────────────────────────
-    async function onVisualizerReady() {
-      await templatesReady;
-      statusEl.className = 'ready';
-      statusEl.textContent = 'Ready — choose an algorithm and press Start';
+    function finishUi(label, pillClass) {
+      sorting = false;
+      stopBtn.style.display = 'none';
+      snapBtn.style.display = 'none';
+      startBtn.style.display = '';
+      statusEl.className = pillClass;
+      statusEl.textContent = label;
+      setControlsEnabled(true);
+    }
+
+    function onVisualizerReady() {
+      statusEl.className = 'dm-pill ok';
+      statusEl.textContent = 'Ready — choose an algorithm and click Start';
       startBtn.disabled = false;
     }
 
     function onVisualizerSortStarted(name, size, runId) {
-      if (!activeRun || runId !== activeRun.id || activeRun.completed) return;
-      sorting = true;
-      setControlsEnabled(false);
-      startBtn.style.display = 'none';
-      stopBtn.style.display = '';
-      comparisons = 0;
-      swaps = 0;
-      steps = 0;
-      statCompares.textContent = '0';
-      statSwaps.textContent = '0';
-      statSteps.textContent = '0';
-      statusEl.className = 'sorting';
-      statusEl.textContent = 'Sorting: ' + name + ' (' + size + ' elements)';
-      chartEl.innerHTML = '';
+      if (!activeRun || runId !== activeRun.id) return;
+      statusEl.className = 'dm-pill warn';
+      statusEl.textContent = `Sorting (${name}, ${size} elements)...`;
     }
 
     function onVisualizerStep(arr, i, j, action, runId) {
@@ -231,16 +299,9 @@
       window.__sortFrames = ++activeRun.frames;
       steps++;
       statSteps.textContent = steps;
-      if (action === 'compare') {
-        comparisons++;
-        statCompares.textContent = comparisons;
-      } else if (action === 'swap') {
-        swaps++;
-        statSwaps.textContent = swaps;
-      }
+      if (action === 'compare') { comparisons++; statCompares.textContent = comparisons; }
+      else if (action === 'swap') { swaps++; statSwaps.textContent = swaps; }
       renderBars(Array.from(arr), i, j, action);
-      const template = algoTemplates[selectedAlgo] || '';
-      codeEditor.value = template.replace('INPUT_ARRAY', '[' + Array.from(arr).join(', ') + ']');
     }
 
     function onVisualizerDone(arr, runId) {
@@ -249,34 +310,36 @@
       window.__sortFinal = activeRun.final;
       renderBars(Array.from(arr), -1, -1, 'done');
       activeRun.completed = true;
-      statusEl.className = 'complete';
-      statusEl.textContent = 'Complete — ' + comparisons + ' comparisons, ' + swaps + ' swaps, ' + steps + ' steps';
-      sorting = false;
-      stopBtn.style.display = 'none';
-      startBtn.style.display = '';
-      setControlsEnabled(true);
+      finishUi(`Complete — ${comparisons} comparisons, ${swaps} swaps, ${steps} steps`, 'dm-pill ok');
+    }
+
+    function onVisualizerSnapshot(base64, bytes, runId) {
+      if (!activeRun || runId !== activeRun.id || activeRun.completed) return;
+      activeRun.completed = true;
+      window.__lastSortSnapshot = base64;
+      finishUi(`Paused & dumped .monty (${(bytes / 1024).toFixed(2)} KB) at step ${steps}`, 'dm-pill purple');
+      const bin = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+      const blob = new Blob([bin], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `monty-sort-step-${steps}.monty`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
     }
 
     function onVisualizerStopped(runId) {
       if (!activeRun || runId !== activeRun.id || activeRun.completed) return;
       activeRun.completed = true;
-      statusEl.className = 'ready';
-      statusEl.textContent = 'Stopped after ' + steps + ' steps';
-      sorting = false;
-      stopBtn.style.display = 'none';
-      startBtn.style.display = '';
-      setControlsEnabled(true);
+      finishUi(`Stopped after ${steps} steps`, 'dm-pill ok');
     }
 
     function onVisualizerError(msg, runId) {
       if (runId !== undefined && (!activeRun || runId !== activeRun.id || activeRun.completed)) return;
       if (activeRun) activeRun.completed = true;
-      statusEl.className = 'error';
-      statusEl.textContent = 'Error: ' + msg;
-      sorting = false;
-      stopBtn.style.display = 'none';
-      startBtn.style.display = '';
-      setControlsEnabled(true);
+      finishUi('Error: ' + msg, 'dm-pill err');
     }
 
     function waitForStart() {
@@ -291,33 +354,36 @@
       });
     }
 
-    function getSpeed() {
-      return speedMap[speedSlider.value];
-    }
-
-    function isStopped(runId) {
-      return stopRequested || !activeRun || runId !== activeRun.id;
-    }
+    function getSpeed() { return speedMap[speedSlider.value]; }
+    function isStopped(runId) { return stopRequested || !activeRun || runId !== activeRun.id; }
+    function isSnapshotRequested(runId) { return snapshotRequested && activeRun && runId === activeRun.id; }
   </script>
   <script src="coi-serviceworker.js"></script>
   <script src="visualizer.dart.js"></script>
-<p>Input is random by default; select Descending input for the sequence from size to 1. Exact expected output is [1, 2, …, size]. The smoke input has size 8 and expected value [1,2,3,4,5,6,7,8].</p>
-<script>
-window.__montyCheckControls = async () => {
- await templatesReady;
- sizeSlider.value = '8'; speedSlider.value = '4'; document.getElementById('descending').checked = true;
- const expected = [1,2,3,4,5,6,7,8];
- for (const key of Object.keys(algoTemplates)) {
-  document.querySelector(`[data-algo="${key}"]`).click();
-  const previousRun = activeRun;
-  startBtn.click();
-  const run = activeRun;
-  if (!run || run === previousRun) throw Error('Visualizer Start was not accepted: ' + key);
-  const until = Date.now() + 120000;
-  while (!run.completed && Date.now() < until && statusEl.className !== 'error') await new Promise(r => setTimeout(r, 20));
-  if (!run.completed || JSON.stringify(run.final) !== JSON.stringify(expected) || run.frames < 2) throw Error('Visualizer Start failed: ' + key + ': ' + statusEl.textContent);
- }
- return true;
-};
-</script></body>
+  <script>
+    window.__montyCheckControls = async () => {
+      await templatesReady;
+      sizeSlider.value = '8';
+      speedSlider.value = String(speedMap.length - 1);
+      speedSlider.dispatchEvent(new Event('input'));
+      document.getElementById('descending').checked = true;
+      const expected = [1, 2, 3, 4, 5, 6, 7, 8];
+      for (const key of Object.keys(algoTemplates)) {
+        document.querySelector(`[data-algo="${key}"]`).click();
+        const previousRun = activeRun;
+        startBtn.click();
+        const run = activeRun;
+        if (!run || run === previousRun) throw Error('Visualizer Start was not accepted: ' + key);
+        const until = Date.now() + 120000;
+        while (!run.completed && Date.now() < until && !statusEl.className.includes('err')) {
+          await new Promise(r => setTimeout(r, 20));
+        }
+        if (!run.completed || JSON.stringify(run.final) !== JSON.stringify(expected) || run.frames < 2) {
+          throw Error('Visualizer Start failed: ' + key + ': ' + statusEl.textContent);
+        }
+      }
+      return true;
+    };
+  </script>
+</body>
 </html>

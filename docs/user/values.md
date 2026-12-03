@@ -6,7 +6,7 @@ and subtype matching when Python type distinctions matter.
 
 ## Convert data and inspect results
 
-Follows [`07_all_values.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/07_all_values.dart).
+Follows [`07_all_values.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/07_all_values.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -53,6 +53,7 @@ remain a Python float on dart2js.
 |---|---|---|
 | `None`, bool, int within ±2^53, float, str | `MontyNone`, `MontyBool`, `MontyInt`, `MontyFloat`, `MontyString` | `dartValue` returns a Dart primitive |
 | int beyond ±2^53 | `MontyBigInt` | `value` is a `BigInt` |
+| decimal.Decimal | `MontyDecimal` | `value` retains the exact decimal text and `dartValue` returns the wrapper |
 | bytes | `MontyBytes` | `value` is a `Uint8List` of byte values |
 | list, tuple, set, frozenset | `MontyList`, `MontyTuple`, `MontySet`, `MontyFrozenSet` | `items` retains typed elements |
 | dict | `MontyDict` | `pairs` retains insertion order and non-string keys |
@@ -66,9 +67,12 @@ project as tagged maps or retain their wrapper. Pass the original
 `MontyValue` back to Python. `fromDart` rejects tagged maps from these
 projections. Use `MontyBigInt` explicitly for a Dart `BigInt`.
 
+`MontyDecimal('1.25')` validates decimal text without rounding or rewriting
+it. Its `value` preserves scale, sign and NaN payload.
+
 ## Read Python class instances
 
-Follows [`10_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/10_dataclasses.dart).
+Follows [`10_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/10_dataclasses.dart).
 A Python instance arrives as `MontyClassProxy`. Its `classType` identifies
 the class, `id` identifies the instance, and `attrs` contains its
 attributes. Construct application objects explicitly.
@@ -111,7 +115,7 @@ register Dart methods with Python.
 
 ## Expose a Dart object
 
-Follows [`20_host_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/20_host_dataclasses.dart).
+Follows [`20_host_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/20_host_dataclasses.dart).
 `HostClass` declares fields, properties, methods, and construction.
 `ClassType` and `ClassInstance` expose only the members allowed by their
 policies. These wrappers grant access to live Dart objects.
@@ -193,8 +197,7 @@ on access. The method policy permits `birthday`, and `init: true` permits
 construction through the class wrapper. A returned registered instance
 resolves to the same wrapper and Dart object.
 
-Upstream monty 1.3.0 sets the Python side of these references, and this
-package passes it through:
+These identity rules follow the cited upstream monty 1.3.0 implementations:
 
 - Each import of a host instance creates a new Python object. Repeated
   references within one import share identity, so `is` holds within one

@@ -331,6 +331,7 @@ bool? _scalarTruth(MontyValue? arg) => switch (arg) {
   MontyInt(:final value) => value != 0,
   MontyBigInt(:final value) => value != BigInt.zero,
   MontyFloat(:final value) => value != 0.0,
+  MontyDecimal() => arg != const MontyInt(0),
   _ => null,
 };
 

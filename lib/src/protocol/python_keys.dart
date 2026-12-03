@@ -2,11 +2,11 @@
 ///
 /// Upstream builds each dict and set with Python's own constructors, so keys
 /// that Python counts as equal collapse: `{1: 'a', True: 'b', 1.0: 'c'}` is
-/// one entry, the first key with the last value. That equality is not
-/// `MontyValue`'s `==` (which says `MontyInt(1) != MontyFloat(1.0)`), so it
-/// is computed here, from the nodes themselves:
+/// one entry, the first key with the last value. Numeric keys use
+/// `MontyValue` equality, with NaNs handled by node identity:
 ///
-/// - numbers compare by value across `bool`, `int`, `float` and `complex`
+/// - numbers compare by value across `bool`, `int`, `float`, `Decimal`
+///   and `complex`
 ///   (with a zero imaginary part);
 /// - a NaN, an exception and a file handle are equal only to themselves:
 ///   to the same node;
@@ -32,6 +32,7 @@ import 'package:collection/collection.dart';
 import 'package:dart_monty/src/protocol/arena_nodes.dart';
 import 'package:dart_monty/src/protocol/proto/monty/v1/monty.pb.dart' as pb;
 import 'package:dart_monty/src/protocol/python_rules.dart';
+import 'package:dart_monty/src/protocol/values/monty_value.dart';
 import 'package:dart_monty/src/protocol/wire_scalars.dart';
 
 /// Python keys for one arena's nodes.
@@ -47,6 +48,7 @@ final class PythonKeys {
   final Map<int, Object> _memo = {};
   final Map<String, int> _interned = {};
   final Map<Object, int> _objects = {};
+  final Map<MontyValue, int> _numericKeys = {};
 
   /// The interned key of node [index], whose index the arena has checked.
   ///
@@ -78,8 +80,8 @@ final class PythonKeys {
 
     final key = _memo[index];
     if (key is int) return key;
-    final type = key is _Unhashable ? key.type : '$key';
-    throw FormatException("TypeError: unhashable type: '$type'");
+    if (key is _Unhashable) throw FormatException(key.message);
+    throw StateError('missing key for node $index');
   }
 
   /// The members a node's key is built from.
@@ -99,6 +101,8 @@ final class PythonKeys {
       return _objects.putIfAbsent(object, () => _intern('#${_objects.length}'));
     }
     final node = _nodeAt(i);
+    final numeric = _numericKey(node, _numericKeys, _intern);
+    if (numeric != null) return numeric;
     final signature = (_signatures[node.whichKind()] ?? _unchecked)(
       node,
       memberKeys.whereType<int>().toList(),
@@ -126,11 +130,9 @@ _signatures = {
   pb.MontyNode_Kind.none: (_, _) => 'N',
   pb.MontyNode_Kind.ellipsis: (_, _) => 'E',
   pb.MontyNode_Kind.notImplemented: (_, _) => 'I',
-  pb.MontyNode_Kind.boolean: (n, _) => n.boolean ? 'n1' : 'n0',
-  pb.MontyNode_Kind.int_5: (n, _) => 'n${intOfNode(n)}',
-  pb.MontyNode_Kind.bigint: (n, _) => 'n${bigIntOfNode(n.bigint)}',
-  pb.MontyNode_Kind.float: (n, _) => _number(floatOfNode(n)),
-  pb.MontyNode_Kind.complex: (n, _) => _complex(n.complex),
+  pb.MontyNode_Kind.float: (_, _) => null,
+  pb.MontyNode_Kind.complex: (_, _) => null,
+  pb.MontyNode_Kind.decimal: (_, _) => null,
   pb.MontyNode_Kind.str: (n, _) => 's${n.str}',
   pb.MontyNode_Kind.function: (n, _) => 's${n.function.name}',
   pb.MontyNode_Kind.repr: (n, _) => 's${n.repr}',
@@ -152,43 +154,25 @@ _signatures = {
   // function `type` is the type `type`.
   pb.MontyNode_Kind.type: (n, _) => n.type.origin == originBuiltin
       ? 'B${n.type.name}'
-      : const _Unhashable('MontyClassTypeProxy'),
+      : const _Unhashable("TypeError: unhashable type: 'MontyClassTypeProxy'"),
   pb.MontyNode_Kind.builtinFunction: (n, _) => 'B${n.builtinFunction}',
   pb.MontyNode_Kind.exception: (_, _) => null,
   pb.MontyNode_Kind.fileHandle: (_, _) => null,
   pb.MontyNode_Kind.classInstance: (_, _) =>
-      const _Unhashable('MontyClassProxy'),
+      const _Unhashable("TypeError: unhashable type: 'MontyClassProxy'"),
   // A module is a dict of its own, as upstream's `ExternalModule` is: it
   // cannot be a key or a member.
-  pb.MontyNode_Kind.module: (_, _) => const _Unhashable('ExternalModule'),
-  pb.MontyNode_Kind.list: (_, _) => const _Unhashable('list'),
-  pb.MontyNode_Kind.dict: (_, _) => const _Unhashable('dict'),
-  pb.MontyNode_Kind.set: (_, _) => const _Unhashable('set'),
+  pb.MontyNode_Kind.module: (_, _) =>
+      const _Unhashable("TypeError: unhashable type: 'ExternalModule'"),
+  pb.MontyNode_Kind.list: (_, _) =>
+      const _Unhashable("TypeError: unhashable type: 'list'"),
+  pb.MontyNode_Kind.dict: (_, _) =>
+      const _Unhashable("TypeError: unhashable type: 'dict'"),
+  pb.MontyNode_Kind.set: (_, _) =>
+      const _Unhashable("TypeError: unhashable type: 'set'"),
 };
 
 Never _unchecked(pb.MontyNode n, List<int> _) => throw StateError('$n');
-
-/// A float's numeric signature, shared with an equal int; null for NaN,
-/// which is equal only to itself.
-String? _number(double v) {
-  if (v.isNaN) return null;
-  if (v.isInfinite) return v > 0 ? 'n+inf' : 'n-inf';
-  if (v == v.truncateToDouble()) return 'n${BigInt.from(v)}';
-
-  return 'x${doubleToBits(v).toHexString()}';
-}
-
-/// A complex number's signature: its real part's when the imaginary part is
-/// zero, as `complex(1, 0) == 1`; null when a part is NaN.
-String? _complex(pb.Complex c) {
-  final real = _number(bitsToDouble(c.real));
-  final imag = bitsToDouble(c.imag);
-  if (imag == 0) return real;
-  final imagKey = _number(imag);
-  if (real == null || imagKey == null) return null;
-
-  return 'c$real|$imagKey';
-}
 
 int _ordinal(pb.Date d) => ordinalDay(d.year, d.month, d.day);
 
@@ -211,9 +195,44 @@ String _time(pb.Time t) {
   return 'ha${seconds - t.offsetSeconds},${t.microsecond}';
 }
 
-/// A value Python cannot hash, by its type's name.
+/// Python's refusal to hash a value.
 final class _Unhashable {
-  const _Unhashable(this.type);
+  const _Unhashable(this.message);
 
-  final String type;
+  final String message;
+}
+
+Object? _numericKey(
+  pb.MontyNode node,
+  Map<MontyValue, int> keys,
+  int Function(String) intern,
+) {
+  final numeric = _numeric(node);
+  if (numeric is! MontyValue) return numeric;
+
+  return keys.putIfAbsent(numeric, () => intern('n#${keys.length}'));
+}
+
+Object? _numeric(pb.MontyNode node) => switch (node.whichKind()) {
+  pb.MontyNode_Kind.boolean => MontyBool(node.boolean),
+  pb.MontyNode_Kind.int_5 => MontyBigInt(intOfNode(node)),
+  pb.MontyNode_Kind.bigint => MontyBigInt(bigIntOfNode(node.bigint)),
+  pb.MontyNode_Kind.float when !floatOfNode(node).isNaN => montyFloatOf(node),
+  pb.MontyNode_Kind.complex
+      when !bitsToDouble(node.complex.real).isNaN &&
+          !bitsToDouble(node.complex.imag).isNaN =>
+    montyComplexOf(node),
+  pb.MontyNode_Kind.decimal => _decimalKey(node.decimal),
+  _ => null,
+};
+
+Object? _decimalKey(String text) {
+  final literal = decimalLiteral(
+    text,
+  ).toLowerCase().replaceFirst(RegExp('^[+-]'), '');
+  final value = MontyDecimal(text);
+  if (literal.startsWith('snan')) {
+    return const _Unhashable('TypeError: Cannot hash a signaling NaN value');
+  }
+  return literal.startsWith('nan') ? null : value;
 }

@@ -619,6 +619,7 @@ String _typeName(Object? value) => switch (value) {
   ClassInstance(:final classType) => classType.value.name,
   MontyInt() || MontyBigInt() => 'int',
   MontyFloat() => 'float',
+  MontyDecimal() => 'decimal.Decimal',
   MontyString() => 'str',
   MontyBool() => 'bool',
   MontyNone() || null => 'NoneType',
@@ -629,8 +630,9 @@ String _otherTypeName(Object value) => switch (value) {
   MontyList() => 'list',
   MontyTuple() => 'tuple',
   MontyDict() => 'dict',
+  MontySet() => 'set',
   ClassType() => 'type',
-  _ => '${value.runtimeType}',
+  _ => 'object',
 };
 
 /// [value], a function held by attribute [name] named after it, so it

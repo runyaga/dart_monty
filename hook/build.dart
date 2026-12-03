@@ -18,11 +18,27 @@ Future<void> runBuild(
   List<String> args, {
   WorkerManifest? manifest,
   Map<String, String>? environment,
+  @visibleForTesting
+  Future<WorkerInstall> Function(WorkerInstallRequest)? installWorkerForTesting,
+  @visibleForTesting
+  Future<void> Function({
+    required File source,
+    required File destination,
+    required WorkerArtifact artifact,
+  })?
+  copyLibraryForTesting,
 }) async {
   final workerManifest = manifest ?? bundledWorkerManifest;
   await build(args, (input, output) async {
     if (!input.config.buildCodeAssets) return;
-    await _installWasmHost(input, output, workerManifest, environment);
+    await _installWasmHost(
+      input,
+      output,
+      workerManifest,
+      environment,
+      installWorkerForTesting,
+      copyLibraryForTesting,
+    );
     final prebuiltLibrary = await _installPrebuilt(
       input,
       output,
@@ -62,6 +78,13 @@ Future<void> _installWasmHost(
   BuildOutputBuilder output,
   WorkerManifest manifest,
   Map<String, String>? environment,
+  Future<WorkerInstall> Function(WorkerInstallRequest)? installWorkerForTesting,
+  Future<void> Function({
+    required File source,
+    required File destination,
+    required WorkerArtifact artifact,
+  })?
+  copyLibraryForTesting,
 ) async {
   if (!_wantsLibrary(input.userDefines['build_wasm_host'], 'build_wasm_host')) {
     return;
@@ -72,9 +95,22 @@ Future<void> _installWasmHost(
     code.targetArchitecture.toString(),
   );
   final host = manifest.wasmHosts[target];
-  if (host == null) return;
+  if (host == null) {
+    throw StateError(
+      'dart_monty: build_wasm_host is enabled, but no prebuilt wasm host '
+      'is published for $target in this release.',
+    );
+  }
   _declareManifestDependency(input, output);
+  var archiveUrl = Uri.parse('<unavailable>');
   try {
+    final mirrorOverride = _workerMirror(input);
+    archiveUrl = workerArchiveUrl(
+      manifest: manifest,
+      target: target,
+      artifact: host.library,
+      mirrorOverride: mirrorOverride,
+    );
     await _installPrebuiltLibrary(
       input,
       output,
@@ -82,15 +118,19 @@ Future<void> _installWasmHost(
         target: target,
         arch: code.targetArchitecture,
         cacheRoot: workerCacheRoot(environment: environment),
-        mirrorOverride: _workerMirror(input),
+        mirrorOverride: mirrorOverride,
       ),
       library: host.library,
       manifest: manifest,
       assetName: 'src/transport/wasm_channel_factory.dart',
+      installLabel: 'wasm host',
+      installWorkerForTesting: installWorkerForTesting,
+      copyLibraryForTesting: copyLibraryForTesting,
     );
   } on Object catch (error) {
     throw StateError(
-      'dart_monty: wasm host install for $target failed: $error',
+      'dart_monty: wasm host install for $target from $archiveUrl failed: '
+      '${_withoutTrailingPeriods(error)}.',
     );
   }
 }
@@ -110,6 +150,7 @@ Future<bool> _installPrebuilt(
   _declareManifestDependency(input, output);
   var root = '<unavailable>';
   var workerUrl = Uri.parse('<unavailable>');
+  var artifactName = 'worker';
   try {
     final override = _workerMirror(input);
     root = workerCacheRoot(environment: environment);
@@ -128,6 +169,17 @@ Future<bool> _installPrebuilt(
     );
     _logInstall(worker);
 
+    final library = manifestTarget.library;
+    if (_wantsWorker(input) && library != null) {
+      artifactName = 'worker library';
+      workerUrl = workerArchiveUrl(
+        manifest: manifest,
+        target: targetData.target,
+        artifact: library,
+        mirrorOverride: override,
+      );
+    }
+
     return await _installLibraryIfWanted(
       input,
       output,
@@ -138,9 +190,10 @@ Future<bool> _installPrebuilt(
     );
   } on Object catch (error) {
     throw StateError(
-      'dart_monty: prebuilt worker install for ${targetData.target} '
+      'dart_monty: prebuilt $artifactName install for ${targetData.target} '
       'from $workerUrl '
-      'into $root failed: $error. Check the release asset, grant write access '
+      'into $root failed: ${_withoutTrailingPeriods(error)}. '
+      'Check the release asset, grant write access '
       'or set HOME, or configure worker_mirror.',
     );
   }
@@ -220,6 +273,14 @@ Future<void> _installPrebuiltLibrary(
   required WorkerArtifact library,
   required WorkerManifest manifest,
   String assetName = 'src/transport/worker/self_relaunch.dart',
+  String installLabel = 'worker library',
+  Future<WorkerInstall> Function(WorkerInstallRequest)? installWorkerForTesting,
+  Future<void> Function({
+    required File source,
+    required File destination,
+    required WorkerArtifact artifact,
+  })?
+  copyLibraryForTesting,
 }) async {
   final libraryUrl = workerArchiveUrl(
     manifest: manifest,
@@ -227,14 +288,24 @@ Future<void> _installPrebuiltLibrary(
     artifact: library,
     mirrorOverride: installation.mirrorOverride,
   );
-  final installedLibrary = await _installArtifact(
-    library,
-    installation.cacheRoot,
-    libraryUrl,
-    manifest.version,
+  final request = WorkerInstallRequest(
+    artifact: library,
+    cacheRoot: installation.cacheRoot,
+    archiveUrl: libraryUrl,
+    manifestVersion: manifest.version,
   );
-  _logInstall(installedLibrary);
-  await _copyLibraryAsset(input, output, installedLibrary, library, assetName);
+  final installedLibrary = installWorkerForTesting == null
+      ? await installWorker(request)
+      : await installWorkerForTesting(request);
+  _logInstall(installedLibrary, artifactName: installLabel);
+  await _copyLibraryAsset(
+    input,
+    output,
+    installedLibrary,
+    library,
+    assetName,
+    copyLibraryForTesting,
+  );
 }
 
 Future<void> _copyLibraryAsset(
@@ -243,17 +314,32 @@ Future<void> _copyLibraryAsset(
   WorkerInstall installedLibrary,
   WorkerArtifact library,
   String assetName,
+  Future<void> Function({
+    required File source,
+    required File destination,
+    required WorkerArtifact artifact,
+  })?
+  copyLibraryForTesting,
 ) async {
   final outputFile = File.fromUri(
     input.outputDirectoryShared.resolve(
       '${input.config.code.targetArchitecture}/${library.file}',
     ),
   );
-  await copyVerifiedLibrary(
-    source: File(installedLibrary.path),
-    destination: outputFile,
-    artifact: library,
-  );
+  final source = File(installedLibrary.path);
+  if (copyLibraryForTesting == null) {
+    await copyVerifiedLibrary(
+      source: source,
+      destination: outputFile,
+      artifact: library,
+    );
+  } else {
+    await copyLibraryForTesting(
+      source: source,
+      destination: outputFile,
+      artifact: library,
+    );
+  }
   await verifyWorkerFile(outputFile, library);
   output.assets.code.add(
     CodeAsset(
@@ -277,10 +363,13 @@ String? _workerMirror(BuildInput input) {
 }
 
 /// Logs one concise result for one worker cache installation.
-void _logInstall(WorkerInstall install) {
+void _logInstall(WorkerInstall install, {String artifactName = 'worker'}) {
   final outcome = install.alreadyInstalled ? 'already installed' : 'installed';
-  stderr.writeln('dart_monty: worker $outcome at ${install.path}');
+  stderr.writeln('dart_monty: $artifactName $outcome at ${install.path}');
 }
+
+String _withoutTrailingPeriods(Object error) =>
+    error.toString().replaceFirst(RegExp(r'\.+$'), '');
 
 /// The root package's opt-in to the worker cdylib, from its pubspec:
 ///
@@ -376,13 +465,7 @@ Future<void> _cargoBuildLib(
   }
   final result = await Process.run(
     'cargo',
-    [
-      'build',
-      '--locked',
-      '--release',
-      '--lib',
-      ...targetArgs,
-    ],
+    ['build', '--locked', '--release', '--lib', ...targetArgs],
     workingDirectory: Directory.fromUri(workerDir).path,
     environment: cargoEnvironment(Platform.environment, triple),
     includeParentEnvironment: false,

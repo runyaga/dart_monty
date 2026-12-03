@@ -15,7 +15,7 @@ fail immediately until the suspension receives an answer.
 
 ## Sequence dependent feeds
 
-Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/02_stateful.dart).
+Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/02_stateful.dart).
 Await each feed before submitting dependent code, including feeds with host
 callbacks.
 
@@ -36,7 +36,7 @@ can suspend.
 
 ## Answer a suspension before submitting more code
 
-Follows [`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/04_session.dart).
+Follows [`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/04_session.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -63,7 +63,7 @@ callback that uses a separate checkout with explicit pool capacity.
 ## Close owned resources
 
 The same ownership pattern appears in
-[`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/01_one_shot.dart).
+[`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/01_one_shot.dart).
 `withSession` closes its session after the callback settles. `withPool`
 closes its pool. Pool close refuses new checkouts and closes idle workers.
 Checked-out sessions remain the caller's responsibility.

@@ -10,15 +10,15 @@ Or add to `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  dart_monty: ^0.130.0
+  dart_monty: ^0.140.0
 ```
 
-`dart_monty` 0.130.0 targets upstream pydantic/monty 1.3.0.
+`dart_monty` 0.140.0 targets upstream pydantic/monty 1.4.0.
 
 Run `dart pub get` after editing `pubspec.yaml`.
 
 Import `package:dart_monty/dart_monty.dart` for the supported API. The
-[export list](https://github.com/runyaga/dart_monty/blob/v0.130.0/lib/dart_monty.dart)
+[export list](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/lib/dart_monty.dart)
 contains the application declarations.
 
 Continue with [Run Python from Dart](getting-started.md).
@@ -40,7 +40,9 @@ See [native worker provisioning](../native-worker.md#worker-selection) for
 an explicit-location example and repository build instructions.
 
 Published packages omit the repository worker-build script. Native mounts
-also need the mount library. See [Deployment](deployment.md#native-assets).
+also need the mount library. Set `build_worker: true` under
+`hooks.user_defines.dart_monty` in the root `pubspec.yaml` to install the
+verified prebuilt library. See [Deployment](deployment.md#native-assets).
 
 ### iOS
 

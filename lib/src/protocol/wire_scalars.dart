@@ -96,7 +96,7 @@ final Int64 _pythonNan = Int64.fromInts(0x7ff80000, 0);
 pb.MontyNode montyFloatNode(MontyFloat value) => pb.MontyNode(
   float: value.value.isNaN
       ? _nanBits[value] ?? _pythonNan
-      : doubleToBits(value.value),
+      : _doubleToBits(value.value),
 );
 
 /// The wire bits of each NaN part [montyComplexOf] decoded, for
@@ -119,7 +119,7 @@ MontyComplex montyComplexOf(pb.MontyNode node) {
 pb.MontyNode montyComplexNode(MontyComplex value) {
   final kept = _complexNanBits[value];
   Int64 bits(double part, Int64? arrived) =>
-      part.isNaN ? arrived ?? _pythonNan : doubleToBits(part);
+      part.isNaN ? arrived ?? _pythonNan : _doubleToBits(part);
 
   return pb.MontyNode(
     complex: pb.Complex(
@@ -142,7 +142,7 @@ Int64 _zigzagEncode(Int64 value) => (value << 1) ^ (value >> 63);
 Int64 _zigzagDecode(Int64 raw) => raw.shiftRightUnsigned(1) ^ -(raw & 1);
 
 /// [value]'s IEEE 754 bits.
-Int64 doubleToBits(double value) {
+Int64 _doubleToBits(double value) {
   final data = ByteData(8)..setFloat64(0, value);
 
   return Int64.fromInts(data.getUint32(0), data.getUint32(4));

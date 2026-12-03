@@ -9,6 +9,7 @@ import 'package:dart_monty/src/protocol/monty_snapshot.dart'
     show ExternalException;
 import 'package:dart_monty/src/protocol/python_rules.dart'
     show
+        decimalLiteral,
         hasUnpairedSurrogate,
         isValidIdentifier,
         moduleNameError,
@@ -22,6 +23,7 @@ import 'package:meta/meta.dart';
 part 'host_class.dart';
 part 'monty_value_collections.dart';
 part 'monty_value_datetime.dart';
+part 'monty_value_decimal.dart';
 part 'monty_value_graph.dart';
 part 'monty_value_scalars.dart';
 part 'monty_value_structured.dart';
@@ -68,32 +70,31 @@ Future<MontyValue> _laterFromDart(
 /// ```
 ///
 /// Equality is Python's: the numeric classes ([MontyBool], [MontyInt],
-/// [MontyBigInt], [MontyFloat], [MontyComplex]) compare and hash as Python's
-/// numbers do, so `MontyBool(true) == MontyInt(1)`.
+/// [MontyBigInt], [MontyFloat], [MontyDecimal] and [MontyComplex]) compare
+/// and hash as Python's numbers do, so `MontyBool(true) == MontyInt(1)`.
+/// [MontyDecimal] documents its NaN and signaling-NaN equality exceptions.
 sealed class MontyValue {
   const MontyValue();
 
   /// Converts a native Dart value into the appropriate [MontyValue] subclass.
   ///
-  /// Handles:
-  /// - `MontyValue` instances (passed through)
-  /// - `null`, `bool`, `int`, `double`, `String`
-  /// - `DateTime` (→ an aware [MontyDateTime] at its instant, to the
-  ///   microsecond, with its UTC offset: zero for a UTC `DateTime`)
-  /// - `Uint8List` (→ [MontyBytes])
-  /// - `List` (elements recursively converted)
-  /// - `Map` (keys and values recursively converted)
+  /// Passes through [MontyValue] instances. Converts `null`, `bool`, `int`,
+  /// `double`, `String`, [BigInt] (including values that fit in `int`),
+  /// and [Uint8List] to their corresponding values. [Duration] becomes a
+  /// normalized [MontyTimeDelta]. [DateTime] becomes an aware [MontyDateTime]
+  /// at its instant and microsecond, with zero offset for UTC values.
+  /// Converts `List`, `Map`, and [Set] members recursively. Sets require
+  /// members that are hashable in Python.
   ///
   /// `-0.0` and the infinities become [MontyFloat] on every backend. Other
   /// integral doubles are ambiguous on dart2js, where they pass `is int`.
   /// Pass a [MontyFloat] when the type matters there.
   ///
-  /// The conversion does not recurse, so nesting depth is not limited by the
-  /// stack. A `List` or `Map` reached twice becomes one value, shared in the
-  /// result. One that contains itself is an [ArgumentError].
-  /// The map that a typed wrapper's `dartValue` returns is an [ArgumentError]:
-  /// pass the [MontyValue] itself. A map built by the caller is a dict,
-  /// whatever its keys.
+  /// The walk is iterative, preserves shared containers, and rejects cycles
+  /// with [ArgumentError]. A [Duration] outside Python's
+  /// -999999999..999999999 day range also throws [ArgumentError]. A map
+  /// returned by a typed wrapper's `dartValue` is rejected; pass the wrapper
+  /// itself. A map built by the caller becomes a dict, whatever its keys.
   factory MontyValue.fromDart(Object? value) =>
       _MontyValueGraph.fromDart(value);
 

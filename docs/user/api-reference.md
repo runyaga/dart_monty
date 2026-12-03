@@ -19,7 +19,7 @@ raise `MontyBackendException` before acquisition. See
 
 ## Bound execution and set OS defaults
 
-Follows [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/09_session_settings.dart).
+Follows [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/09_session_settings.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -73,7 +73,7 @@ See [failure handling](../deep-dives/error-hierarchy.md) before retrying work.
 
 ## Type-check feeds
 
-Follows [`13_type_check.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/13_type_check.dart).
+Follows [`13_type_check.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/13_type_check.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -127,7 +127,7 @@ See [host module stubs](../reference/host-modules.md) for imports.
 
 ## Capture Python output
 
-Follows [`11_print_callback.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/11_print_callback.dart).
+Follows [`11_print_callback.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/11_print_callback.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';

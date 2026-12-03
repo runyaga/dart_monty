@@ -43,6 +43,7 @@ MontyComplex
 MontyCrashedError
 MontyDate
 MontyDateTime
+MontyDecimal
 MontyDict
 MontyEllipsis
 MontyError
@@ -577,6 +578,13 @@ final class MontyDateTime extends MontyValue
   MontyDateTime.timeZoneName: final field String?
   MontyDateTime.toString: method() -> String
   MontyDateTime.year: final field int
+final class MontyDecimal extends MontyValue
+  MontyDecimal.==: operator(Object other) -> bool
+  MontyDecimal.dartValue: getter -> MontyDecimal
+  MontyDecimal.hashCode: getter -> int
+  MontyDecimal.new: constructor(String value)
+  MontyDecimal.toString: method() -> String
+  MontyDecimal.value: final field String
 final class MontyDict extends MontyValue
   MontyDict.==: operator(Object other) -> bool
   MontyDict.dartValue: getter -> Object?
@@ -747,6 +755,7 @@ sealed class MontyValue
   MontyValue: permits final class MontyComplex extends MontyValue
   MontyValue: permits final class MontyDate extends MontyValue
   MontyValue: permits final class MontyDateTime extends MontyValue
+  MontyValue: permits final class MontyDecimal extends MontyValue
   MontyValue: permits final class MontyDict extends MontyValue
   MontyValue: permits final class MontyEllipsis extends MontyValue
   MontyValue: permits final class MontyExceptionValue extends MontyValue

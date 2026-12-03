@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dart_monty — Break-the-Sandbox &amp; Parallel Worker Pool</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body class="dm-shell" data-page="sandbox">
+  <div id="site-nav"></div>
+  <main class="dm-container dm-stack">
+    <section class="dm-page-head">
+      <div>
+        <h1>Break-the-Sandbox Lab &amp; 4-Worker Parallel Pool</h1>
+        <p>Throw hostile Python at Monty's Rust resource limits (memory, recursion depth, execution time, forbidden imports) and watch the pool recover immediately — then fan out 4 parallel Web Workers with fault isolation.</p>
+      </div>
+      <div class="dm-pills">
+        <span class="dm-pill accent" id="sb-status">Booting 4-worker pool...</span>
+        <span class="dm-pill ok" id="sb-recovery">Pool health: —</span>
+      </div>
+    </section>
+
+    <section class="dm-grid-split">
+      <div class="dm-card">
+        <div class="dm-card-head">
+          <span class="dm-card-title">1. Try to Break the Sandbox</span>
+          <button class="dm-btn primary sm" id="sb-run" disabled>Run Under Limits</button>
+        </div>
+        <div class="dm-card-body dm-stack">
+          <div class="dm-row">
+            <button class="dm-btn danger sm" data-attack="loop">Infinite Loop</button>
+            <button class="dm-btn danger sm" data-attack="memory">Memory Bomb</button>
+            <button class="dm-btn danger sm" data-attack="recursion">Stack Overflow</button>
+            <button class="dm-btn warn sm" data-attack="import">Forbidden Import</button>
+            <button class="dm-btn warn sm" data-attack="escape">VFS Escape</button>
+            <button class="dm-btn success sm" data-attack="safe">Safe Workload</button>
+          </div>
+          <textarea class="dm-code" id="sb-code" rows="7" spellcheck="false"># Try to blow past the heap memory cap
+bomb = [0] * 500000
+len(bomb)</textarea>
+          <pre class="dm-pre" id="sb-output">Pick an attack payload or write your own, then click "Run Under Limits".</pre>
+        </div>
+      </div>
+
+      <div class="dm-card">
+        <div class="dm-card-head"><span class="dm-card-title">Live Resource Limits</span></div>
+        <div class="dm-card-body dm-stack">
+          <label class="dm-stack" style="gap:4px;">
+            <span class="dm-row" style="justify-content:space-between;"><span>Max Memory (KB)</span><strong class="dm-mono" id="val-mem">256 KB</strong></span>
+            <input type="range" id="lim-mem" min="64" max="4096" step="64" value="256">
+          </label>
+          <label class="dm-stack" style="gap:4px;">
+            <span class="dm-row" style="justify-content:space-between;"><span>Max Recursion Depth</span><strong class="dm-mono" id="val-rec">40</strong></span>
+            <input type="range" id="lim-rec" min="10" max="200" step="10" value="40">
+          </label>
+          <label class="dm-stack" style="gap:4px;">
+            <span class="dm-row" style="justify-content:space-between;"><span>Feed Timeout (ms)</span><strong class="dm-mono" id="val-ms">400 ms</strong></span>
+            <input type="range" id="lim-ms" min="100" max="2000" step="100" value="400">
+          </label>
+          <div class="dm-pills">
+            <span class="dm-pill" id="sb-errtype">Outcome: —</span>
+            <span class="dm-pill" id="sb-dur">Wall time: —</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="dm-card">
+      <div class="dm-card-head">
+        <span class="dm-card-title">2. 4-Worker Parallel Monte Carlo Pi Pool + Fault Isolation</span>
+        <div class="dm-row">
+          <button class="dm-btn primary sm" id="pool-clean" disabled>Run 4 Clean Workers</button>
+          <button class="dm-btn danger sm" id="pool-poison" disabled>Run 4 Workers (Poison Worker #2)</button>
+        </div>
+      </div>
+      <div class="dm-card-body dm-stack">
+        <div class="dm-worker-grid" id="worker-grid">
+          <div class="dm-worker-card" id="w-1"><strong>Worker #1</strong><div>Idle</div></div>
+          <div class="dm-worker-card" id="w-2"><strong>Worker #2</strong><div>Idle</div></div>
+          <div class="dm-worker-card" id="w-3"><strong>Worker #3</strong><div>Idle</div></div>
+          <div class="dm-worker-card" id="w-4"><strong>Worker #4</strong><div>Idle</div></div>
+        </div>
+        <div class="dm-pills">
+          <span class="dm-pill accent" id="pool-summary">Dispatch a 4-worker batch to observe concurrent execution and fault isolation.</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const ATTACKS = {
+      loop: 'while True:\n    pass',
+      memory: '# Try to blow past the heap memory cap\nbomb = [0] * 500000\nlen(bomb)',
+      recursion: 'def dive(n):\n    return dive(n + 1)\ndive(0)',
+      import: 'import subprocess\nsubprocess.run(["ls"])',
+      escape: 'open("../../etc/passwd").read()',
+      safe: 'sum(i * i for i in range(1, 500))',
+    };
+
+    const statusEl = document.getElementById('sb-status');
+    const recoveryEl = document.getElementById('sb-recovery');
+    const runBtn = document.getElementById('sb-run');
+    const codeEl = document.getElementById('sb-code');
+    const outEl = document.getElementById('sb-output');
+    const errTypeEl = document.getElementById('sb-errtype');
+    const durEl = document.getElementById('sb-dur');
+    const memSlider = document.getElementById('lim-mem');
+    const recSlider = document.getElementById('lim-rec');
+    const msSlider = document.getElementById('lim-ms');
+    const poolCleanBtn = document.getElementById('pool-clean');
+    const poolPoisonBtn = document.getElementById('pool-poison');
+    const poolSummary = document.getElementById('pool-summary');
+
+    memSlider.oninput = () => document.getElementById('val-mem').textContent = memSlider.value + ' KB';
+    recSlider.oninput = () => document.getElementById('val-rec').textContent = recSlider.value;
+    msSlider.oninput = () => document.getElementById('val-ms').textContent = msSlider.value + ' ms';
+
+    for (const btn of document.querySelectorAll('[data-attack]')) {
+      btn.addEventListener('click', () => {
+        codeEl.value = ATTACKS[btn.dataset.attack];
+        runBounded();
+      });
+    }
+
+    async function runBounded() {
+      runBtn.disabled = true;
+      try {
+        const res = JSON.parse(await window.SandboxDemo.runBounded(JSON.stringify({
+          code: codeEl.value,
+          maxMemoryKb: Number(memSlider.value),
+          maxRecursionDepth: Number(recSlider.value),
+          maxFeedMs: Number(msSlider.value),
+          maxSuspensions: 100,
+        })));
+        durEl.textContent = `Wall time: ${res.durationMs.toFixed(1)} ms`;
+        recoveryEl.textContent = res.poolHealthy
+          ? `Pool recovered in ${res.recoveryMs.toFixed(1)} ms`
+          : 'Pool unhealthy';
+        recoveryEl.className = res.poolHealthy ? 'dm-pill ok' : 'dm-pill err';
+        if (res.ok) {
+          outEl.className = 'dm-pre ok';
+          outEl.textContent = '=> ' + JSON.stringify(res.value);
+          errTypeEl.textContent = 'Outcome: Completed';
+          errTypeEl.className = 'dm-pill ok';
+        } else {
+          outEl.className = 'dm-pre err';
+          outEl.textContent = `BLOCKED BY SANDBOX\n${res.error}`;
+          errTypeEl.textContent = `Stopped: ${res.errorType || 'Error'}`;
+          errTypeEl.className = 'dm-pill err';
+        }
+        return res;
+      } finally {
+        runBtn.disabled = false;
+      }
+    }
+
+    async function runPoolBatch(poisonWorker2) {
+      poolCleanBtn.disabled = true;
+      poolPoisonBtn.disabled = true;
+      for (let i = 1; i <= 4; i++) {
+        const card = document.getElementById('w-' + i);
+        card.className = 'dm-worker-card busy';
+        card.innerHTML = `<strong>Worker #${i}</strong><div>Running...</div>`;
+      }
+      try {
+        const res = JSON.parse(await window.SandboxDemo.runPoolBatch(JSON.stringify({
+          poisonWorker2,
+          samples: 12000,
+        })));
+        for (const w of res.workers) {
+          const card = document.getElementById('w-' + w.slot);
+          if (w.ok) {
+            card.className = 'dm-worker-card done';
+            card.innerHTML = `<strong>Worker #${w.slot}</strong><div>pi ≈ ${w.value.pi}</div><div>${w.durationMs.toFixed(1)} ms</div>`;
+          } else {
+            card.className = 'dm-worker-card poison';
+            card.innerHTML = `<strong>Worker #${w.slot} (ISOLATED)</strong><div>${w.errorType || 'Error'}</div><div>${w.durationMs.toFixed(1)} ms</div>`;
+          }
+        }
+        poolSummary.className = poisonWorker2 ? 'dm-pill warn' : 'dm-pill ok';
+        poolSummary.textContent = `${res.succeeded}/4 workers finished in ${res.totalMs.toFixed(1)} ms | combined pi ≈ ${res.combinedPi ? res.combinedPi.toFixed(4) : '—'}`;
+        return res;
+      } finally {
+        poolCleanBtn.disabled = false;
+        poolPoisonBtn.disabled = false;
+      }
+    }
+
+    runBtn.addEventListener('click', runBounded);
+    poolCleanBtn.addEventListener('click', () => runPoolBatch(false));
+    poolPoisonBtn.addEventListener('click', () => runPoolBatch(true));
+
+    const waitBoot = setInterval(() => {
+      if (window.SandboxDemo) {
+        clearInterval(waitBoot);
+        statusEl.textContent = '4-Worker Pool Ready';
+        statusEl.className = 'dm-pill ok';
+        runBtn.disabled = false;
+        poolCleanBtn.disabled = false;
+        poolPoisonBtn.disabled = false;
+      }
+    }, 40);
+
+    window.__montyCheckControls = async () => {
+      const until = Date.now() + 20000;
+      while (!window.SandboxDemo && Date.now() < until) {
+        await new Promise(r => setTimeout(r, 50));
+      }
+      codeEl.value = ATTACKS.memory;
+      const memRes = await runBounded();
+      if (memRes.ok || !memRes.poolHealthy) throw Error('Memory bomb was not blocked or pool failed to recover');
+      codeEl.value = ATTACKS.recursion;
+      const recRes = await runBounded();
+      if (recRes.ok || !recRes.poolHealthy) throw Error('Recursion overflow was not blocked');
+      const poison = await runPoolBatch(true);
+      if (!poison.ok || poison.succeeded !== 3) throw Error('Expected 3/4 workers to finish when Worker #2 is poisoned');
+      const clean = await runPoolBatch(false);
+      if (!clean.ok || clean.succeeded !== 4) throw Error('Expected 4/4 workers after poisoned worker recycled');
+      return true;
+    };
+  </script>
+  <script defer src="sandbox_demo.dart.js"></script>
+</body>
+</html>

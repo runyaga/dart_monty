@@ -509,7 +509,7 @@ bool _extendOverlayFile(
 ///
 /// The copy holds the whole of the content, and the budget of the mount must
 /// hold it beside the bytes of the payload.
-// Upstream: crates/monty-fs/src/overlay.rs:723 at 9ccbaffd.
+// Upstream: crates/monty-fs/src/overlay.rs:736 at 9ccbaffd.
 bool _copyOverlayFile(
   _SourceMount mount,
   String relative,

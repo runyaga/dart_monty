@@ -418,6 +418,7 @@ final Map<pb.MontyNode_Kind, Object Function(_Builder, pb.MontyNode)> _kinds = {
   pb.MontyNode_Kind.bigint: (b, n) => _intValue(bigIntOfNode(n.bigint)),
   pb.MontyNode_Kind.float: (_, n) => montyFloatOf(n),
   pb.MontyNode_Kind.complex: (_, n) => montyComplexOf(n),
+  pb.MontyNode_Kind.decimal: (_, n) => MontyDecimal(n.decimal),
   pb.MontyNode_Kind.str: (b, n) => MontyString(n.str),
   pb.MontyNode_Kind.bytes: (b, n) => MontyBytes(n.bytes),
   pb.MontyNode_Kind.list: (b, n) => b._items(n.list.items, MontyList.new),

@@ -1,4 +1,4 @@
-/// The replay of one upstream browser mount record through a real session.
+/// The replay of one browser mount observation record through a real session.
 ///
 /// The helper builds the sources and the mounts a record names, runs its
 /// feeds in one session, and compares every observation with the record. The
@@ -12,14 +12,8 @@ import 'package:dart_monty/dart_monty.dart';
 
 import 'browser_mount_case_construction.dart';
 
-/// The token the upstream records use for a host directory.
+/// The record token for a host directory.
 const _hostToken = '<HOST>';
-
-/// The default memory usage limit of a mount of this package, in bytes.
-///
-/// The upstream default is half this size, so a record that leaves the
-/// budget out is compared against the default of this package.
-// Divergence: C-16: The default memory usage limit is 100000000 bytes, where upstream's default is 50000000 bytes (upstream crates/monty-python/src/mount.rs:84 at 1.3.0)
 
 /// The largest number of suspensions one resumed feed may make.
 const _suspensionLimit = 1000;
@@ -369,7 +363,7 @@ Map<String, MontyValue>? _inputs(Map<String, Object?> feed) {
   };
 }
 
-/// The description of a suspension, as the upstream records hold it.
+/// The recorded description of a suspension.
 Map<String, Object?> _describeSnapshot(MontySnapshot snapshot) {
   if (snapshot is MontyComplete) {
     return <String, Object?>{
@@ -393,7 +387,7 @@ Map<String, Object?> _describeSnapshot(MontySnapshot snapshot) {
   return <String, Object?>{'type': snapshot.runtimeType.toString()};
 }
 
-/// The fields of a raised error, as the upstream records hold them.
+/// The recorded fields of a raised error.
 Map<String, Object?> _exceptionFields(Object error) {
   if (error is MontyError) {
     final exception = error.exception;
@@ -626,7 +620,7 @@ Map<String, Object?> _normalizedRecords(Map<String, Object?> upstream) =>
       ..remove('mountWriteBytesLimit')
       ..remove('mountMemoryUsageLimit');
 
-/// The contents of the sources, as the upstream records hold them.
+/// The recorded contents of the sources.
 List<Map<String, Object?>> _sourceContents(List<DirectorySource> sources) {
   return <Map<String, Object?>>[
     for (final source in sources) _sourceContent(source),
@@ -728,7 +722,7 @@ bool _sameValue(Object? expected, Object? actual) {
   return expected == actual;
 }
 
-/// The upstream shape of one observed value.
+/// The canonical record shape of one observed value.
 Object? _canonical(Object? value) {
   if (value is MontyNone) {
     return null;
@@ -808,7 +802,7 @@ List<Map<String, Object?>> _mapsOrEmpty(Object? value) => value is List<Object?>
 
 /// The OS calls one feed made that no mount covered.
 ///
-/// The recorder declines every call, as upstream's recorder does, so the
+/// The recorder declines every call, so the
 /// sandbox raises the default it raises for a call no host answered.
 final class _FallbackRecorder {
   /// The calls the feed made, in order.

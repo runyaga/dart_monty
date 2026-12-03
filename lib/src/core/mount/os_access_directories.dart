@@ -45,6 +45,7 @@ final class _OsAccessDirectories {
   MontyNone rename(String path, String target) {
     final source = tree.lookup(path);
     if (source == null) throw _fsError('FileNotFoundError', path, target);
+    if (path == target) return const MontyNone();
     final parent = tree.parent(path);
     if (parent is! _Directory) throw StateError('Expected parent directory');
     final targetParent = tree.parent(target);
@@ -107,10 +108,34 @@ void _checkRenameTarget(
     if (target is AbstractFile) {
       throw _fsError('NotADirectoryError', path, dest);
     }
+    _checkRenameDescendant(path, dest);
     if (target is _Directory && target.children.isNotEmpty) {
       throw _fsError('OSError', path, dest);
     }
   }
+}
+
+void _checkRenameDescendant(String path, String target) {
+  if (_isDescendant(path, target)) {
+    throw ExternalException(
+      'OSError',
+      '[Errno 22] Invalid argument: '
+          '${pythonRepr(path)} -> ${pythonRepr(target)}',
+    );
+  }
+}
+
+bool _isDescendant(String path, String target) {
+  final sourceParts = _parts(path);
+  final targetParts = _parts(target);
+
+  if (sourceParts.length >= targetParts.length) return false;
+  final remaining = targetParts.iterator;
+  for (final component in sourceParts) {
+    if (!remaining.moveNext() || component != remaining.current) return false;
+  }
+
+  return true;
 }
 
 // ---------------------------------------------------------------------------

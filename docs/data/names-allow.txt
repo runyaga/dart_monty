@@ -71,3 +71,5 @@ SharedArrayBuffer
 
 # Package names the docs name check cannot read from the export golden.
 TelemetryHub
+# Build-hook environment configuration, not a public Dart API.
+DMW_HOST_LIBRARY

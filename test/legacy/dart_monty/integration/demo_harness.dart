@@ -51,6 +51,98 @@ class ServedRequest {
   String toString() => '$status $path';
 }
 
+/// Derives the URL path prefix (e.g. `/dart_monty/`) from
+/// `PUBLIC_SITE_REPOSITORY`, matching `docs_site_hook.py`.
+String demoSitePrefix() {
+  final repository =
+      Platform.environment['PUBLIC_SITE_REPOSITORY'] ?? 'runyaga/dart_monty';
+  final valid = RegExp(r'^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$');
+  if (!valid.hasMatch(repository)) {
+    throw ArgumentError.value(
+      repository,
+      'PUBLIC_SITE_REPOSITORY',
+      'must be OWNER/NAME',
+    );
+  }
+  final [_, name] = repository.split('/');
+
+  return '/$name/';
+}
+
+String _envChoice(String envKey, String fallback, List<String> allowed) {
+  final value = Platform.environment[envKey] ?? fallback;
+  if (!allowed.contains(value)) {
+    throw ArgumentError.value(
+      value,
+      envKey,
+      'must be ${allowed.join(' or ')}',
+    );
+  }
+
+  return value;
+}
+
+/// Active demo compiler (`dart2js` or `dart2wasm`), from `DEMO_COMPILER`.
+String demoCompiler() =>
+    _envChoice('DEMO_COMPILER', 'dart2js', const ['dart2js', 'dart2wasm']);
+
+/// Active demo browser (`chrome` or `firefox`), from `DEMO_BROWSER`.
+String demoBrowserName() =>
+    _envChoice('DEMO_BROWSER', 'chrome', const ['chrome', 'firefox']);
+
+List<String> _uniqueStrings(List<Object?>? raw) {
+  final out = <String>[];
+  for (final entry in raw ?? const <Object?>[]) {
+    if (entry is String && !out.contains(entry)) out.add(entry);
+  }
+
+  return out;
+}
+
+Future<ExampleRun> _runDemoExample(
+  String key,
+  Future<String?> Function(String expression) evaluate,
+) async {
+  final stopwatch = Stopwatch()..start();
+  // A HUNG EXAMPLE MUST NOT HANG THE GATE. Every example observed so far
+  // finishes well inside a second; 120s is the point past which "slow" and
+  // "wedged" stop being worth distinguishing, and a wedged one is reported
+  // as a failure with its key rather than as a dead suite.
+  String? value;
+  try {
+    value = await evaluate('window.__montyRunExample(${jsonEncode(key)})');
+  } on Object catch (e) {
+    stopwatch.stop();
+
+    return ExampleRun(
+      key: key,
+      ok: false,
+      status: 'driver-error',
+      detail: '$e',
+      elapsed: stopwatch.elapsed,
+    );
+  }
+  stopwatch.stop();
+  if (value == null) {
+    return ExampleRun(
+      key: key,
+      ok: false,
+      status: 'no-verdict',
+      detail: 'window.__montyRunExample returned nothing',
+      elapsed: stopwatch.elapsed,
+    );
+  }
+  final decoded = jsonDecode(value) as Map<String, dynamic>;
+
+  return ExampleRun(
+    key: key,
+    ok: decoded['ok'] as bool,
+    status: '${decoded['status']}',
+    detail: '${decoded['detail']}',
+    elapsed: stopwatch.elapsed,
+  );
+}
+
 /// A static file server over the assembled demo site that RECORDS every
 /// request it answers.
 ///
@@ -58,10 +150,16 @@ class ServedRequest {
 /// the recording behaviour is the entire point, and it must see the requests
 /// made by the WASM Worker as well as by the page.
 class DemoServer {
-  DemoServer._(this._server, this._root);
+  DemoServer._(this._server, this._root, this.prefix, this.compiler);
 
   /// Every request answered so far, oldest first.
   final List<ServedRequest> requests = <ServedRequest>[];
+
+  /// URL path prefix under which the site is mounted (e.g. `/dart_monty/`).
+  final String prefix;
+
+  /// Active compiler (`dart2js` or `dart2wasm`).
+  final String compiler;
 
   final HttpServer _server;
   final String _root;
@@ -84,10 +182,24 @@ class DemoServer {
     '.wasm': 'application/wasm',
   };
 
-  /// Binds a server on an ephemeral loopback port serving [root].
-  static Future<DemoServer> bind(String root) async {
+  static final RegExp _dartJsTag = RegExp(
+    r'''<script\b[^>]*\bsrc=["']([A-Za-z0-9_]+)\.dart\.js["'][^>]*>\s*</script>''',
+    caseSensitive: false,
+  );
+
+  /// Binds a server on an ephemeral loopback port serving [root] at [prefix].
+  static Future<DemoServer> bind(
+    String root, {
+    String? prefix,
+    String? compiler,
+  }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    final demo = DemoServer._(server, p.canonicalize(root));
+    final demo = DemoServer._(
+      server,
+      p.canonicalize(root),
+      prefix ?? demoSitePrefix(),
+      compiler ?? demoCompiler(),
+    );
     unawaited(demo._accept());
 
     return demo;
@@ -112,16 +224,9 @@ class DemoServer {
 
   Future<void> _answer(HttpRequest request) async {
     final requestPath = request.uri.path;
-    final sitePath = requestPath.replaceFirst('/dart_monty/', '/');
-    final relative = sitePath.endsWith('/')
-        ? '${sitePath}index.html'
-        : sitePath;
-    final resolved = p.canonicalize(
-      p.join(_root, relative.replaceFirst(RegExp('^/+'), '')),
-    );
-    final file = File(resolved);
-    final found = p.isWithin(_root, resolved) && file.existsSync();
-    final status = found ? HttpStatus.ok : HttpStatus.notFound;
+    final inSite = requestPath.startsWith(prefix);
+    final file = inSite ? _resolveSiteFile(requestPath) : null;
+    final status = file != null ? HttpStatus.ok : HttpStatus.notFound;
     requests.add(ServedRequest(status, requestPath));
 
     final response = request.response..statusCode = status;
@@ -129,16 +234,78 @@ class DemoServer {
       response.headers.set('Cross-Origin-Opener-Policy', 'same-origin');
       response.headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
     }
-    if (found) {
-      response.headers.set(
-        HttpHeaders.contentTypeHeader,
-        _contentTypes[p.extension(resolved)] ?? 'application/octet-stream',
-      );
-      await response.addStream(file.openRead());
+    if (file != null) {
+      await _writeFile(response, file, file.path);
     } else {
-      response.write('404 $requestPath');
+      await _writeNotFound(response, requestPath, inSite: inSite);
     }
     await response.close();
+  }
+
+  File? _resolveSiteFile(String requestPath) {
+    final sitePath = requestPath.substring(prefix.length);
+    final relative = sitePath.isEmpty || sitePath.endsWith('/')
+        ? '${sitePath}index.html'
+        : sitePath;
+    final resolved = p.canonicalize(
+      p.join(_root, relative.replaceFirst(RegExp('^/+'), '')),
+    );
+    final file = File(resolved);
+
+    return p.isWithin(_root, resolved) && file.existsSync() ? file : null;
+  }
+
+  Future<void> _writeNotFound(
+    HttpResponse response,
+    String requestPath, {
+    required bool inSite,
+  }) async {
+    final fallback = File(p.join(_root, '404.html'));
+    if (inSite && requestPath.endsWith('.html') && fallback.existsSync()) {
+      response.headers.set(
+        HttpHeaders.contentTypeHeader,
+        _contentTypes['.html'] ?? 'text/html; charset=utf-8',
+      );
+      await response.addStream(fallback.openRead());
+
+      return;
+    }
+    response.write('404 $requestPath');
+  }
+
+  Future<void> _writeFile(
+    HttpResponse response,
+    File file,
+    String resolved,
+  ) async {
+    final ext = p.extension(resolved);
+    response.headers.set(
+      HttpHeaders.contentTypeHeader,
+      _contentTypes[ext] ?? 'application/octet-stream',
+    );
+    if (ext == '.html' && compiler == 'dart2wasm') {
+      final html = await file.readAsString();
+      final rewritten = html.replaceAllMapped(_dartJsTag, (match) {
+        final name = match.group(1);
+        if (name == null) return match.group(0) ?? '';
+
+        return '<script type="module">\n'
+            "import { compileStreaming } from './$name.dart.mjs';\n"
+            'try {\n'
+            "  const app = await compileStreaming(fetch('$name.dart.wasm'));\n"
+            '  const inst = await app.instantiate({});\n'
+            '  inst.invokeMain();\n'
+            '} catch (e) {\n'
+            "  window.__montyDemoError = '$name (dart2wasm): ' + e;\n"
+            '  console.error(e);\n'
+            '}\n'
+            '</script>';
+      });
+      response.write(rewritten);
+
+      return;
+    }
+    await response.addStream(file.openRead());
   }
 }
 
@@ -279,6 +446,62 @@ JSON.stringify({
           .filter(v => v !== '')
 })''';
 
+const _referenceProbeJs =
+    'JSON.stringify({ready: '
+    "document.querySelector('#site-nav nav') && "
+    "document.querySelector('h1,h2') ? 'reference' : null, "
+    'error:null, readyState:document.readyState, '
+    'hasRunner:false, keys:[]})';
+
+const _controlsCheckJs =
+    '(async () => { '
+    "if (typeof window.__montyCheckControls === 'function') { "
+    'const result = await window.__montyCheckControls(); '
+    'if (result !== true) { '
+    "throw Error('Control check returned ' + JSON.stringify(result)); "
+    '} '
+    "return 'ok'; } "
+    "return 'absent'; })()";
+
+const _docsSearchCheckJs = '''
+(async () => {
+ const input = document.querySelector('[data-md-component="search-query"]');
+ if (!input) throw Error('Search input missing');
+ const toggle = document.querySelector('[data-md-toggle="search"]');
+ if (toggle) toggle.checked = true;
+ input.focus(); input.value = 'runtime';
+ input.dispatchEvent(new Event('input', {bubbles:true}));
+ const until = Date.now() + 15000;
+ while (!document.querySelector('[data-md-component="search-result"] a') && Date.now() < until) await new Promise(r => setTimeout(r, 100));
+ if (!document.querySelector('[data-md-component="search-result"] a')) throw Error('Search returned no runtime results');
+ return 'ok';
+})()
+''';
+
+/// Common headless browser driver contract for [Chrome] and [Firefox].
+abstract interface class DemoBrowser {
+  /// Loads [url] in a fresh tab and waits for its boot signal.
+  Future<PageLoad> load(
+    String page,
+    String url, {
+    Duration timeout = const Duration(seconds: 60),
+    bool reference = false,
+  });
+
+  /// Shuts the browser down and removes its profile.
+  Future<void> close();
+
+  /// Finds the executable for [browser] (`chrome` or `firefox`), or null.
+  static String? locate(String browser) =>
+      browser == 'firefox' ? Firefox.locate() : Chrome.locate();
+
+  /// Launches headless [browser] (`chrome` or `firefox`) at [executable].
+  static Future<DemoBrowser> launch(String browser, String executable) =>
+      browser == 'firefox'
+      ? Firefox.launch(executable)
+      : Chrome.launch(executable);
+}
+
 /// A minimal Chrome DevTools Protocol client over `dart:io`.
 ///
 /// WHY NOT puppeteer / node. dart_monty drives its Pages gate with
@@ -291,8 +514,11 @@ JSON.stringify({
 /// WHY NOT chrome-devtools-mcp: it holds one shared browser profile and
 /// refuses to attach when an instance is already running, which makes it
 /// unusable unattended. This uses its own throwaway profile every time.
-class Chrome {
-  Chrome._(this._process, this._socket, this._profile) {
+abstract class _RpcBrowser implements DemoBrowser {
+  _RpcBrowser(Process process, WebSocket socket, Directory profile)
+    : _process = process,
+      _socket = socket,
+      _profile = profile {
     _socket.listen(
       _onMessage,
       onDone: () => _closed = true,
@@ -310,6 +536,86 @@ class Chrome {
   int _nextId = 0;
   bool _closed = false;
 
+  /// Shuts the browser down and removes its profile.
+  @override
+  Future<void> close() async {
+    await _socket.close();
+    _process.kill(ProcessSignal.sigkill);
+    await _process.exitCode;
+    try {
+      _profile.deleteSync(recursive: true);
+    } on FileSystemException catch (_) {
+      // A leftover temp profile is noise, not a failure.
+    }
+    await _events.close();
+  }
+
+  static String? _locateExecutable(String envVar, List<String> candidates) {
+    final configured = Platform.environment[envVar];
+    if (configured != null && configured.isNotEmpty) {
+      if (File(configured).existsSync()) return configured;
+    }
+    for (final candidate in candidates) {
+      if (candidate.startsWith('/')) {
+        if (File(candidate).existsSync()) return candidate;
+        continue;
+      }
+      final which = Process.runSync('which', [candidate]);
+      if (which.exitCode == 0) {
+        final found = (which.stdout as String).trim();
+        if (found.isNotEmpty) return found;
+      }
+    }
+
+    return null;
+  }
+
+  String? _errorFromMessage(Map<String, dynamic> message);
+
+  Future<String?> _evaluateString(
+    String targetId,
+    String expression, {
+    bool awaitPromise = false,
+    Duration timeout = const Duration(seconds: 60),
+  });
+
+  Future<ExampleRun> _runExample(String targetId, String key) =>
+      _runDemoExample(
+        key,
+        (expression) => _evaluateString(
+          targetId,
+          expression,
+          awaitPromise: true,
+          timeout: const Duration(seconds: 120),
+        ),
+      );
+
+  void _onMessage(Object? raw) {
+    if (raw is! String) return;
+    final message = jsonDecode(raw) as Map<String, dynamic>;
+    final id = message['id'];
+    if (id is int) {
+      final completer = _pending.remove(id);
+      if (completer == null) return;
+      final error = _errorFromMessage(message);
+      if (error != null) {
+        completer.completeError(StateError(error), StackTrace.current);
+      } else {
+        completer.complete(
+          (message['result'] as Map<String, dynamic>?) ??
+              const <String, dynamic>{},
+        );
+      }
+
+      return;
+    }
+    _events.add(message);
+  }
+}
+
+class Chrome extends _RpcBrowser {
+  Chrome._(super.process, super.socket, super.profile);
+
   /// Executables to try, in order, when `CHROME_EXECUTABLE` is not set.
   static const _candidates = [
     'google-chrome-stable',
@@ -324,25 +630,8 @@ class Chrome {
   ///
   /// Returning null rather than throwing is deliberate: a missing browser is a
   /// reason for the gate to SKIP VISIBLY (exit 77), never to pass quietly.
-  static String? locate() {
-    final configured = Platform.environment['CHROME_EXECUTABLE'];
-    if (configured != null && configured.isNotEmpty) {
-      if (File(configured).existsSync()) return configured;
-    }
-    for (final candidate in _candidates) {
-      if (candidate.startsWith('/')) {
-        if (File(candidate).existsSync()) return candidate;
-        continue;
-      }
-      final which = Process.runSync('which', [candidate]);
-      if (which.exitCode == 0) {
-        final path = (which.stdout as String).trim();
-        if (path.isNotEmpty) return path;
-      }
-    }
-
-    return null;
-  }
+  static String? locate() =>
+      _RpcBrowser._locateExecutable('CHROME_EXECUTABLE', _candidates);
 
   /// Launches [executable] headless with a throwaway profile and attaches.
   static Future<Chrome> launch(String executable) async {
@@ -387,19 +676,6 @@ class Chrome {
     );
   }
 
-  /// Shuts the browser down and removes its profile.
-  Future<void> close() async {
-    await _socket.close();
-    _process.kill(ProcessSignal.sigkill);
-    await _process.exitCode;
-    try {
-      _profile.deleteSync(recursive: true);
-    } on FileSystemException catch (_) {
-      // A leftover temp profile is noise, not a failure.
-    }
-    await _events.close();
-  }
-
   /// Sends one CDP command and waits for its reply.
   Future<Map<String, dynamic>> send(
     String method, {
@@ -431,6 +707,7 @@ class Chrome {
   /// — an explicit condition the page raises, never a fixed sleep. A demo that
   /// gets slower stays green; a demo that stops booting goes red at [timeout]
   /// with everything the browser said about it.
+  @override
   Future<PageLoad> load(
     String page,
     String url, {
@@ -482,10 +759,14 @@ class Chrome {
               const <String, dynamic>{};
           if (entry['level'] != 'error') return;
           // The unprompted favicon probe is noise: every browser makes it and
-          // no published page references one.
+          // no published page references one. Zensical's optional GitHub repo
+          // badge probe (api.github.com) also returns 404 on rehearsal repos
+          // and 403 once multi-cell runs exhaust the unauthenticated API quota.
           final source = '${entry['url'] ?? ''}';
           if (source.endsWith('/favicon.ico')) return;
-          consoleErrors.add('log(${entry['source']}): ${entry['text']}');
+          if (source.startsWith('https://api.github.com/')) return;
+          final suffix = source.isEmpty ? '' : ' ($source)';
+          consoleErrors.add('log(${entry['source']}): ${entry['text']}$suffix');
       }
     });
 
@@ -559,10 +840,7 @@ class Chrome {
       if (!reference && ready != null && error == null) {
         final controls = await _evaluateString(
           sessionId,
-          '(async () => { '
-          "if (typeof window.__montyCheckControls === 'function') { "
-          "await window.__montyCheckControls(); return 'ok'; } "
-          "return 'absent'; })()",
+          _controlsCheckJs,
           awaitPromise: true,
           timeout: const Duration(minutes: 3),
         );
@@ -647,28 +925,11 @@ class Chrome {
     );
   }
 
-  void _onMessage(dynamic raw) {
-    final message = jsonDecode(raw as String) as Map<String, dynamic>;
-    final id = message['id'];
-    if (id is int) {
-      final completer = _pending.remove(id);
-      if (completer == null) return;
-      final error = message['error'];
-      if (error != null) {
-        completer.completeError(
-          StateError('CDP error: ${jsonEncode(error)}'),
-          StackTrace.current,
-        );
-      } else {
-        completer.complete(
-          (message['result'] as Map<String, dynamic>?) ??
-              const <String, dynamic>{},
-        );
-      }
+  @override
+  String? _errorFromMessage(Map<String, dynamic> message) {
+    final error = message['error'];
 
-      return;
-    }
-    _events.add(message);
+    return error == null ? null : 'CDP error: ${jsonEncode(error)}';
   }
 
   Future<Map<String, dynamic>?> _probeBoot(String sessionId) async {
@@ -685,62 +946,7 @@ class Chrome {
     }
   }
 
-  static List<String> _uniqueStrings(List<dynamic>? raw) {
-    final out = <String>[];
-    for (final entry in raw ?? const <dynamic>[]) {
-      final text = entry as String;
-      if (!out.contains(text)) out.add(text);
-    }
-
-    return out;
-  }
-
-  Future<ExampleRun> _runExample(String sessionId, String key) async {
-    final stopwatch = Stopwatch()..start();
-    // A HUNG EXAMPLE MUST NOT HANG THE GATE. Every example observed so far
-    // finishes well inside a second; 120s is the point past which "slow" and
-    // "wedged" stop being worth distinguishing, and a wedged one is reported
-    // as a failure with its key rather than as a dead suite.
-    String? value;
-    try {
-      value = await _evaluateString(
-        sessionId,
-        'window.__montyRunExample(${jsonEncode(key)})',
-        awaitPromise: true,
-        timeout: const Duration(seconds: 120),
-      );
-    } on Object catch (e) {
-      stopwatch.stop();
-
-      return ExampleRun(
-        key: key,
-        ok: false,
-        status: 'driver-error',
-        detail: '$e',
-        elapsed: stopwatch.elapsed,
-      );
-    }
-    stopwatch.stop();
-    if (value == null) {
-      return ExampleRun(
-        key: key,
-        ok: false,
-        status: 'no-verdict',
-        detail: 'window.__montyRunExample returned nothing',
-        elapsed: stopwatch.elapsed,
-      );
-    }
-    final decoded = jsonDecode(value) as Map<String, dynamic>;
-
-    return ExampleRun(
-      key: key,
-      ok: decoded['ok'] as bool,
-      status: '${decoded['status']}',
-      detail: '${decoded['detail']}',
-      elapsed: stopwatch.elapsed,
-    );
-  }
-
+  @override
   Future<String?> _evaluateString(
     String sessionId,
     String expression, {
@@ -763,6 +969,363 @@ class Chrome {
     }
 
     return (result['result'] as Map<String, dynamic>?)?['value'] as String?;
+  }
+}
+
+typedef _BootState = ({
+  String? ready,
+  String? error,
+  bool hasRunner,
+  List<String> keys,
+});
+
+Future<String> _waitForFirefoxBidi(
+  Process process,
+  String executable,
+  Directory profile,
+) async {
+  final endpoint = Completer<String>();
+  final pattern = RegExp(r'WebDriver BiDi listening on (ws://\S+)');
+  process.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen(
+    (line) {
+      final url = pattern.firstMatch(line)?.group(1);
+      if (url != null && !endpoint.isCompleted) {
+        endpoint.complete(url);
+      }
+    },
+  );
+  try {
+    return await endpoint.future.timeout(const Duration(seconds: 60));
+  } on Object {
+    process.kill(ProcessSignal.sigkill);
+    throw StateError(
+      'Firefox ($executable) never announced WebDriver BiDi under '
+      '${profile.path}.',
+    );
+  }
+}
+
+/// A minimal Firefox WebDriver BiDi client over `dart:io`.
+///
+/// Drives headless Firefox directly through `--remote-debugging-port 0` with
+/// no geckodriver or Node dependency, matching [Chrome]'s throwaway-profile
+/// contract.
+class Firefox extends _RpcBrowser {
+  Firefox._(super.process, super.socket, super.profile);
+
+  static const _candidates = [
+    'firefox',
+    '/Applications/Firefox.app/Contents/MacOS/firefox',
+  ];
+
+  static const _BootState _emptyBoot = (
+    ready: null,
+    error: null,
+    hasRunner: false,
+    keys: <String>[],
+  );
+
+  /// Finds a Firefox binary, or returns null.
+  static String? locate() =>
+      _RpcBrowser._locateExecutable('FIREFOX_EXECUTABLE', _candidates);
+
+  /// Launches headless Firefox with a throwaway profile and opens BiDi session.
+  static Future<Firefox> launch(String executable) async {
+    final profile = Directory.systemTemp.createTempSync('monty-demo-firefox-');
+    final process = await Process.start(executable, [
+      '--headless',
+      '--no-remote',
+      '--profile',
+      profile.path,
+      '--remote-debugging-port',
+      '0',
+      'about:blank',
+    ]);
+    unawaited(process.stdout.drain());
+    final wsUrl = await _waitForFirefoxBidi(process, executable, profile);
+    final socket = await WebSocket.connect('$wsUrl/session');
+    final firefox = Firefox._(process, socket, profile);
+    await firefox._send('session.new', {
+      'capabilities': <String, dynamic>{'acceptInsecureCerts': true},
+    });
+    await firefox._send('session.subscribe', {
+      'events': ['log.entryAdded'],
+    });
+
+    return firefox;
+  }
+
+  @override
+  Future<PageLoad> load(
+    String page,
+    String url, {
+    Duration timeout = const Duration(seconds: 60),
+    bool reference = false,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    final created = await _send('browsingContext.create', {'type': 'tab'});
+    final contextId = created['context'] as String;
+    final exceptions = <String>[];
+    final consoleErrors = <String>[];
+    final subscription = _listenLogs(contextId, exceptions, consoleErrors);
+    final examples = <ExampleRun>[];
+    final boot = await _driveTab(
+      contextId,
+      (page: page, url: url, timeout: timeout, reference: reference),
+      examples: examples,
+      consoleErrors: consoleErrors,
+    );
+    final result = PageLoad(
+      page: page,
+      url: url,
+      ready: boot.ready,
+      error: boot.error,
+      exceptions: exceptions,
+      consoleErrors: consoleErrors,
+      elapsed: stopwatch.elapsed,
+      hasExampleRunner: boot.hasRunner,
+      exampleKeys: boot.keys,
+      examples: examples,
+    );
+    await _finishLoad(contextId, result, subscription, stopwatch);
+
+    return result;
+  }
+
+  @override
+  String? _errorFromMessage(Map<String, dynamic> message) =>
+      message['type'] == 'error' ? 'BiDi error: ${jsonEncode(message)}' : null;
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    Map<String, dynamic> params, {
+    Duration timeout = const Duration(seconds: 60),
+  }) {
+    if (_closed) throw StateError('BiDi socket closed before $method');
+    final id = ++_nextId;
+    final completer = Completer<Map<String, dynamic>>();
+    _pending[id] = completer;
+    _socket.add(
+      jsonEncode(<String, dynamic>{
+        'id': id,
+        'method': method,
+        'params': params,
+      }),
+    );
+
+    return completer.future.timeout(timeout).onError((error, stack) {
+      Error.throwWithStackTrace(StateError('BiDi $method: $error'), stack);
+    });
+  }
+
+  Future<void> _runPageChecks({
+    required String contextId,
+    required String page,
+    required bool reference,
+    required _BootState boot,
+    required List<ExampleRun> examples,
+    required List<String> consoleErrors,
+  }) async {
+    final ok = boot.ready != null && boot.error == null;
+    if (ok && boot.hasRunner) {
+      for (final key in boot.keys) {
+        examples.add(await _runExample(contextId, key));
+      }
+    }
+    if (ok && !reference) {
+      await _checkControls(contextId, consoleErrors);
+    }
+    if (reference && page == 'documentation.html') {
+      await _evaluateString(
+        contextId,
+        _docsSearchCheckJs,
+        awaitPromise: true,
+      );
+    }
+  }
+
+  Future<void> _checkControls(
+    String contextId,
+    List<String> consoleErrors,
+  ) async {
+    final controls = await _evaluateString(
+      contextId,
+      _controlsCheckJs,
+      awaitPromise: true,
+      timeout: const Duration(minutes: 3),
+    );
+    if (controls != 'ok') {
+      consoleErrors.add('Required Reset/Start assertion is absent');
+    }
+  }
+
+  Future<_BootState> _driveTab(
+    String contextId,
+    ({String page, String url, Duration timeout, bool reference}) request, {
+    required List<ExampleRun> examples,
+    required List<String> consoleErrors,
+  }) async {
+    var boot = _emptyBoot;
+    try {
+      await _send('browsingContext.navigate', {
+        'context': contextId,
+        'url': request.url,
+        'wait': 'none',
+      });
+      boot = await _pollBoot(contextId, request.reference, request.timeout);
+      await _runPageChecks(
+        contextId: contextId,
+        page: request.page,
+        reference: request.reference,
+        boot: boot,
+        examples: examples,
+        consoleErrors: consoleErrors,
+      );
+    } on Object catch (e) {
+      return (
+        ready: boot.ready,
+        error: 'Driver/control assertion: $e',
+        hasRunner: boot.hasRunner,
+        keys: boot.keys,
+      );
+    }
+
+    return boot;
+  }
+
+  Future<void> _finishLoad(
+    String contextId,
+    PageLoad load,
+    StreamSubscription<Map<String, dynamic>> subscription,
+    Stopwatch stopwatch,
+  ) async {
+    await _recordEvidence(contextId, load);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await subscription.cancel();
+    await _send('browsingContext.close', {'context': contextId});
+    stopwatch.stop();
+  }
+
+  StreamSubscription<Map<String, dynamic>> _listenLogs(
+    String contextId,
+    List<String> exceptions,
+    List<String> consoleErrors,
+  ) => _events.stream.listen((message) {
+    if (message['method'] != 'log.entryAdded') return;
+    final params =
+        (message['params'] as Map<String, dynamic>?) ??
+        const <String, dynamic>{};
+    final source = params['source'] as Map<String, dynamic>?;
+    if (source?['context'] != contextId) return;
+    final text = '${params['text'] ?? ''}';
+    if (text.contains('/favicon.ico')) return;
+    if (params['type'] == 'javascript') {
+      exceptions.add(text);
+    } else if (params['level'] == 'error') {
+      consoleErrors.add('console.error: $text');
+    }
+  });
+
+  Future<({String? ready, String? error, bool hasRunner, List<String> keys})>
+  _pollBoot(String contextId, bool reference, Duration timeout) async {
+    final deadline = DateTime.now().add(timeout);
+    String? ready;
+    String? error;
+    var hasRunner = false;
+    final keys = <String>[];
+    while (DateTime.now().isBefore(deadline)) {
+      final probe = await _probeOnce(contextId, reference);
+      if (probe != null) {
+        ready = probe['ready'] as String?;
+        error = probe['error'] as String?;
+        hasRunner = probe['hasRunner'] as bool? ?? false;
+        keys
+          ..clear()
+          ..addAll(_uniqueStrings(probe['keys'] as List<Object?>?));
+        final readyState = '${probe['readyState']}';
+        if (error != null) break;
+        if (ready != null &&
+            readyState == 'complete' &&
+            (keys.isEmpty || hasRunner)) {
+          break;
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+
+    return (ready: ready, error: error, hasRunner: hasRunner, keys: keys);
+  }
+
+  Future<Map<String, dynamic>?> _probeOnce(
+    String contextId,
+    bool reference,
+  ) async {
+    try {
+      final raw = await _evaluateString(
+        contextId,
+        reference ? _referenceProbeJs : _bootProbeJs,
+      );
+      if (raw == null) return null;
+
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } on Object catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<String?> _evaluateString(
+    String contextId,
+    String expression, {
+    bool awaitPromise = false,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    final result = await _send('script.evaluate', {
+      'expression': expression,
+      'target': {'context': contextId},
+      'awaitPromise': awaitPromise,
+      'resultOwnership': 'none',
+    }, timeout: timeout);
+    if (result['type'] == 'exception') {
+      throw StateError('evaluate threw: ${jsonEncode(result)}');
+    }
+    final remote = result['result'] as Map<String, dynamic>?;
+
+    return remote?['value'] as String?;
+  }
+
+  Future<void> _recordEvidence(String contextId, PageLoad load) async {
+    final evidence = Directory('build/demo-smoke-evidence')
+      ..createSync(recursive: true);
+    final label =
+        'firefox_${load.page.replaceAll(RegExp('[^a-zA-Z0-9_.-]'), '_')}';
+    File('${evidence.path}/$label.json').writeAsStringSync(
+      jsonEncode({
+        'url': load.url,
+        'ready': load.ready,
+        'error': load.error,
+        'console': load.consoleErrors,
+        'exceptions': load.exceptions,
+        'examples': [
+          for (final run in load.examples)
+            {'key': run.key, 'ok': run.ok, 'detail': run.detail},
+        ],
+      }),
+    );
+    if (load.ready == null ||
+        load.error != null ||
+        load.consoleErrors.isNotEmpty ||
+        load.exceptions.isNotEmpty ||
+        load.examples.any((run) => !run.ok)) {
+      try {
+        final shot = await _send('browsingContext.captureScreenshot', {
+          'context': contextId,
+        });
+        File(
+          '${evidence.path}/$label.png',
+        ).writeAsBytesSync(base64Decode(shot['data'] as String));
+      } on Object catch (_) {}
+    }
   }
 }
 

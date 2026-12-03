@@ -1,6 +1,6 @@
 /// The portable browser mount differential records.
 ///
-/// The records come from the pinned upstream monty observations. Only the
+/// The records contain pinned observations. Only the
 /// records a browser can run are returned; the native-host-only control stays
 /// out. A malformed record fails the load instead of passing unnoticed.
 library;

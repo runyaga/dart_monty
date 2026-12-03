@@ -18,8 +18,8 @@ handle every snapshot kind that its program can produce.
 
 ## Drive a suspended feed
 
-Follows [`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/04_session.dart), with lookup
-handling from [`06_futures_and_lookups.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/06_futures_and_lookups.dart).
+Follows [`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/04_session.dart), with lookup
+handling from [`06_futures_and_lookups.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/06_futures_and_lookups.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -61,7 +61,7 @@ that Python exception at the suspension. An unknown exception type raises
 
 ## Save an idle session
 
-Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/02_stateful.dart).
+Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/02_stateful.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -85,7 +85,7 @@ directory. The receiving session must be fresh.
 
 ## Release the worker while a workflow waits
 
-Follows [`05_suspend_and_restore.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/05_suspend_and_restore.dart).
+Follows [`05_suspend_and_restore.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/05_suspend_and_restore.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -123,8 +123,8 @@ for an idle dump. A wrong-kind load finishes the receiving session.
 
 ## Restore host bindings
 
-Follows [`05_suspend_and_restore.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/05_suspend_and_restore.dart)
-and [`20_host_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/20_host_dataclasses.dart).
+Follows [`05_suspend_and_restore.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/05_suspend_and_restore.dart)
+and [`20_host_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/20_host_dataclasses.dart).
 
 Dumps omit mounts, overlay state, host-object registrations, and host
 coroutines. Supply `mount`, `externalLookup`, `printCallback`, and `os` to
@@ -146,7 +146,7 @@ well as the dump version. See [versioning](../reference/versioning.md).
 
 ## Inspect suspension positions
 
-Follows [`16_step_debugger.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/16_step_debugger.dart).
+Follows [`16_step_debugger.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/16_step_debugger.dart).
 
 ```dart
 import 'dart:convert';
@@ -172,7 +172,7 @@ positions need an application fallback.
 
 ## Restore under destination limits
 
-Follows [`17_restore_limits.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/17_restore_limits.dart).
+Follows [`17_restore_limits.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/17_restore_limits.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -218,7 +218,7 @@ consumes the receiving suspension budget. A zero suspension ceiling aborts
 
 ## Persist a workflow across process restarts
 
-Follows [`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.130.0/example/core/18_durable_agent.dart).
+Follows [`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/example/core/18_durable_agent.dart).
 
 Persist the dump together with application workflow identity, pending-call
 identity, and external results. The example journals these records and uses

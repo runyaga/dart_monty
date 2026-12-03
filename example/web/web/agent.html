@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dart_monty — AI Agent Sandbox, HostClass &amp; .pyi Modules</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body class="dm-shell" data-page="agent">
+  <div id="site-nav"></div>
+  <main class="dm-container dm-stack">
+    <section class="dm-page-head">
+      <div>
+        <h1>Human-in-the-Loop AI Agent, HostClass &amp; .pyi Modules</h1>
+        <p>Suspend Python mid-execution on every host tool call (even download/re-upload the paused <code>.monty</code> frame), or experiment live with <code>HostClass</code> exposure policies and pre-execution <code>.pyi</code> type checking.</p>
+      </div>
+      <div class="dm-pills">
+        <span class="dm-pill accent" id="agent-boot">Booting worker...</span>
+      </div>
+    </section>
+
+    <div class="dm-tabs" role="tablist">
+      <button class="dm-tab active" data-tab="tab-agent" id="btn-tab-agent">1. AI Agent Tool Approval (Suspend &amp; Resume)</button>
+      <button class="dm-tab" data-tab="tab-interop" id="btn-tab-interop">2. HostClass Policies &amp; .pyi Modules</button>
+    </div>
+
+    <!-- TAB 1: AI AGENT -->
+    <section class="dm-tab-panel active" id="tab-agent">
+      <div class="dm-grid-split">
+        <div class="dm-card">
+          <div class="dm-card-head">
+            <span class="dm-card-title">Agent Python Script</span>
+            <div class="dm-row">
+              <button class="dm-btn primary sm" id="agent-run" disabled>Run Agent</button>
+              <button class="dm-btn danger sm" id="agent-wipe" disabled>Destroy Session</button>
+              <label class="dm-btn sm" for="agent-upload" style="cursor:pointer;">Upload Suspended .monty</label>
+              <input type="file" id="agent-upload" accept=".monty,application/octet-stream" style="display:none;">
+            </div>
+          </div>
+          <div class="dm-card-body dm-stack">
+            <textarea class="dm-code" id="agent-code" rows="13" spellcheck="false">policy = search_docs("refund policy")
+print("Policy:", policy)
+invoice = read_invoice("INV-402")
+print("Invoice:", invoice["customer"], invoice["amount"])
+try:
+    receipt = send_email("billing@acme.test", f"Refund \${invoice['amount']} for {invoice['id']}")
+    outcome = {"status": "approved", "receipt": receipt}
+except PermissionError as err:
+    outcome = {"status": "blocked", "reason": str(err)}
+outcome</textarea>
+            <pre class="dm-pre" id="agent-output">Click "Run Agent" — execution will pause on each host tool call for your approval.</pre>
+          </div>
+        </div>
+
+        <div class="dm-stack">
+          <div class="dm-card">
+            <div class="dm-card-head">
+              <span class="dm-card-title">Suspended Host Call Gate</span>
+              <div class="dm-row">
+                <span class="dm-pill accent" id="agent-tab-id">tab</span>
+                <span class="dm-pill" id="call-state">Idle</span>
+              </div>
+            </div>
+            <div class="dm-card-body dm-stack" id="call-panel">
+              <p class="dm-muted" id="call-summary">No tool call waiting. Open this page in two tabs: start the agent in Tab A, then approve or reject its paused Python calls remotely from Tab B!</p>
+              <div id="remote-gate" style="display:none;padding:10px;border-radius:8px;border:1px solid var(--dm-purple);background:var(--dm-purple-soft);" class="dm-stack">
+                <strong id="remote-summary">Remote tab paused on tool call</strong>
+                <div class="dm-row">
+                  <button class="dm-btn success sm" id="btn-remote-approve">Approve Remote Tab</button>
+                  <button class="dm-btn danger sm" id="btn-remote-reject">Reject Remote Tab</button>
+                </div>
+              </div>
+              <div id="call-controls" style="display:none;" class="dm-stack">
+                <div>
+                  <div class="dm-card-title" style="margin-bottom:4px;">Return value (JSON — editable before resuming)</div>
+                  <textarea class="dm-code" id="call-result" rows="3" style="min-height:70px;" spellcheck="false"></textarea>
+                </div>
+                <div class="dm-row">
+                  <button class="dm-btn success" id="btn-approve">Approve &amp; Resume</button>
+                  <button class="dm-btn danger" id="btn-reject">Reject (PermissionError)</button>
+                  <button class="dm-btn warn" id="btn-dump-suspended">Download Paused .monty</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dm-card">
+            <div class="dm-card-head"><span class="dm-card-title">Suspension Timeline</span></div>
+            <div class="dm-log" id="agent-log">
+              <div class="dm-log-row"><span class="dm-muted">Events appear here as Python suspends and resumes.</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: HOSTCLASS & MODULES -->
+    <section class="dm-tab-panel" id="tab-interop">
+      <div class="dm-grid-split">
+        <div class="dm-card">
+          <div class="dm-card-head">
+            <span class="dm-card-title">HostClass &amp; Nested ExternalModule Script</span>
+            <div class="dm-row">
+              <button class="dm-btn sm" data-interop="happy">Wallet + .pyi</button>
+              <button class="dm-btn sm" data-interop="withdraw">Blocked Method</button>
+              <button class="dm-btn sm" data-interop="typeerr">.pyi Type Error</button>
+              <button class="dm-btn sm" data-interop="construct">Construct Wallet</button>
+              <button class="dm-btn primary sm" id="interop-run" disabled>Run Interop</button>
+            </div>
+          </div>
+          <div class="dm-card-body dm-stack">
+            <div class="dm-row">
+              <label><input type="checkbox" id="pol-eager" checked> <code>eagerAttrs: owner</code></label>
+              <label><input type="checkbox" id="pol-lazy" checked> <code>lazyAttrs: balance</code></label>
+              <label><input type="checkbox" id="pol-deposit" checked> <code>allowed: deposit</code></label>
+              <label><input type="checkbox" id="pol-withdraw"> <code>allowed: withdraw</code></label>
+              <label><input type="checkbox" id="pol-init" checked> <code>init: true</code></label>
+              <label><input type="checkbox" id="pol-typecheck" checked> <code>typeCheck (.pyi)</code></label>
+            </div>
+            <textarea class="dm-code" id="interop-code" rows="11" spellcheck="false">import billing
+import billing.rates
+from dataclasses import dataclass
+
+@dataclass
+class Receipt:
+    owner: str
+    after_deposit: int
+    discounted: int
+    tax_pct: int
+
+after = wallet.deposit(75)
+disc = billing.apply_discount(after, 10)
+Receipt(wallet.owner, wallet.balance, disc, billing.rates.TAX_PCT)</textarea>
+            <pre class="dm-pre" id="interop-output">Click "Run Interop" to inspect Dart &lt;-&gt; Python interop.</pre>
+          </div>
+        </div>
+
+        <div class="dm-stack">
+          <div class="dm-card">
+            <div class="dm-card-head">
+              <span class="dm-card-title">Live Dart Object State &amp; .pyi Stubs</span>
+              <span class="dm-pill ok" id="dart-wallet-pill">Wallet("Acme Treasury", balance=250)</span>
+            </div>
+            <div class="dm-card-body">
+              <pre class="dm-pre"># billing.pyi (checked before execution when typeCheck=True)
+def apply_discount(amount: int, pct: int) -> int: ...
+
+# billing/rates.pyi
+TAX_PCT: int</pre>
+            </div>
+          </div>
+
+          <div class="dm-card">
+            <div class="dm-card-head"><span class="dm-card-title">Dart &lt;-&gt; Python Wire Inspector</span></div>
+            <div class="dm-log" id="wire-log">
+              <div class="dm-log-row"><span class="dm-muted">Host property reads, method calls, and module calls appear here.</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Tabs
+    for (const btn of document.querySelectorAll('.dm-tab')) {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.dm-tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.dm-tab-panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+      });
+    }
+
+    const bootPill = document.getElementById('agent-boot');
+    const agentRunBtn = document.getElementById('agent-run');
+    const agentWipeBtn = document.getElementById('agent-wipe');
+    const agentUpload = document.getElementById('agent-upload');
+    const agentCode = document.getElementById('agent-code');
+    const agentOut = document.getElementById('agent-output');
+    const callState = document.getElementById('call-state');
+    const callSummary = document.getElementById('call-summary');
+    const callControls = document.getElementById('call-controls');
+    const callResult = document.getElementById('call-result');
+    const approveBtn = document.getElementById('btn-approve');
+    const rejectBtn = document.getElementById('btn-reject');
+    const dumpBtn = document.getElementById('btn-dump-suspended');
+    const agentLog = document.getElementById('agent-log');
+    const agentTabIdEl = document.getElementById('agent-tab-id');
+    const remoteGate = document.getElementById('remote-gate');
+    const remoteSummary = document.getElementById('remote-summary');
+    const remoteApproveBtn = document.getElementById('btn-remote-approve');
+    const remoteRejectBtn = document.getElementById('btn-remote-reject');
+
+    const myAgentTab = 'tab-' + Math.random().toString(36).slice(2, 6);
+    agentTabIdEl.textContent = myAgentTab;
+    const agentChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('dart_monty_agent') : null;
+    let pendingRemoteReq = null;
+    let currentSuspensionId = null;
+    let nextSuspensionSeq = 0;
+
+    if (agentChannel) {
+      agentChannel.onmessage = async (event) => {
+        const msg = event.data;
+        if (!msg || msg.sender === myAgentTab) return;
+        if (msg.type === 'tool-paused') {
+          pendingRemoteReq = msg;
+          remoteSummary.textContent = `${msg.sender} paused on ${msg.functionName}(${JSON.stringify(msg.args)})`;
+          remoteGate.style.display = 'flex';
+        } else if (msg.type === 'tool-cleared') {
+          if (!msg.requestId || (pendingRemoteReq && pendingRemoteReq.requestId === msg.requestId)) {
+            pendingRemoteReq = null;
+            remoteGate.style.display = 'none';
+          }
+        } else if (msg.type === 'tool-decision' && msg.target === myAgentTab) {
+          if (!currentSuspensionId || !msg.requestId || msg.requestId !== currentSuspensionId) {
+            logAgent('IGNORED', `Stale remote ${msg.kind} from ${msg.sender} (req=${msg.requestId || 'none'}, active=${currentSuspensionId || 'none'})`);
+            return;
+          }
+          currentSuspensionId = null;
+          logAgent('REMOTE', `${msg.sender} chose ${msg.kind} (${msg.requestId})`);
+          if (msg.kind === 'approve') {
+            const res = JSON.parse(await window.AgentDemo.resume(JSON.stringify({ kind: 'approve', value: msg.value })));
+            renderAgentState(res);
+          } else {
+            await rejectCall();
+          }
+        }
+      };
+    }
+
+    remoteApproveBtn.addEventListener('click', () => {
+      if (!pendingRemoteReq || !agentChannel) return;
+      agentChannel.postMessage({
+        type: 'tool-decision',
+        sender: myAgentTab,
+        target: pendingRemoteReq.sender,
+        requestId: pendingRemoteReq.requestId,
+        kind: 'approve',
+        value: pendingRemoteReq.defaultResult,
+      });
+      pendingRemoteReq = null;
+      remoteGate.style.display = 'none';
+    });
+
+    remoteRejectBtn.addEventListener('click', () => {
+      if (!pendingRemoteReq || !agentChannel) return;
+      agentChannel.postMessage({
+        type: 'tool-decision',
+        sender: myAgentTab,
+        target: pendingRemoteReq.sender,
+        requestId: pendingRemoteReq.requestId,
+        kind: 'reject',
+      });
+      pendingRemoteReq = null;
+      remoteGate.style.display = 'none';
+    });
+
+    function logAgent(tag, text, cls = '') {
+      const row = document.createElement('div');
+      row.className = 'dm-log-row';
+      row.innerHTML = `<span class="dm-log-tag ${cls}"></span><span></span>`;
+      row.firstChild.textContent = tag;
+      row.lastChild.textContent = text;
+      agentLog.appendChild(row);
+      agentLog.scrollTop = agentLog.scrollHeight;
+    }
+
+    function renderAgentState(res) {
+      if (res.state === 'suspended') {
+        const requestId = `${myAgentTab}-req-${++nextSuspensionSeq}`;
+        currentSuspensionId = requestId;
+        callState.textContent = `Suspended: ${res.functionName}()`;
+        callState.className = 'dm-pill warn';
+        callSummary.textContent = `Python paused at ${res.functionName}(${JSON.stringify(res.args)})`;
+        callResult.value = JSON.stringify(res.defaultResult, null, 2);
+        callControls.style.display = 'flex';
+        agentOut.className = 'dm-pre warn';
+        agentOut.textContent = (res.prints || '') + `\n[PAUSED waiting on ${res.functionName}(...)]`;
+        logAgent('SUSPEND', `${res.functionName}(${JSON.stringify(res.args)}) [${requestId}]`);
+        if (agentChannel) {
+          agentChannel.postMessage({
+            type: 'tool-paused',
+            sender: myAgentTab,
+            requestId,
+            functionName: res.functionName,
+            args: res.args,
+            defaultResult: res.defaultResult,
+          });
+        }
+        return;
+      }
+      const clearedId = currentSuspensionId;
+      currentSuspensionId = null;
+      if (agentChannel) agentChannel.postMessage({ type: 'tool-cleared', sender: myAgentTab, requestId: clearedId });
+      callControls.style.display = 'none';
+      if (res.state === 'complete') {
+        callState.textContent = 'Complete';
+        callState.className = 'dm-pill ok';
+        callSummary.textContent = 'Agent run completed.';
+        agentOut.className = 'dm-pre ok';
+        agentOut.textContent = (res.prints ? res.prints.trimEnd() + '\n' : '') + '=> ' + JSON.stringify(res.value, null, 2);
+        logAgent('COMPLETE', JSON.stringify(res.value));
+      } else {
+        callState.textContent = 'Error';
+        callState.className = 'dm-pill err';
+        callSummary.textContent = res.error || 'Failed';
+        agentOut.className = 'dm-pre err';
+        agentOut.textContent = (res.prints ? res.prints.trimEnd() + '\n' : '') + (res.error || 'Error');
+        logAgent('ERROR', res.error || 'Error');
+      }
+    }
+
+    async function startAgent() {
+      currentSuspensionId = null;
+      agentLog.innerHTML = '';
+      const res = JSON.parse(await window.AgentDemo.start(agentCode.value));
+      renderAgentState(res);
+      return res;
+    }
+
+    async function approveCall() {
+      let parsed;
+      try { parsed = JSON.parse(callResult.value); } catch (e) { alert('Invalid JSON: ' + e); return null; }
+      currentSuspensionId = null;
+      logAgent('APPROVE', JSON.stringify(parsed));
+      const res = JSON.parse(await window.AgentDemo.resume(JSON.stringify({ kind: 'approve', value: parsed })));
+      renderAgentState(res);
+      return res;
+    }
+
+    async function rejectCall() {
+      currentSuspensionId = null;
+      logAgent('REJECT', 'PermissionError: Reviewer blocked external email');
+      const res = JSON.parse(await window.AgentDemo.resume(JSON.stringify({
+        kind: 'reject',
+        excType: 'PermissionError',
+        message: 'Reviewer blocked external email',
+      })));
+      renderAgentState(res);
+      return res;
+    }
+
+    async function dumpSuspended() {
+      const res = JSON.parse(await window.AgentDemo.dumpSuspended());
+      if (!res.ok) { logAgent('ERROR', res.error); return res; }
+      logAgent('DUMP', `Captured suspended call (${res.bytes} bytes)`);
+      const bin = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0));
+      const blob = new Blob([bin], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'monty-suspended-agent.monty';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      return res;
+    }
+
+    agentUpload.addEventListener('change', async () => {
+      const file = agentUpload.files[0];
+      if (!file) return;
+      currentSuspensionId = null;
+      const buf = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i]);
+      const res = JSON.parse(await window.AgentDemo.uploadSuspended(btoa(binary)));
+      logAgent('RESTORE', `Loaded ${file.name} (${buf.length} bytes)`);
+      renderAgentState(res);
+      agentUpload.value = '';
+    });
+
+    agentRunBtn.addEventListener('click', startAgent);
+    approveBtn.addEventListener('click', approveCall);
+    rejectBtn.addEventListener('click', rejectCall);
+    dumpBtn.addEventListener('click', dumpSuspended);
+    agentWipeBtn.addEventListener('click', async () => {
+      const clearedId = currentSuspensionId;
+      currentSuspensionId = null;
+      if (agentChannel) agentChannel.postMessage({ type: 'tool-cleared', sender: myAgentTab, requestId: clearedId });
+      const res = JSON.parse(await window.AgentDemo.wipe());
+      callControls.style.display = 'none';
+      callState.textContent = 'Wiped';
+      callState.className = 'dm-pill warn';
+      callSummary.textContent = res.message + ' Upload a paused .monty file to resume where it stopped.';
+      logAgent('WIPE', res.message);
+    });
+
+    // Tab 2: Interop
+    const INTEROP_PRESETS = {
+      happy: `import billing
+import billing.rates
+from dataclasses import dataclass
+
+@dataclass
+class Receipt:
+    owner: str
+    after_deposit: int
+    discounted: int
+    tax_pct: int
+
+after = wallet.deposit(75)
+disc = billing.apply_discount(after, 10)
+Receipt(wallet.owner, wallet.balance, disc, billing.rates.TAX_PCT)`,
+      withdraw: `# Uncheck/check "allowed: withdraw" to see HostClass policy enforcement live
+wallet.withdraw(40)`,
+      typeerr: `import billing
+# With typeCheck (.pyi) enabled, Monty catches this BEFORE running!
+billing.apply_discount("not-an-int", 10)`,
+      construct: `# Construct a new Dart Wallet from Python (requires init: true)
+sub = Wallet("R&D Lab", 900)
+sub.deposit(100)
+{"owner": sub.owner, "balance": sub.balance}`,
+    };
+
+    const interopCode = document.getElementById('interop-code');
+    const interopRun = document.getElementById('interop-run');
+    const interopOut = document.getElementById('interop-output');
+    const walletPill = document.getElementById('dart-wallet-pill');
+    const wireLogEl = document.getElementById('wire-log');
+
+    for (const btn of document.querySelectorAll('[data-interop]')) {
+      btn.addEventListener('click', () => {
+        interopCode.value = INTEROP_PRESETS[btn.dataset.interop];
+      });
+    }
+
+    async function runInterop() {
+      interopRun.disabled = true;
+      try {
+        const res = JSON.parse(await window.AgentDemo.runInterop(JSON.stringify({
+          code: interopCode.value,
+          eagerOwner: document.getElementById('pol-eager').checked,
+          lazyBalance: document.getElementById('pol-lazy').checked,
+          allowDeposit: document.getElementById('pol-deposit').checked,
+          allowWithdraw: document.getElementById('pol-withdraw').checked,
+          allowInit: document.getElementById('pol-init').checked,
+          typeCheck: document.getElementById('pol-typecheck').checked,
+        })));
+        walletPill.textContent = `Wallet("${res.dartWallet.owner}", balance=${res.dartWallet.balance})`;
+        interopOut.className = 'dm-pre ' + (res.ok ? 'ok' : 'err');
+        interopOut.textContent = res.ok
+          ? '=> ' + JSON.stringify(res.value, null, 2) + `\n(${res.durationMs.toFixed(1)} ms)`
+          : res.error;
+        wireLogEl.innerHTML = '';
+        if (!res.wireLog || !res.wireLog.length) {
+          wireLogEl.innerHTML = '<div class="dm-log-row"><span class="dm-muted">No host boundary calls crossed (blocked or type-checked early).</span></div>';
+        } else {
+          for (const row of res.wireLog) {
+            const el = document.createElement('div');
+            el.className = 'dm-log-row';
+            el.innerHTML = `<span class="dm-log-tag"></span><span></span>`;
+            el.firstChild.textContent = row.dir;
+            el.lastChild.textContent = `${row.target} — ${row.detail}`;
+            wireLogEl.appendChild(el);
+          }
+        }
+        return res;
+      } finally {
+        interopRun.disabled = false;
+      }
+    }
+
+    interopRun.addEventListener('click', runInterop);
+
+    const waitBoot = setInterval(() => {
+      if (window.AgentDemo) {
+        clearInterval(waitBoot);
+        bootPill.textContent = 'Worker Ready';
+        bootPill.className = 'dm-pill ok';
+        agentRunBtn.disabled = false;
+        agentWipeBtn.disabled = false;
+        interopRun.disabled = false;
+      }
+    }, 40);
+
+    window.__montyCheckControls = async () => {
+      const until = Date.now() + 20000;
+      while (!window.AgentDemo && Date.now() < until) {
+        await new Promise(r => setTimeout(r, 50));
+      }
+      // Exercise Tab 1: suspend -> capture paused msg -> local approve -> stale remote approval rejected -> dump -> wipe -> upload -> valid remote approve -> reject -> complete
+      const reviewerCh = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('dart_monty_agent') : null;
+      const seenPaused = [];
+      if (reviewerCh) {
+        reviewerCh.onmessage = (ev) => {
+          if (ev.data && ev.data.type === 'tool-paused' && ev.data.sender === myAgentTab) {
+            seenPaused.push(ev.data);
+          }
+        };
+      }
+      let s = await startAgent();
+      if (s.state !== 'suspended' || s.functionName !== 'search_docs') throw Error('Expected search_docs pause');
+      if (reviewerCh) {
+        const waitPaused = Date.now() + 2000;
+        while (seenPaused.length < 1 && Date.now() < waitPaused) await new Promise(r => setTimeout(r, 20));
+        if (seenPaused.length < 1) throw Error('Expected tool-paused broadcast for search_docs');
+      }
+      const stalePaused = seenPaused[0];
+      s = await approveCall();
+      if (s.state !== 'suspended' || s.functionName !== 'read_invoice') throw Error('Expected read_invoice pause');
+      if (reviewerCh) {
+        const waitSecond = Date.now() + 2000;
+        while (seenPaused.length < 2 && Date.now() < waitSecond) await new Promise(r => setTimeout(r, 20));
+        if (seenPaused.length < 2) throw Error('Expected tool-paused broadcast for read_invoice');
+        const activePaused = seenPaused[1];
+        if (!stalePaused.requestId || !activePaused.requestId || stalePaused.requestId === activePaused.requestId) {
+          throw Error('Expected distinct requestId per suspension');
+        }
+        // Send delayed approval referencing the stale search_docs suspension.
+        reviewerCh.postMessage({
+          type: 'tool-decision',
+          sender: 'tab-stale-reviewer',
+          target: myAgentTab,
+          requestId: stalePaused.requestId,
+          kind: 'approve',
+          value: stalePaused.defaultResult,
+        });
+        // Also send a decision missing requestId.
+        reviewerCh.postMessage({
+          type: 'tool-decision',
+          sender: 'tab-stale-reviewer',
+          target: myAgentTab,
+          kind: 'approve',
+          value: stalePaused.defaultResult,
+        });
+        await new Promise(r => setTimeout(r, 300));
+        if (callState.textContent !== 'Suspended: read_invoice()') {
+          throw Error('Stale remote approval erroneously advanced execution to ' + callState.textContent);
+        }
+      }
+      const dumped = JSON.parse(await window.AgentDemo.dumpSuspended());
+      if (!dumped.ok || !dumped.base64) throw Error('Mid-suspension dump failed');
+      await window.AgentDemo.wipe();
+      s = JSON.parse(await window.AgentDemo.uploadSuspended(dumped.base64));
+      renderAgentState(s);
+      if (s.state !== 'suspended' || s.functionName !== 'read_invoice') throw Error('Restored suspension mismatch');
+      if (reviewerCh) {
+        const waitRestored = Date.now() + 2000;
+        while (seenPaused.length < 3 && Date.now() < waitRestored) await new Promise(r => setTimeout(r, 20));
+        if (seenPaused.length < 3) throw Error('Expected tool-paused broadcast after restore');
+        const restoredPaused = seenPaused[2];
+        reviewerCh.postMessage({
+          type: 'tool-decision',
+          sender: 'tab-valid-reviewer',
+          target: myAgentTab,
+          requestId: restoredPaused.requestId,
+          kind: 'approve',
+          value: restoredPaused.defaultResult,
+        });
+        const waitEmail = Date.now() + 5000;
+        while (callState.textContent !== 'Suspended: send_email()' && Date.now() < waitEmail) {
+          await new Promise(r => setTimeout(r, 20));
+        }
+        if (callState.textContent !== 'Suspended: send_email()') {
+          throw Error('Valid remote approval failed to advance to send_email: ' + callState.textContent);
+        }
+        // Replaying the already-consumed requestId must be ignored on send_email.
+        reviewerCh.postMessage({
+          type: 'tool-decision',
+          sender: 'tab-valid-reviewer',
+          target: myAgentTab,
+          requestId: restoredPaused.requestId,
+          kind: 'approve',
+          value: restoredPaused.defaultResult,
+        });
+        await new Promise(r => setTimeout(r, 250));
+        if (callState.textContent !== 'Suspended: send_email()') {
+          throw Error('Replayed remote approval erroneously advanced past send_email: ' + callState.textContent);
+        }
+        reviewerCh.close();
+      } else {
+        s = await approveCall();
+        if (s.state !== 'suspended' || s.functionName !== 'send_email') throw Error('Expected send_email pause');
+      }
+      s = await rejectCall();
+      if (s.state !== 'complete' || s.value.status !== 'blocked') throw Error('Expected caught PermissionError');
+      // Exercise Tab 2: HostClass + ExternalModule + .pyi typeCheck
+      interopCode.value = INTEROP_PRESETS.happy;
+      const ok = await runInterop();
+      if (!ok.ok || ok.dartWallet.balance !== 325 || ok.value.__class__ !== 'Receipt') {
+        throw Error('Interop happy path failed: ' + JSON.stringify(ok));
+      }
+      interopCode.value = INTEROP_PRESETS.typeerr;
+      const bad = await runInterop();
+      if (bad.ok) throw Error('Expected .pyi typeCheck to reject string argument');
+      return true;
+    };
+  </script>
+  <script defer src="agent_demo.dart.js"></script>
+</body>
+</html>

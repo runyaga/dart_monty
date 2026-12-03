@@ -1,32 +1,14 @@
-// Every published demo page must LOAD AND BOOT in a real browser, and every
-// web entrypoint must EXECUTE there.
+// Every published demo page under `/demos/` must LOAD AND BOOT in a real
+// browser, and every web entrypoint must EXECUTE there.
 //
-// THE GAP THIS CLOSES, MEASURED 2026-09-16 on integration/0.23:
-//
-//   example/*.dart              4  EXECUTED  (test/legacy/dart_monty/integration/example_smoke_test.dart)
-//   example/web/bin/*.dart      7  COMPILED ONLY — ci.yaml ran `dart compile js`
-//                                  per file and never ran the result
-//   example/web/web/*.html      8  NOT EXERCISED AT ALL — nothing loaded them
-//
-// A demo that compiles can still throw on load, 404 its own `.dart.js`, or
-// fail to boot WASM. That is not hypothetical here: async_matrix_demo.dart.js
-// returned 404 on the live site while async_matrix.html returned 200, and the
-// published site sat stale from 2026-06-02 with every check green — because
-// GitHub Pages hides a failed build by continuing to serve the last good one.
-//
-// WHAT IS ASSERTED, PER PAGE:
-//   1. the page raised its boot signal        (example/web/lib/demo_ready.dart)
-//   2. no uncaught JS exception, no console error
-//   3. no same-origin request answered 4xx/5xx — this is the assertion that
-//      would have caught the async_matrix 404
-//
-// Tagged `demo` and skipped by default: it compiles seven entrypoints and
-// drives a browser. Run it through its owner, which builds the site first:
+// Tagged `demo` and skipped by default: it compiles the demo entrypoints and
+// drives Chrome and Firefox. Run it through its owner, which builds the site
+// first:
 //
 //   bash tool/check_demo_pages.sh
 //
-// Running `dart test test/legacy/dart_monty/integration/demo_page_boot_test.dart` directly works
-// too, but only against a site that script has already assembled.
+// Running `dart test test/legacy/dart_monty/integration/demo_page_boot_test.dart`
+// directly works too, against an already-assembled `build/demo-site/demos/`.
 
 // TAGGED `demo` AND DELIBERATELY NOT `integration`. The CI `test-integration`
 // job runs `dart test --run-skipped --tags=integration` over the whole suite,
@@ -46,20 +28,24 @@ import 'package:test/test.dart';
 
 import 'demo_harness.dart';
 
-/// Where `tool/check_demo_pages.sh` assembles the site, mirroring the copy
-/// steps in `.github/workflows/pages.yaml`.
+/// Where `tool/check_demo_pages.sh` assembles the site, with interactive demos
+/// served exclusively under `$_siteDir/demos/`.
 const _siteDir = 'build/demo-site';
+const _demosSubdir = 'demos';
 
 void main() {
-  // DISCOVERED FROM git ls-files, NEVER ENUMERATED. Adding a ninth page or an
-  // eighth entrypoint extends this suite automatically, and — because the
-  // page must raise a boot signal and every entrypoint must be loaded by a
-  // page — it FAILS until it is actually covered. An empty glob throws rather
-  // than producing a suite of zero tests that reports success.
+  // DISCOVERED FROM git ls-files, NEVER ENUMERATED. Adding a page or an
+  // entrypoint extends this suite automatically, and — because every page must
+  // raise a boot signal and every entrypoint must be loaded by a page — it
+  // FAILS until it is actually covered.
   final pages = trackedFiles('example/web/web/*.html');
   final entrypoints = trackedFiles('example/web/bin/*.dart');
+  final scope = (Platform.environment['DEMO_SMOKE_SCOPE'] ?? 'demos')
+      .trim()
+      .toLowerCase();
+  final includeDocs = scope == 'all';
   final manifest = File('$_siteDir/page-manifest.json');
-  final references = manifest.existsSync()
+  final references = includeDocs && manifest.existsSync()
       ? (jsonDecode(manifest.readAsStringSync()) as List)
             .cast<Map<String, dynamic>>()
             .where((e) => e['kind'] != 'executable')
@@ -87,8 +73,13 @@ void main() {
       ],
   };
 
+  final prefix = demoSitePrefix();
+  final demosPrefix = '$prefix$_demosSubdir/';
+  final compiler = demoCompiler();
+  final browserName = demoBrowserName();
+
   late DemoServer server;
-  late Chrome chrome;
+  late DemoBrowser browser;
   final loads = <String, PageLoad>{};
   // Requests answered while each page was loading, sliced out of the one
   // server log by position. Per-page slicing keeps a 404 attributable.
@@ -96,91 +87,81 @@ void main() {
 
   setUpAll(() async {
     final site = Directory(_siteDir);
-    if (!site.existsSync()) {
+    final demosDir = Directory(p.join(_siteDir, _demosSubdir));
+    if (!demosDir.existsSync()) {
       fail(
-        '$_siteDir does not exist. This suite drives the ASSEMBLED site, not '
-        'the source tree.\n  Build it first:  bash tool/check_demo_pages.sh',
+        '${demosDir.path} does not exist. This suite drives the ASSEMBLED '
+        'demos subtree, not the source tree.\n'
+        '  Build it first:  bash tool/check_demo_pages.sh --demo-build-only',
       );
     }
-    // A compile step that silently lost an entrypoint would otherwise present
-    // as a page 404ing its script, which reads like a broken page rather than
-    // a broken build. Fail at the cause.
+    final requiredExts = compiler == 'dart2wasm'
+        ? const ['.dart.wasm', '.dart.mjs']
+        : const ['.dart.js'];
     for (final entry in entrypoints) {
-      final bundle = p.join(
-        _siteDir,
-        '${p.basenameWithoutExtension(entry)}.dart.js',
-      );
-      if (!File(bundle).existsSync()) {
-        fail(
-          '$bundle is missing — $entry was never compiled into the site.\n'
-          '  Rebuild:  bash tool/check_demo_pages.sh',
-        );
+      final base = p.basenameWithoutExtension(entry);
+      for (final ext in requiredExts) {
+        final bundle = p.join(_siteDir, _demosSubdir, '$base$ext');
+        if (!File(bundle).existsSync()) {
+          fail(
+            '$bundle is missing — $entry was never compiled into demos/.\n'
+            '  Rebuild:  bash tool/check_demo_pages.sh --demo-build-only',
+          );
+        }
       }
     }
 
-    final executable = Chrome.locate();
+    final executable = DemoBrowser.locate(browserName);
     if (executable == null) {
-      // Unreachable in practice: tool/check_demo_pages.sh exits 77 (a VISIBLE
-      // gate skip) before it gets here. Kept so a direct `dart test` run says
-      // why rather than crashing inside the CDP client.
+      final envVar = browserName == 'firefox'
+          ? 'FIREFOX_EXECUTABLE'
+          : 'CHROME_EXECUTABLE';
       fail(
-        'No Chrome/Chromium found. Set CHROME_EXECUTABLE, or run this through '
-        'tool/check_demo_pages.sh, which skips visibly instead of passing.',
+        'No $browserName binary found. Set $envVar, '
+        'or run this through tool/check_demo_pages.sh, which skips visibly '
+        'instead of passing.',
       );
     }
 
-    server = await DemoServer.bind(site.absolute.path);
+    server = await DemoServer.bind(
+      site.absolute.path,
+      prefix: prefix,
+      compiler: compiler,
+    );
     addTearDown(server.close);
-    chrome = await Chrome.launch(executable);
-    addTearDown(() => chrome.close());
+    browser = await DemoBrowser.launch(browserName, executable);
+    addTearDown(() => browser.close());
 
     for (final page in pages) {
-      // Each interactive page starts with a pristine temporary user-data-dir.
-      // Reuse main's supported launch/target commands, without browser-level
-      // Storage.clearDataForOrigin (Chrome 156 rejects it on this connection).
+      // Each interactive page starts with a pristine temporary profile.
       if (loads.isNotEmpty) {
-        await chrome.close();
-        chrome = await Chrome.launch(executable);
+        await browser.close();
+        browser = await DemoBrowser.launch(browserName, executable);
       }
       final name = p.basename(page);
       final before = server.requests.length;
-      loads[page] = await chrome.load(
+      loads[page] = await browser.load(
         name,
-        '${server.origin}/dart_monty/$name',
+        '${server.origin}$demosPrefix$name',
       );
       requestsByPage[page] = server.requests.sublist(before);
     }
   });
 
-  group('published page boots in headless Chrome', () {
+  group('published page boots in headless browser', () {
     for (final page in pages) {
       test(page, () {
         final load = loads[page];
         expect(load, isNotNull, reason: '$page was never loaded');
 
-        // EVERY FAILURE MODE IS REPORTED AT ONCE, not one `expect` per rule.
-        //
-        // Ordered expects mask each other: a page whose script 404s fails the
-        // ready-signal assertion first, and the reader never sees that the
-        // CAUSE was a missing asset. That is the exact shape of the bug this
-        // gate was built for — async_matrix_demo.dart.js 404'd while its page
-        // returned 200 — so the 404 must be visible whenever it happened, not
-        // only when it happened alone.
         final problems = <String>[];
 
-        // 1. EVERY same-origin asset resolved. THE async_matrix_demo.dart.js
-        //    ASSERTION.
         for (final request in requestsByPage[page]!) {
           if (!request.failed) continue;
-          // The unprompted favicon probe is noise: every browser makes it and
-          // no published page references one.
           if (request.path.endsWith('/favicon.ico')) continue;
           problems.add('failed request: $request');
         }
 
-        // 2. A REAL READY SIGNAL, not HTTP 200. Every page raises
-        //    window.__montyDemoReady once it is genuinely up; see
-        //    example/web/lib/demo_ready.dart for why the contract is uniform.
         if (load!.error != null) {
           problems.add('the demo declared a boot failure: ${load.error}');
         }
@@ -192,16 +173,10 @@ void main() {
           );
         }
 
-        // 3. Nothing the browser itself considered an error.
         problems
           ..addAll(load.exceptions.map((e) => 'uncaught JS: $e'))
           ..addAll(load.consoleErrors);
 
-        // 4. THE DROPDOWN CONTRACT. A page that offers examples must expose
-        //    window.__montyRunExample so the gate can drive them, and the set
-        //    it offers at RUNTIME must be the set its source declares. Those
-        //    two assertions are what stop a changed selector from quietly
-        //    reducing coverage to zero while every page still boots.
         final declared = exampleKeysByPage[page]!;
         if (declared.isEmpty) {
           if (load.exampleKeys.isNotEmpty) {
@@ -216,8 +191,7 @@ void main() {
           if (!load.hasExampleRunner) {
             problems.add(
               'declares ${declared.length} example(s) but exposes no '
-              'window.__montyRunExample, so none of them can be run. See the '
-              'hook in vfs.html / agent.html.',
+              'window.__montyRunExample, so none of them can be run.',
             );
           }
           if (load.exampleKeys.isEmpty) {
@@ -249,29 +223,48 @@ void main() {
     }
   });
 
-  group('assembled documentation and utility pages', () {
-    test('manifest covers documentation', () {
-      expect(references, isNotEmpty);
-    });
-    for (final page in references) {
-      test(page, () async {
-        final load = await chrome.load(
-          page,
-          '${server.origin}/dart_monty/$page',
+  if (includeDocs) {
+    group('assembled documentation and utility pages', () {
+      test('manifest covers documentation', () {
+        expect(references, isNotEmpty);
+      });
+      for (final page in references) {
+        test(page, () async {
+          final load = await browser.load(
+            page,
+            '${server.origin}$prefix$page',
+            reference: true,
+          );
+          expect(load.ready, 'reference', reason: load.describe());
+          expect(load.exceptions, isEmpty, reason: load.describe());
+          expect(load.consoleErrors, isEmpty, reason: load.describe());
+        });
+      }
+      test('404.html loads assets cleanly on nested missing URL', () async {
+        final before = server.requests.length;
+        final load = await browser.load(
+          'nested-404.html',
+          '${server.origin}${prefix}missing/nested/page.html',
           reference: true,
         );
-        expect(load.ready, 'reference', reason: load.describe());
-        expect(load.exceptions, isEmpty, reason: load.describe());
-        expect(load.consoleErrors, isEmpty, reason: load.describe());
+        final assetRequests = server.requests
+            .sublist(before)
+            .where((r) => !r.path.endsWith('/missing/nested/page.html'))
+            .where((r) => !r.path.endsWith('/favicon.ico'))
+            .toList();
+        final detail = load.describe();
+        expect(load.ready, 'reference', reason: detail);
+        expect(load.exceptions, isEmpty, reason: detail);
+        expect(
+          assetRequests.where((r) => r.failed),
+          isEmpty,
+          reason: 'nested 404 failed asset fetches: $assetRequests',
+        );
       });
-    }
-  });
+    });
+  }
 
   group('demo example runs and the page renders it as a success', () {
-    // ONE TEST PER EXAMPLE, derived from the page source. "The page booted"
-    // was never enough: vfs.html's open() example was failing on the live site
-    // while the page around it came up perfectly clean, and a console-error
-    // check cannot see a demo that catches its own error and paints it red.
     for (final page in pages) {
       for (final key in exampleKeysByPage[page]!) {
         test('$page [$key]', () {
@@ -305,10 +298,6 @@ void main() {
         final name = p.basenameWithoutExtension(entry);
         final hosts = pagesByEntrypoint[entry]!;
 
-        // COMPILING IS NOT RUNNING. ci.yaml compiled all seven of these and
-        // executed none, so an entrypoint that threw on its first line was
-        // indistinguishable from one that worked. An entrypoint no page
-        // loads can only ever be compiled, so that is a failure in itself.
         expect(
           hosts,
           isNotEmpty,
@@ -329,32 +318,35 @@ void main() {
                 'entrypoint did not run to its ready point.\n'
                 '${load.describe()}',
           );
-          // The bundle itself must have been SERVED, not merely referenced.
-          final served = requestsByPage[host]!
-              .where((r) => r.path.endsWith('/$name.dart.js'))
-              .toList();
-          expect(
-            served,
-            isNotEmpty,
-            reason: '$host never fetched $name.dart.js at all.',
-          );
-          expect(
-            served.where((r) => r.failed),
-            isEmpty,
-            reason:
-                '$host fetched $name.dart.js and the server could not serve '
-                'it: ${served.join(', ')}',
-          );
+          final expectedBundles = compiler == 'dart2wasm'
+              ? [
+                  '/$_demosSubdir/$name.dart.mjs',
+                  '/$_demosSubdir/$name.dart.wasm',
+                ]
+              : ['/$_demosSubdir/$name.dart.js'];
+          for (final suffix in expectedBundles) {
+            final served = requestsByPage[host]!
+                .where((r) => r.path.endsWith(suffix))
+                .toList();
+            expect(
+              served,
+              isNotEmpty,
+              reason: '$host never fetched $suffix at all.',
+            );
+            expect(
+              served.where((r) => r.failed),
+              isEmpty,
+              reason:
+                  '$host fetched $suffix and the server could not serve '
+                  'it: ${served.join(', ')}',
+            );
+          }
         }
       });
     }
   });
 
   test('every demo class is covered, and the counts are stated', () {
-    // A FLOOR IN THE SUITE ITSELF, on top of tool/assert_test_count.sh. The
-    // shell floor catches a harness that registered nothing; this catches the
-    // subtler shape — a discovery glob that still matches, but matches less
-    // than the repository holds.
     expect(
       pages.length,
       equals(
@@ -392,14 +384,31 @@ void main() {
           'dropdowns are gone or exampleKeysIn() has stopped matching; both '
           'turn this suite into a page-load check.',
     );
-    // The counts belong in the log, not only in a green tick: a reader of CI
-    // output should be able to see HOW MANY demos were covered without
-    // reopening the suite.
+    // Coverage counts belong in CI logs alongside the green check.
     // ignore: avoid_print
     print(
       'demo coverage: ${pages.length} published page(s), '
       '${entrypoints.length} web entrypoint(s), '
       '$exampleCount selectable example(s) — all executed',
     );
+  });
+
+  test('control hook returning false fails the harness', () async {
+    final dir = Directory.systemTemp.createTempSync('demo_harness_neg_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File(p.join(dir.path, 'false_controls.html')).writeAsStringSync('''
+<!doctype html>
+<html><body><script>
+window.__montyCheckControls = () => false;
+window.__montyDemoReady = 'neg_fixture';
+</script></body></html>
+''');
+    final negServer = await DemoServer.bind(dir.path, prefix: '/');
+    addTearDown(negServer.close);
+    final load = await browser.load(
+      'false_controls.html',
+      '${negServer.origin}/false_controls.html',
+    );
+    expect(load.error, contains('Control check returned false'));
   });
 }

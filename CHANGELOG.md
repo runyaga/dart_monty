@@ -1,3 +1,22 @@
+## 0.140.0-rc.1
+
+### Added
+
+- `MontyDecimal` carries a Python `decimal.Decimal` across the wire as its exact text. It compares and hashes with `int`, `float`, `BigInt`, `bool` and `complex` values as Python does, and decimal exceptions and the `decimal.Decimal` type name reach Dart unchanged.
+- `MontyValue.fromDart` converts `BigInt` to `MontyBigInt`, `Duration` to `MontyTimeDelta` (normalized as a Python `timedelta`, within its day range) and `Set` to `MontySet`.
+
+### Changed
+
+- When the package FFI library exists but fails to load, `MontyBackend.ffi` reports the loader error together with the `build_worker: true` and `workerLocation` guidance.
+- Pins upstream monty 1.4.0.
+
+### Fixed
+
+- The build hook reports missing wasm hosts, identifies the archive that failed, and labels installed worker libraries correctly.
+- `MontyBackend.ffi` loads the bundled worker library before the package fallback on desktop.
+- `OSAccess` preserves files and directories on self-rename and rejects directory moves into descendants before mutation.
+- `OSAccess` rejects seed files that conflict with inferred directories in either insertion order.
+
 ## 0.130.0
 
 ### Breaking

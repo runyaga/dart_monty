@@ -16,6 +16,7 @@ DEFINITION_START = re.compile(r'^\s{0,3}\[([^]]+)\]:\s*$')
 DEFINITION_DESTINATION = re.compile(r'^\s*(<[^>]*>|[^\s]+)')
 REFERENCE = re.compile(r'!?\[([^]]+)\]\[([^]]*)\]')
 SHORTCUT = re.compile(r'(?<!\])!?\[([^]]+)\](?![\[(])')
+GENERATED_SITE_LINKS = frozenset({'demos/index.html'})
 
 
 def label(value: str) -> str:
@@ -29,6 +30,8 @@ def check_target(root: Path, page: Path, number: int, target: str) -> list[str]:
     if target.startswith(('http:', 'https:', 'mailto:')):
         return []
     path_part, marker, anchor = target.partition('#')
+    if page == root / 'docs' / 'README.md' and path_part in GENERATED_SITE_LINKS:
+        return []
     destination = page if not path_part else page.parent / path_part
     if not destination.exists():
         return [f'{display(root, page)}:{number}: linked file does not exist: {path_part}']

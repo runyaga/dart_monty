@@ -2,166 +2,183 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>dart_monty — Python Ladder Showcase</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dart_monty — Python Compatibility Ladder</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="site.css">
+  <script defer src="site.js"></script>
+</head>
+<body class="dm-shell" data-page="ladder">
+  <div id="site-nav"></div>
+  <main class="dm-container dm-stack">
+    <section class="dm-page-head">
+      <div>
+        <h1>Python Compatibility Ladder</h1>
+        <p>Live 20-tier conformance dashboard executing Monty's Python subset directly inside your browser — from expressions and closures to dataclasses, stdlib modules, and exception semantics.</p>
+      </div>
+      <div class="dm-pills">
+        <span class="dm-pill accent" id="status">Initializing WASM Worker...</span>
+      </div>
+    </section>
 
-<link rel="stylesheet" href="site.css"><script defer src="site.js"></script></head>
-<body data-page="ladder"><div id="site-nav"></div>
-  <h1>Python Ladder Showcase</h1>
-  <div style="padding:12px 20px;background:#24283b;border-bottom:1px solid #3b4261;display:flex;align-items:center;gap:16px;">
-    <a href="index.html" style="color:#565f89;text-decoration:none;font-size:13px;">&larr; Home</a>
-    <span style="font-size:16px;font-weight:600;color:#7aa2f7;">Python Ladder</span>
-    <span class="version-badge" style="color:#565f89;font-size:12px;margin-left:auto;white-space:nowrap;"></span>
-    <span style="font-size:11px;padding:2px 8px;border-radius:4px;background:#2d3a5e;color:#7dcfff;">WASM</span>
-  </div>
+    <section class="dm-card" id="totals-card" style="display:none;">
+      <div class="dm-card-head">
+        <span class="dm-card-title">Conformance Summary</span>
+        <div class="dm-pills" id="legend"></div>
+      </div>
+      <div class="dm-card-body">
+        <div id="totals"></div>
+      </div>
+    </section>
 
-  <div id="status" class="init">Initializing WASM Worker...</div>
-  <div id="legend" class="legend"></div>
-  <div id="totals"></div>
-  <div id="tiers"></div>
+    <section>
+      <div class="dm-card-title" style="margin-bottom:8px;">Live Tier Matrix (click any tier to inspect tests)</div>
+      <div class="dm-tier-grid" id="tier-grid"></div>
+    </section>
+
+    <section id="tiers" class="dm-stack"></section>
+  </main>
 
   <script>
     const tiersEl = document.getElementById('tiers');
+    const tierGridEl = document.getElementById('tier-grid');
     const statusEl = document.getElementById('status');
+    const totalsCard = document.getElementById('totals-card');
     const totalsEl = document.getElementById('totals');
     const legendEl = document.getElementById('legend');
     let currentTierBody = null;
+    let currentTile = null;
+    let currentTierStats = null;
 
     function reportInit(ok, message) {
       if (ok) {
-        statusEl.className = 'running';
-        statusEl.textContent = 'Running fixtures...';
+        statusEl.className = 'dm-pill warn';
+        statusEl.textContent = 'Running 20 Python tiers...';
       } else {
-        statusEl.className = 'error';
+        statusEl.className = 'dm-pill err';
         statusEl.textContent = 'Init failed: ' + message;
       }
     }
 
+    function updateTileMeta() {
+      if (!currentTile || !currentTierStats) return;
+      const elapsed = Math.round(performance.now() - currentTierStats.startedAt);
+      const s = currentTierStats;
+      currentTile.className = 'dm-tier-tile ' + (s.failed ? 'fail' : (s.warned ? 'warn' : 'pass'));
+      currentTile.querySelector('.dm-tier-tile-meta').textContent = `${s.passed}/${s.total} passed · ${elapsed} ms`;
+    }
+
     function reportTierHeader(label) {
       const tier = document.createElement('div');
-      tier.className = 'tier';
+      tier.className = 'dm-card';
       const header = document.createElement('div');
-      header.className = 'tier-header';
-      header.textContent = label;
+      header.className = 'dm-card-head';
+      header.style.cursor = 'pointer';
+      header.innerHTML = `<span class="dm-card-title"></span><span class="dm-muted" style="font-size:12px;">Toggle</span>`;
+      header.firstChild.textContent = label;
       const body = document.createElement('div');
-      body.className = 'tier-body';
+      body.className = 'dm-card-body dm-stack';
+      body.style.display = 'none';
       header.addEventListener('click', () => {
-        header.classList.toggle('collapsed');
-        body.classList.toggle('hidden');
+        body.style.display = body.style.display === 'none' ? 'flex' : 'none';
       });
       tier.appendChild(header);
       tier.appendChild(body);
       tiersEl.appendChild(tier);
       currentTierBody = body;
+
+      const tile = document.createElement('button');
+      tile.className = 'dm-tier-tile';
+      tile.innerHTML = `<div class="dm-tier-tile-title"></div><div class="dm-tier-tile-meta">Running...</div>`;
+      tile.firstChild.textContent = label;
+      tile.addEventListener('click', () => {
+        body.style.display = 'flex';
+        tier.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      tierGridEl.appendChild(tile);
+      currentTile = tile;
+      currentTierStats = { passed: 0, warned: 0, failed: 0, total: 0, startedAt: performance.now() };
     }
 
     function reportResult(tier, id, name, code, status, detail) {
+      if (currentTierStats) {
+        currentTierStats.total++;
+        if (status === 'pass') currentTierStats.passed++;
+        else if (status === 'warn') currentTierStats.warned++;
+        else if (status === 'fail') currentTierStats.failed++;
+        updateTileMeta();
+      }
+
       const card = document.createElement('div');
-      card.className = 'test-card ' + status;
-
+      card.className = 'dm-card';
+      const pillClass = status === 'pass' ? 'ok' : (status === 'fail' ? 'err' : (status === 'warn' ? 'warn' : ''));
       const header = document.createElement('div');
-      header.className = 'card-header';
-
-      const nameSpan = document.createElement('span');
-      nameSpan.className = 'test-name';
-      nameSpan.textContent = '#' + id + ' ' + name;
-
+      header.className = 'dm-card-head';
+      header.style.cursor = 'pointer';
+      const title = document.createElement('span');
+      title.className = 'dm-mono';
+      title.style.fontSize = '12.5px';
+      title.textContent = '#' + id + ' ' + name;
       const badge = document.createElement('span');
-      badge.className = 'badge ' + status;
+      badge.className = 'dm-pill ' + pillClass;
       badge.textContent = status;
-
-      header.appendChild(nameSpan);
+      header.appendChild(title);
       header.appendChild(badge);
 
       const body = document.createElement('div');
-      body.className = 'card-body';
-
+      body.className = 'dm-card-body dm-stack';
+      body.style.display = (status === 'warn' || status === 'fail') ? 'flex' : 'none';
       if (code) {
-        const codeLabel = document.createElement('label');
-        codeLabel.textContent = 'Python code';
-        const codePre = document.createElement('pre');
-        codePre.className = 'code-block';
-        codePre.textContent = code;
-        body.appendChild(codeLabel);
-        body.appendChild(codePre);
+        const pre = document.createElement('pre');
+        pre.className = 'dm-pre';
+        pre.textContent = code;
+        body.appendChild(pre);
       }
+      const resPre = document.createElement('pre');
+      resPre.className = 'dm-pre ' + (status === 'fail' ? 'err' : (status === 'warn' ? 'warn' : 'ok'));
+      resPre.textContent = detail;
+      body.appendChild(resPre);
 
-      const resultLabel = document.createElement('label');
-      const resultPre = document.createElement('pre');
-      if (status === 'pass' || status === 'skip') {
-        resultLabel.textContent = 'Result';
-        resultPre.className = 'result-block';
-      } else if (status === 'xfail') {
-        resultLabel.textContent = 'Expected failure (known issue)';
-        resultPre.className = 'result-block';
-      } else if (status === 'xpass') {
-        resultLabel.textContent = 'Unexpected pass (expected failure did not occur)';
-        resultPre.className = 'result-block';
-      } else if (status === 'warn') {
-        resultLabel.textContent = 'Result (WASM behavioral difference)';
-        resultPre.className = 'warn-block';
-      } else {
-        resultLabel.textContent = 'Failure';
-        resultPre.className = 'error-block';
-      }
-      resultPre.textContent = detail;
-      body.appendChild(resultLabel);
-      body.appendChild(resultPre);
-
-      // Auto-expand warnings and failures
-      if (status === 'warn' || status === 'fail') body.classList.add('open');
-
-      header.addEventListener('click', () => body.classList.toggle('open'));
-
+      header.addEventListener('click', () => {
+        body.style.display = body.style.display === 'none' ? 'flex' : 'none';
+      });
       card.appendChild(header);
       card.appendChild(body);
-
       if (currentTierBody) currentTierBody.appendChild(card);
     }
 
     function reportDone(passed, warned, failed, total, skipped, xfailed, xpassed) {
-      window.__ladderSummary = {passed, warned, failed, total, skipped, xfailed, xpassed};
+      window.__ladderSummary = { passed, warned, failed, total, skipped, xfailed, xpassed };
       const pct = total > 0 ? Math.round((passed / total) * 100) : 0;
+      statusEl.className = failed > 0 ? 'dm-pill err' : 'dm-pill ok';
+      statusEl.textContent = failed > 0
+        ? `${passed}/${total} passed, ${failed} failed`
+        : `All ${passed}/${total} tests passed!`;
 
-      statusEl.className = failed > 0 ? 'error' : 'done';
-      if (failed > 0) {
-        statusEl.textContent = passed + '/' + total + ' passed, ' + failed + ' failed, ' + warned + ' warnings';
-      } else if (warned > 0) {
-        statusEl.textContent = passed + '/' + total + ' passed, ' + warned + ' WASM differences';
-      } else {
-        statusEl.textContent = 'All ' + total + ' tests passed!';
-      }
-
-      legendEl.style.display = 'block';
+      totalsCard.style.display = 'block';
       legendEl.innerHTML =
-        '<span class="legend-item"><span class="legend-dot pass"></span> Pass — value matches expected</span>' +
-        '<span class="legend-item"><span class="legend-dot warn"></span> Warn — bridge OK, value differs (WASM behavioral difference)</span>' +
-        '<span class="legend-item"><span class="legend-dot fail"></span> Fail — bridge error or crash</span>' +
-        '<span class="legend-item"><span class="legend-dot skip"></span> Skip — native only</span>' +
-        '<span class="legend-item"><span class="legend-dot xfail"></span> Xfail — expected failure (known issue)</span>' +
-        '<span class="legend-item"><span class="legend-dot xpass"></span> Xpass — unexpected pass</span>';
-
-      totalsEl.style.display = 'block';
+        `<span class="dm-pill ok">${passed} pass</span>` +
+        (warned ? `<span class="dm-pill warn">${warned} warn</span>` : '') +
+        (failed ? `<span class="dm-pill err">${failed} fail</span>` : '') +
+        (skipped ? `<span class="dm-pill">${skipped} skip</span>` : '');
       totalsEl.innerHTML =
-        '<strong>' + passed + ' passed</strong>' +
-        (warned > 0 ? ' &middot; <span style="color:#e0af68">' + warned + ' warnings</span>' : '') +
-        (failed > 0 ? ' &middot; <span style="color:#f7768e">' + failed + ' failed</span>' : '') +
-        (skipped > 0 ? ' &middot; <span style="color:#565f89">' + skipped + ' skipped</span>' : '') +
-        (xfailed > 0 ? ' &middot; <span style="color:#9b59b6">' + xfailed + ' xfail</span>' : '') +
-        (xpassed > 0 ? ' &middot; <span style="color:#8e44ad">' + xpassed + ' xpass</span>' : '') +
-        ' &middot; ' + total + ' total' +
-        '<div class="progress-bar"><div class="progress-fill" style="width:' + pct + '%"></div></div>';
+        `<div class="dm-row" style="justify-content:space-between;margin-bottom:8px;"><strong>${passed} of ${total} conformance checks passed (${pct}%)</strong><span class="dm-muted">20 tiers executed in browser WASM</span></div>` +
+        `<div style="background:var(--dm-surface-alt);border-radius:999px;height:10px;overflow:hidden;"><div style="background:var(--dm-green);height:100%;width:${pct}%;"></div></div>`;
     }
   </script>
   <script src="coi-serviceworker.js"></script>
   <script src="ladder_showcase.dart.js"></script>
-<script>
-window.__montyCheckControls = async () => {
- const manifest = await (await fetch('ladder-manifest.json')).json();
- const fixtures = (await Promise.all(manifest.map(async path => (await (await fetch(path)).json())))).flat();
- const skipped = fixtures.filter(f => f.nativeOnly || /\bdel\b|globals\(/.test(f.code)).length;
- const s = window.__ladderSummary;
- if (!s || s.total !== fixtures.length || s.skipped !== skipped || s.failed || s.warned || s.xpassed || s.passed !== s.total) throw Error('Unapproved ladder outcomes: ' + JSON.stringify(s));
- return true;
-};
-</script></body>
+  <script>
+    window.__montyCheckControls = async () => {
+      const manifest = await (await fetch('ladder-manifest.json')).json();
+      const fixtures = (await Promise.all(manifest.map(async path => (await (await fetch(path)).json())))).flat();
+      const skipped = fixtures.filter(f => f.nativeOnly || /\bdel\b|globals\(/.test(f.code)).length;
+      const s = window.__ladderSummary;
+      if (!s || s.total !== fixtures.length || s.skipped !== skipped || s.failed || s.warned || s.xpassed || s.passed !== s.total) {
+        throw Error('Unapproved ladder outcomes: ' + JSON.stringify(s));
+      }
+      return true;
+    };
+  </script>
+</body>
 </html>

@@ -26,10 +26,14 @@ class Inputs(HTMLParser):
         if tag == 'a' and 'href' in a:
             u = urlparse(a['href'])
             if u.scheme or not u.path.endswith('.html'): return
-            if u.path == 'documentation.html':
+            if u.path == '../documentation.html':
                 assert Path('docs/README.md').is_file(), a['href']
                 return
-            assert (web / u.path).is_file() or Path('docs', u.path.replace('.html', '.md')).is_file(), a['href']
+            if u.path.startswith('../'):
+                doc_rel = u.path.removeprefix('../')
+                assert not doc_rel.startswith('../') and Path('docs', doc_rel.replace('.html', '.md')).is_file(), a['href']
+                return
+            assert '/' not in u.path and (web / u.path).is_file(), a['href']
 for page in [*pages, web / 'nav.inc']:
     Inputs().feed(page.read_text())
 assert len(list(Path('test/legacy/dart_monty/fixtures/python_ladder').glob('tier_*.json'))) > 0

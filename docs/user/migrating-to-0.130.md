@@ -5,9 +5,9 @@
 checkouts. Application runtime extensions require application-owned policy.
 
 This guide covers dart_monty 0.120.x users and dart_monty_core users.
-The [changelog](https://github.com/runyaga/dart_monty/blob/v0.130.0/CHANGELOG.md)
+The [changelog](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/CHANGELOG.md)
 lists the release changes. The
-[export golden](https://github.com/runyaga/dart_monty/blob/v0.130.0/tool/export-golden.txt)
+[export golden](https://github.com/runyaga/dart_monty/blob/v0.140.0-rc.1/tool/export-golden.txt)
 records the public API. Tables identify removed names in plain text and
 current names in code spans.
 

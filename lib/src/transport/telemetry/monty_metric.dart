@@ -21,7 +21,7 @@ final class MontyMetric {
   /// The UCUM unit.
   final String unit;
 
-  /// The upstream instrument description.
+  /// The instrument description.
   final String description;
 
   /// The measured value.

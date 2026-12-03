@@ -49,9 +49,12 @@ run_browser() {
   bash tool/build_worker_wasm.sh
   bash tool/check_asset_freshness.sh
   dart pub get
+  (cd example/web && dart pub get)
   for cell in chrome-dart2js chrome-dart2wasm firefox-dart2js firefox-dart2wasm; do
     bash tool/test_cell.sh "$cell"
   done
+  bash tool/check_demo_pages.sh --demo-build-only
+  DEMO_PAGES_STRICT=1 bash tool/check_demo_pages.sh --demo-smoke-only
 }
 case "$mode" in
   package) run_package ;;

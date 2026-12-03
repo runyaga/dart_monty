@@ -1244,6 +1244,7 @@ const _Message _montyNode = _Message(
     30: _BytesSpec(utf8: true, oneof: 1),
     31: _MessageSpec(_complex, oneof: 1),
     32: _MessageSpec(_moduleNode, oneof: 1),
+    33: _BytesSpec(utf8: true, oneof: 1),
   },
   'MontyNode',
   {
@@ -1279,6 +1280,7 @@ const _Message _montyNode = _Message(
     30: 'kind',
     31: 'kind',
     32: 'kind',
+    33: 'kind',
   },
 );
 

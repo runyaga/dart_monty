@@ -1,14 +1,14 @@
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 
 import 'package:dart_monty/src/protocol/monty_backend.dart';
 import 'package:dart_monty/src/transport/ffi_channel_factory.dart';
+import 'package:dart_monty/src/transport/ffi_library_resolver_ffi.dart';
 import 'package:dart_monty/src/transport/in_process_bindings.dart';
 import 'package:dart_monty/src/transport/in_process_channel.dart';
 import 'package:dart_monty/src/transport/monty_channel.dart';
 import 'package:dart_monty/src/transport/spawn_handle.dart';
-import 'package:dart_monty/src/transport/worker/worker_locator.dart';
+import 'package:dart_monty/src/transport/successful_value_cache.dart';
 
 /// Creates a lazy in-process channel factory.
 FfiChannelFactory ffiChannelFactory() =>
@@ -24,7 +24,7 @@ final class _FfiChannelFactoryFfi implements FfiChannelFactory {
   SpawnHandle open({String? workerLocation}) => PendingSpawn((_) async {
     try {
       final bindings = workerLocation == null
-          ? _bindings
+          ? _resolvedBindings
           : createInProcessBindings(libraryPath: workerLocation);
 
       return InProcessChannel.withPort(bindings, ReceivePort());
@@ -40,21 +40,13 @@ final class _FfiChannelFactoryFfi implements FfiChannelFactory {
   int defaultMaxProcesses() => Platform.numberOfProcessors;
 }
 
-final InProcessBindings _bindings = _loadBindings();
+final _bindings = SuccessfulValueCache<InProcessBindings>(_defaultLoadBindings);
 
-InProcessBindings _loadBindings() {
-  // iOS apps ship no package sources; the library is a bundled code asset.
-  if (Platform.isIOS) return createInProcessBindings(libraryPath: null);
-  final worker = Isolate.resolvePackageUriSync(
-    Uri.parse('package:dart_monty/${workerPackagePath(Abi.current())}'),
-  );
-  final library = switch (Platform.operatingSystem) {
-    'windows' => 'dart_monty_worker.dll',
-    'macos' => 'libdart_monty_worker.dylib',
-    _ => 'libdart_monty_worker.so',
-  };
+InProcessBindings get _resolvedBindings => _bindings.value;
 
-  return createInProcessBindings(
-    libraryPath: worker?.resolve(library).toFilePath(),
-  );
-}
+InProcessBindings _defaultLoadBindings() => resolveFfiLibrary(
+  loadBundled: () => createInProcessBindings(libraryPath: null),
+  resolvePackage: Isolate.resolvePackageUriSync,
+  fileExists: (path) => File(path).existsSync(),
+  loadPackage: (path) => createInProcessBindings(libraryPath: path),
+);

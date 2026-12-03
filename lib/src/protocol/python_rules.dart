@@ -60,6 +60,7 @@ const Set<String> _sandboxModuleNames = {
   'csv',
   'dataclasses',
   'datetime',
+  'decimal',
   'functools',
   'gc',
   'hashlib',
@@ -403,3 +404,50 @@ String _rustCharDebug(int c) {
 }
 
 String _unquoted(String debug) => debug.substring(1, debug.length - 1);
+
+final _decimalDigit = RegExp(r'^\p{Nd}$', unicode: true);
+final _decimalSpace = RegExp(
+  r'^[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680'
+  r'\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|'
+  r'[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680'
+  r'\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$',
+  unicode: true,
+);
+
+/// Normalizes whitespace, underscores and decimal digits as upstream does.
+String decimalLiteral(String text) {
+  final out = StringBuffer();
+  for (final rune in text.replaceAll(_decimalSpace, '').runes) {
+    if (rune == 0x5f) continue;
+    if (rune > 127 && _decimalDigit.hasMatch(String.fromCharCode(rune))) {
+      var start = rune;
+      while (_decimalDigit.hasMatch(String.fromCharCode(start - 1))) {
+        start--;
+      }
+      out.write((rune - start) % 10);
+    } else {
+      out.writeCharCode(rune);
+    }
+  }
+  return out.toString();
+}
+
+/// Checks the sandbox constructor's coefficient and NaN payload limit.
+void checkDecimalInput(String text) {
+  var literal = decimalLiteral(
+    text,
+  ).toLowerCase().replaceFirst(RegExp('^[+-]'), '');
+  if (literal.startsWith('inf')) return;
+  if (literal.contains('nan')) {
+    literal = literal.replaceFirst(RegExp('^s?nan'), '');
+  } else {
+    literal = (literal.split('e').firstOrNull ?? '').replaceAll('.', '');
+  }
+  final digits = literal.replaceFirst(RegExp('^0+'), '').length;
+  if (digits > 4300) {
+    throw FormatException(
+      'ValueError: Exceeds the limit (4300 digits) for a Decimal coefficient: '
+      'value has $digits digits',
+    );
+  }
+}

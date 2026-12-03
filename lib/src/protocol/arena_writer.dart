@@ -702,6 +702,8 @@ List<MontyValue> _hashMembers(MontyValue v) => switch (v) {
 /// (identity, `host-wrapper-identity-eq`), so the writer refuses such a
 /// container itself, with Python's own `TypeError`.
 String? _unhashableType(MontyValue v) => switch (v) {
+  MontyDecimal(:final value) when _isSignalingNaN(value) =>
+    'TypeError: Cannot hash a signaling NaN value',
   MontyList() => 'list',
   MontyDict() => 'dict',
   MontySet() => 'set',
@@ -712,22 +714,23 @@ String? _unhashableType(MontyValue v) => switch (v) {
   _ => null,
 };
 
+bool _isSignalingNaN(String value) => decimalLiteral(
+  value,
+).toLowerCase().replaceFirst(RegExp('^[+-]'), '').startsWith('snan');
+
 ArgumentError _hashabilityRefusal(
   MontyValue value,
   String type, {
   required bool parity,
-}) => parity
-    ? PythonRefusal(
-        value,
-        "TypeError: unhashable type: '$type'",
-        'TypeError',
-        "unhashable type: '$type'",
-      )
-    : ArgumentError.value(
-        value,
-        'value',
-        "TypeError: unhashable type: '$type'",
-      );
+}) {
+  final message = type == 'TypeError: Cannot hash a signaling NaN value'
+      ? 'Cannot hash a signaling NaN value'
+      : "unhashable type: '$type'";
+
+  return parity
+      ? PythonRefusal(value, 'TypeError: $message', 'TypeError', message)
+      : ArgumentError.value(value, 'value', 'TypeError: $message');
+}
 
 /// Encodes one root and restores the enclosing root's refusal policy.
 int _run(ArenaWriter writer, Object? value, {required bool parity}) {
@@ -885,6 +888,11 @@ pb.MontyNode? _numberLeaf(MontyValue v) => switch (v) {
   MontyBool(:final value) => pb.MontyNode(boolean: value),
   MontyInt(:final value) => intNode(value),
   MontyBigInt(:final value) => bigIntNode(value),
+  MontyDecimal(:final value) => _check(
+    v,
+    () => checkDecimalInput(value),
+    () => pb.MontyNode(decimal: value),
+  ),
   final MontyFloat f => montyFloatNode(f),
   final MontyComplex c => montyComplexNode(c),
   _ => null,
@@ -1211,7 +1219,7 @@ Int64? _u64(BigInt n) => !n.isNegative && n.bitLength <= 64
 /// Upstream declines only a synchronous `NOT_HANDLED`. One a coroutine
 /// returns is a value it cannot convert, raised in the sandbox as
 /// `TypeError`, for every call, `asyncio.sleep` and `time.sleep` included
-/// (monty-python 1.1.0 `pool.rs:2103-2108`: only the synchronous result is
+/// (monty-python 1.3.0 `pool.rs:2211-2215`: only the synchronous result is
 /// compared with `NOT_HANDLED`). [encodeHostException] raises this as that
 /// `TypeError`.
 // host_answers_test.dart asserts the decline's exception text.

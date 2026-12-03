@@ -365,7 +365,8 @@ const Map<String, String> exceptionParentsWithoutPayload = {
 final Set<String> builtinFunctionNames = _functionNames.split(' ').toSet();
 
 const String _typeNames =
-    'ellipsis type NoneType bool int float complex range slice datetime.date '
+    'decimal.Decimal ellipsis type NoneType bool int float complex range slice '
+    'datetime.date '
     'datetime.datetime datetime.timedelta datetime.timezone str bytes list '
     'collections.deque list_iterator callable_iterator tuple namedtuple dict '
     'dict_keys dict_items dict_values set frozenset function '
@@ -396,7 +397,12 @@ const String _excNames =
     'IsADirectoryError NotADirectoryError PermissionError '
     'io.UnsupportedOperation TimeoutError AssertionError MemoryError '
     'StopIteration SyntaxError TypeError re.PatternError binascii.Error '
-    'binascii.Incomplete _csv.Error';
+    'binascii.Incomplete _csv.Error '
+    'decimal.DecimalException decimal.Clamped decimal.InvalidOperation '
+    'decimal.ConversionSyntax decimal.DivisionByZero '
+    'decimal.DivisionImpossible decimal.DivisionUndefined decimal.Inexact '
+    'decimal.InvalidContext decimal.Rounded decimal.Subnormal decimal.Overflow '
+    'decimal.Underflow decimal.FloatOperation';
 
 const String _functionNames =
     'abs all any bin chr divmod enumerate filter getattr hasattr hash hex id '
