@@ -47,9 +47,9 @@ When retirement or worker death leaves the pool below `minProcesses`, a
 background refill starts replacements. Failed starts and immediate idle deaths
 of refill workers trigger exponential backoff from 100 ms up to 30 seconds.
 
-[`Monty`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/core/monty.dart) defines pool ownership, checkout,
+[`Monty`](https://github.com/runyaga/dart_monty/blob/v0.150.0/lib/src/core/monty.dart) defines pool ownership, checkout,
 cleanup, and the nested-checkout hazard. The
-[`Monty.start`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/core/monty.dart) defines sizing, waiting,
+[`Monty.start`](https://github.com/runyaga/dart_monty/blob/v0.150.0/lib/src/core/monty.dart) defines sizing, waiting,
 startup, request, and recycling limits.
 
 A session's host module map answers Python imports and caches successful
@@ -70,9 +70,9 @@ when it executes independent Python code.
 Try it live: [multi-file script runner](https://runyaga.github.io/dart_monty/demos/index.html).
 
 This adapts the callback in
-[`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/03_externals_and_os.dart)
+[`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/03_externals_and_os.dart)
 and the independent sessions in
-[`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/02_stateful.dart).
+[`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/02_stateful.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';

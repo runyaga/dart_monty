@@ -6,7 +6,7 @@ clock, sleep and random defaults. `SleepMode` selects sleep handling, and
 
 ## Bound execution and set OS defaults
 
-Follows [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/09_session_settings.dart).
+Follows [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/09_session_settings.dart).
 
 Try it live: [sandbox and worker pool](https://runyaga.github.io/dart_monty/demos/index.html).
 
