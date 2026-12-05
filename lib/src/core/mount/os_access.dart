@@ -10,6 +10,8 @@ import 'package:dart_monty/src/core/mount/memory_file.dart';
 import 'package:dart_monty/src/core/mount/stat_result.dart';
 import 'package:dart_monty/src/protocol/monty_snapshot.dart'
     show ExternalException;
+import 'package:dart_monty/src/protocol/python_exception.g.dart'
+    show PythonException;
 import 'package:dart_monty/src/protocol/python_rules.dart';
 import 'package:dart_monty/src/protocol/values/double_text.dart';
 import 'package:dart_monty/src/protocol/values/monty_value.dart';
@@ -21,9 +23,12 @@ part 'os_access_files.dart';
 part 'os_access_repr.dart';
 part 'os_access_tree.dart';
 
+/// The default cap on total MemoryFile content in UTF-8 bytes.
+const maxTotalFileBytesDefault = 50000000;
+
 /// Upstream's memory filesystem and host OS defaults, callable as an OsHandler.
 ///
-/// The namespace has no mounts or filesystem budgets. Compose this handler to
+/// The namespace caps total MemoryFile content. Compose this handler to
 /// customize individual operations. Seeded paths retain `..` and double roots.
 /// `Path.is_symlink` returns false without reading its path argument.
 /// `Path.scan` reads a subtree in one call, as upstream's does.
@@ -34,7 +39,7 @@ part 'os_access_tree.dart';
 /// This sample uses `example/core/14_file_io.dart`.
 ///
 /// ```dart
-/// final os = OSAccess(files: [MemoryFile('/data/poem.txt', 'hello')]);
+/// final os = OSAccess(files: [MemoryFile('/data/poem.txt', const TextFileContent('hello'))]);
 /// await Monty.withPool((pool) => pool.withSession(
 ///   (session) => session.feedRun(
 ///     "from pathlib import Path\nPath('/data/poem.txt').read_text()",
@@ -43,12 +48,12 @@ part 'os_access_tree.dart';
 /// ));
 /// ```
 final class OSAccess {
-  /// Seeds files and environment. Relative file paths use [rootDir].
+  /// Seeds files under [rootDir] with [maxTotalFileBytes], or null for no cap.
   OSAccess({
-    List<AbstractFile>? files,
+    List<AbstractFile> files = const [],
     // os_access_test.dart checks environment map retention and mutation.
     // ignore: never-passed-parameters
-    Map<String, String>? environ,
+    Map<String, String> environ = const {},
     // os_access_test.dart supplies rootDir for relative paths and refusals.
     // ignore: never-passed-parameters
     String rootDir = '/',
@@ -58,20 +63,23 @@ final class OSAccess {
     // os_access_test.dart supplies finite, zero and null sleep caps.
     // ignore: never-passed-parameters
     Duration? maxSleep = const Duration(seconds: 10),
-  }) : files = List.of(files ?? const []),
-       environ = environ == null || environ.isEmpty ? {} : environ,
+    int? maxTotalFileBytes = maxTotalFileBytesDefault,
+  }) : files = List.of(files),
+       environ = environ.isEmpty ? {} : environ,
        _defaults = _OsAccessDefaults(maxUrandomBytes, maxSleep),
        _tree = _OsAccessTree() {
+    _storage = _OsAccessStorage(this.files, maxTotalFileBytes);
     _tree.seed(this.files, _rootDir(rootDir));
   }
 
-  /// A copy of the seed list, extended when Python creates a file.
+  /// The copied seed list includes created files and excludes deleted files.
   final List<AbstractFile> files;
 
   /// A nonempty supplied map is retained by reference. An empty map is copied.
   final Map<String, String> environ;
   final _OsAccessTree _tree;
   final _OsAccessDefaults _defaults;
+  late final _OsAccessStorage _storage;
 
   /// Dispatches an OS call. Unknown names throw OsCallNotHandledException.
   FutureOr<MontyValue> call(
@@ -94,7 +102,7 @@ final class OSAccess {
           : MontyString(value);
     }
     if (_fileCalls.contains(name)) {
-      return _dispatchFile(_tree, files, name, args, kwargs);
+      return _dispatchFile(_tree, _storage, name, args, kwargs);
     }
 
     return _defaults.call(name, args);
@@ -165,7 +173,7 @@ const _queryCalls = {
 
 MontyValue _dispatchFile(
   _OsAccessTree tree,
-  List<AbstractFile> createdFiles,
+  _OsAccessStorage storage,
   String op,
   List<MontyValue> args,
   Map<String, MontyValue> kwargs,
@@ -182,32 +190,36 @@ MontyValue _dispatchFile(
   if (op == 'open') {
     return _resolveOpenCall(
       tree,
-      createdFiles,
+      storage,
       path,
       data == null ? 'r' : _string(data),
     );
   }
 
-  return _readWrite(tree, createdFiles, op, path, data, kwargs);
+  return _readWrite(tree, storage, op, path, data, kwargs);
 }
 
 MontyValue _pathQuery(_OsAccessTree tree, String op, String path) =>
     switch (op) {
-      'Path.exists' => MontyBool(tree.lookup(path) != null),
-      'Path.is_file' => MontyBool(tree.lookup(path) is AbstractFile),
-      'Path.is_dir' => MontyBool(tree.lookup(path) is _Directory),
+      'Path.exists' => MontyBool(tree.lookup(path, strict: false) != null),
+      'Path.is_file' => MontyBool(
+        tree.lookup(path, strict: false) is AbstractFile,
+      ),
+      'Path.is_dir' => MontyBool(
+        tree.lookup(path, strict: false) is _Directory,
+      ),
       _ => MontyString(path.startsWith('/') ? path : purePosixPath('/$path')),
     };
 
 MontyValue _readWrite(
   _OsAccessTree tree,
-  List<AbstractFile> createdFiles,
+  _OsAccessStorage storage,
   String op,
   String path,
   MontyValue? data,
   Map<String, MontyValue> kwargs,
 ) {
-  final files = _OsAccessFiles(tree, createdFiles);
+  final files = _OsAccessFiles(tree, storage);
 
   return switch (op) {
     'Path.read_text' => MontyString(_text(tree.file(path).readContent())),
@@ -218,18 +230,19 @@ MontyValue _readWrite(
     'Path.append_bytes' => files.append(path, _payload(data, 'bytes')),
     'Path.stat' => files.stat(path),
     'Path.unlink' => files.unlink(path),
-    _ => _directoryCall(tree, op, path, data, kwargs),
+    _ => _directoryCall(tree, storage, op, path, data, kwargs),
   };
 }
 
 MontyValue _directoryCall(
   _OsAccessTree tree,
+  _OsAccessStorage storage,
   String op,
   String path,
   MontyValue? data,
   Map<String, MontyValue> kwargs,
 ) {
-  final dirs = _OsAccessDirectories(tree);
+  final dirs = _OsAccessDirectories(tree, storage);
 
   return switch (op) {
     'Path.mkdir' => _mkdir(dirs, path, kwargs),
@@ -245,7 +258,7 @@ MontyValue _directoryCall(
 void _checkMkdirKeywords(Map<String, MontyValue> kwargs) {
   if (kwargs.length > 2) {
     throw ExternalException(
-      'AssertionError',
+      PythonException.assertionError,
       'Unexpected keyword arguments: ${_dictRepr(kwargs)}',
     );
   }
@@ -273,43 +286,46 @@ MontyValue _mkdir(
 /// An unsupported mode raises `ValueError`.
 MontyFileHandle _resolveOpenCall(
   _OsAccessTree tree,
-  List<AbstractFile> createdFiles,
+  _OsAccessStorage storage,
   String path,
   String mode,
 ) {
   final parsed = parseFileMode(mode);
-  final canonical =
-      parsed.canonical ??
-      (throw ExternalException('ValueError', parsed.error ?? mode));
+  final canonical = parsed.canonical ?? _invalidFileMode(parsed.error, mode);
   final handle = MontyFileHandle(path, canonical);
   final entry = tree.lookup(path);
   if (canonical.startsWith('r')) {
     tree.file(path);
   } else if (canonical.startsWith('w') || entry == null) {
     final empty = canonical.contains('b') ? Uint8List(0) : '';
-    _OsAccessFiles(tree, createdFiles).write(path, empty);
+    _OsAccessFiles(tree, storage).write(path, empty);
   } else if (entry is _Directory) {
-    throw _fsError('IsADirectoryError', path);
+    throw _fsError(PythonException.isADirectoryError, path);
   }
 
   return handle;
 }
 
+Never _invalidFileMode(String? error, String mode) =>
+    throw ExternalException(.valueError, error ?? mode);
+
+const _fileHandlePathError = ExternalException(
+  .typeError,
+  'argument should be a str or an os.PathLike object where __fspath__ '
+  "returns a str, not 'MontyFileHandle'",
+);
+
 String _path(MontyValue? arg, {bool handleOk = false}) =>
     purePosixPath(switch (arg) {
       MontyPath(:final value) || MontyString(:final value) => value,
       MontyFileHandle(:final path) when handleOk => path,
-      MontyFileHandle() => throw const ExternalException(
-        'TypeError',
-        'argument should be a str or an os.PathLike object where __fspath__ '
-            "returns a str, not 'MontyFileHandle'",
-      ),
-      _ => throw const ExternalException('TypeError', 'expected a path'),
+      MontyFileHandle() => throw _fileHandlePathError,
+      _ => throw const ExternalException(.typeError, 'expected a path'),
     });
 
 String _string(MontyValue? arg) => switch (arg) {
   MontyString(:final value) => value,
-  _ => throw const ExternalException('TypeError', 'expected a str'),
+  _ => throw const ExternalException(.typeError, 'expected a str'),
 };
 
 /// A write or append payload as upstream's `_write_file` and `_append` take
@@ -318,7 +334,7 @@ String _string(MontyValue? arg) => switch (arg) {
 Object _payload(MontyValue? arg, String expected) => switch (arg) {
   MontyString(:final value) => value,
   MontyBytes(:final value) => Uint8List.fromList(value),
-  _ => throw ExternalException('TypeError', 'expected $expected'),
+  _ => throw ExternalException(PythonException.typeError, 'expected $expected'),
 };
 
 /// Python truthiness of a keyword value.

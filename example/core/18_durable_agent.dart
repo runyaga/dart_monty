@@ -16,7 +16,7 @@
 //         FutureSnapshot, FunctionSnapshot.dump and loadSnapshot across a
 //         process restart, ResourceLimits ceilings a dump keeps.
 //
-// Docs: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#persist-a-workflow-across-process-restarts
+// Docs: https://runyaga.github.io/dart_monty/api/suspend-and-resume.html#persist-a-workflow-across-process-restarts
 // Run: dart run example/core/18_durable_agent.dart
 
 import 'dart:async';
@@ -79,14 +79,13 @@ const _expectedReport = '$_expectedDraft|published';
 
 const _approvalArgs = ['approve:1', 'alpha-hit|beta-hit'];
 
-String _depthScript(int depth) =>
-    '''
+const _depthSource = '''
 def depth(n: int) -> int:
     if n == 0:
         return 0
     return 1 + depth(n - 1)
 
-depth($depth)
+depth(requested_depth)
 ''';
 
 /// One fixed operation specification, as a record value.
@@ -142,7 +141,7 @@ typedef _AgentState = ({
   Map<String, int> invocations,
   ExternalModule tools,
   ExternalModule human,
-  MontyHostFunction search,
+  ExternalFunction search,
 });
 
 /// Everything the launcher gathers before it starts checking.
@@ -724,9 +723,13 @@ Future<T> _withAgentSession<T>(
   required bool destination,
 }) => monty.withSession(
   body,
-  externalModules: {'tools': agent.tools, 'human': agent.human},
+  externalModules: {
+    'tools': .module(agent.tools),
+    'human': .module(agent.human),
+  },
   limits: destination ? _destinationLimits : _sourceLimits,
   typeCheck: true,
+  typeCheckStubs: 'requested_depth: int',
 );
 
 /// The park child closes its session by hand: it reads the worker pid again
@@ -736,9 +739,13 @@ Future<MontySession> _openSession(
   _AgentState agent, {
   required bool destination,
 }) => monty.checkout(
-  externalModules: {'tools': agent.tools, 'human': agent.human},
+  externalModules: {
+    'tools': .module(agent.tools),
+    'human': .module(agent.human),
+  },
   limits: destination ? _destinationLimits : _sourceLimits,
   typeCheck: true,
+  typeCheckStubs: 'requested_depth: int',
 );
 
 // ── The baseline child: an uninterrupted run ─────────────────────────────────
@@ -1041,7 +1048,10 @@ Future<int> _depthResult(
 ) async {
   final driver = _Driver(agent.search);
   final done = await driver.drive(
-    await session.feedStart(_depthScript(depth)),
+    await session.feedStart(
+      _depthSource,
+      inputs: {'requested_depth': MontyInt(depth)},
+    ),
   );
 
   return _intValue(_outputOf(done), 'depth($depth)');
@@ -1062,7 +1072,7 @@ _HostCallback _journalCallback(
 ) => (args, kwargs) {
   if (kwargs.isNotEmpty) {
     throw ExternalException(
-      'TypeError',
+      PythonException.typeError,
       '$function does not accept keyword arguments',
     );
   }
@@ -1071,7 +1081,7 @@ _HostCallback _journalCallback(
       switch (arg) {
         MontyString(:final value) => value,
         _ => throw ExternalException(
-          'TypeError',
+          PythonException.typeError,
           '$function arguments must be strings',
         ),
       },
@@ -1081,7 +1091,10 @@ _HostCallback _journalCallback(
 
     return journal.execute(opId, function, values);
   }
-  throw ExternalException('TypeError', '$function requires an operation id');
+  throw ExternalException(
+    PythonException.typeError,
+    '$function requires an operation id',
+  );
 };
 
 _AgentState _buildAgent(_Journal journal) {
@@ -1089,13 +1102,13 @@ _AgentState _buildAgent(_Journal journal) {
   _HostCallback callback(String function) =>
       _journalCallback(journal, invocations, function);
   // coroutine lets asyncio.gather run several search calls concurrently.
-  final search = MontyHostFunction(
+  final search = ExternalFunction(
     'search',
     coroutine(callback('tools.search')),
   );
-  final enrich = MontyHostFunction('enrich', callback('tools.enrich'));
-  final publish = MontyHostFunction('publish', callback('tools.publish'));
-  final approve = MontyHostFunction('approve', callback('human.approve'));
+  final enrich = ExternalFunction('enrich', callback('tools.enrich'));
+  final publish = ExternalFunction('publish', callback('tools.publish'));
+  final approve = ExternalFunction('approve', callback('human.approve'));
 
   return (
     journal: journal,
@@ -1116,7 +1129,7 @@ _AgentState _buildAgent(_Journal journal) {
 final class _Driver {
   _Driver(this.search);
 
-  final MontyHostFunction search;
+  final ExternalFunction search;
   final captures =
       <int, ({List<MontyValue> args, Map<String, MontyValue> kwargs})>{};
   final counters = <String, int>{};
@@ -1492,11 +1505,20 @@ MontyValue _outcomeAnswer(Object? outcome) {
   return switch (record['kind']) {
     'value' => MontyString(_stringAt(record['value'], 'an outcome value')),
     'exception' => throw ExternalException(
-      _stringAt(record['excType'], 'an outcome excType'),
+      _outcomeException(
+        _stringAt(record['excType'], 'an outcome excType'),
+      ),
       _stringAt(record['message'], 'an outcome message'),
     ),
     final kind => throw _CheckFailure('an unknown outcome kind: $kind'),
   };
+}
+
+PythonException _outcomeException(String name) {
+  for (final value in PythonException.values) {
+    if (value.name == name) return value;
+  }
+  throw _CheckFailure('unknown outcome exception type: $name');
 }
 
 // ── Small helpers ────────────────────────────────────────────────────────────

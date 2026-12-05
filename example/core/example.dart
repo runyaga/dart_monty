@@ -12,8 +12,8 @@
 //  5. VFS             : sandboxed in-memory filesystem via Python pathlib
 //
 // Setup: https://runyaga.github.io/dart_monty/contributor/setup.html
-// Usage and errors: https://runyaga.github.io/dart_monty/user/getting-started.html
-// Values: https://runyaga.github.io/dart_monty/user/values.html
+// Usage and errors: https://runyaga.github.io/dart_monty/getting-started/dart.html
+// Values: https://runyaga.github.io/dart_monty/concepts/values.html
 // Run from packages/dart_monty after preparing the checkout:
 //   dart run example/core/example.dart
 
@@ -23,7 +23,7 @@ Future<void> main(List<String> args) async {
   // In an AOT executable (`dart build cli`), the parent relaunches itself with
   // `--dart-monty-core-worker`. This call serves that child and then exits.
   // With ordinary application arguments, it arms this isolate and returns.
-  // Setup: https://runyaga.github.io/dart_monty/native-worker.html#self-relaunch
+  // Setup: https://runyaga.github.io/dart_monty/reference/native-worker.html#self-relaunch
   runMontyWorkerIfChild(args);
 
   // A pool of worker processes. Each session holds one worker for itself.
@@ -55,22 +55,22 @@ Future<void> main(List<String> args) async {
       // ── 3. Externals ──────────────────────────────────────────────────────
       // Calling an undefined Python name directly suspends execution. feedRun
       // resolves it from this feed's externalLookup and invokes the
-      // MontyHostFunction with positional values and keyword arguments.
+      // ExternalFunction with positional values and keyword arguments.
       // Each returned Future is awaited before Python resumes. Async alone
       // does not create a Python coroutine or run the calls in parallel.
-      // See https://runyaga.github.io/dart_monty/tutorials/host-functions-intro.html
+      // See https://runyaga.github.io/dart_monty/concepts/host-functions.html
       final shout = await session.feedRun(
         'shout(msg)',
         inputs: {'msg': const MontyString('hello')},
         externalLookup: {
-          'shout': MontyHostFunction(
+          'shout': ExternalFunction(
             'shout',
             (values, kwargs) => switch (values) {
               [MontyString(:final value)] when kwargs.isEmpty => MontyString(
                 value.toUpperCase(),
               ),
               _ => throw const ExternalException(
-                'TypeError',
+                PythonException.typeError,
                 'shout takes one string',
               ),
             },
@@ -83,7 +83,7 @@ Future<void> main(List<String> args) async {
       final fetched = await session.feedRun(
         'fetch(1) + fetch(2)',
         externalLookup: {
-          'fetch': MontyHostFunction('fetch', (values, kwargs) async {
+          'fetch': ExternalFunction('fetch', (values, kwargs) async {
             await Future<void>.delayed(const Duration(milliseconds: 1));
 
             return switch (values) {
@@ -91,7 +91,7 @@ Future<void> main(List<String> args) async {
                 value * 10,
               ),
               _ => throw const ExternalException(
-                'TypeError',
+                PythonException.typeError,
                 'fetch takes one integer',
               ),
             };
@@ -114,13 +114,16 @@ Future<void> main(List<String> args) async {
 
       // ── 5. VFS: sandboxed in-memory filesystem ────────────────────────────
       // Writes update the MemoryFile instances passed in, so Dart reads
-      // output.content directly after the feed without another Python call.
-      final input = MemoryFile('/data/input.txt', 'hello from Dart');
-      final output = MemoryFile('/data/output.txt', '');
+      // the text value directly after the feed without another Python call.
+      final input = MemoryFile(
+        '/data/input.txt',
+        const TextFileContent('hello from Dart'),
+      );
+      final output = MemoryFile('/data/output.txt', const TextFileContent(''));
       // Monty's built-in pathlib supplies Path. For this feed, os: handler.call
       // routes its read and write calls to these MemoryFile paths. No physical
       // /data directory is needed.
-      // VFS options: https://runyaga.github.io/dart_monty/reference/os-access.html
+      // VFS options: https://runyaga.github.io/dart_monty/api/filesystem-and-os.html
       final handler = OSAccess(files: [input, output]);
       // The final write_text call returns the 15 characters written, and that
       // feed result is discarded. The updated MemoryFile is read below.
@@ -132,8 +135,15 @@ Path("/data/output.txt").write_text(text.upper())
 ''',
         os: handler.call,
       );
-      print(output.content);
-      _check(output.content == 'HELLO FROM DART', 'VFS write');
+      final outputText = switch (output.content) {
+        TextFileContent(:final value) => value,
+        BytesFileContent() => throw StateError('expected text file content'),
+      };
+      print(outputText);
+      _check(
+        outputText == 'HELLO FROM DART',
+        'VFS write',
+      );
     }),
   );
 }

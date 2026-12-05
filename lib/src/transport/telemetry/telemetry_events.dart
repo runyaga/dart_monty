@@ -14,13 +14,7 @@ extension on TelemetryRecorder {
       case pb.ChildEvent_Kind.error:
         _error(event);
       case pb.ChildEvent_Kind.typingError:
-        _log(
-          'typing error',
-          eventTiming(event, signed: true)
-            ..text('diagnostics', event.typingError.diagnostics),
-          error: true,
-        );
-        _endFeed();
+        _typingError(event);
       case _:
         _otherEvent(event);
     }
@@ -51,10 +45,20 @@ extension on TelemetryRecorder {
     }
   }
 
+  void _typingError(pb.ChildEvent event) {
+    _log(
+      'typing error',
+      eventTiming(event, signed: true)
+        ..text('diagnostics', event.typingError.diagnostics),
+      error: true,
+    );
+    if (!_feedSuspended(event)) _endFeed();
+  }
+
   void _error(pb.ChildEvent event) {
     final attributes = errorAttributes(event);
     _log('error ${attributes.values['exc_type']}', attributes, error: true);
-    if (_dumpTurn) {
+    if (_keepsFeedOpen(_dumpTurn, event)) {
       _end(_turn);
       _turn = null;
     } else {
@@ -97,24 +101,6 @@ extension on TelemetryRecorder {
     _pending = pending;
   }
 
-  void _functionAttributes(
-    pb.FunctionCall call,
-    TelemetryAttributes attributes,
-  ) {
-    attributes.text('function_name', call.functionName);
-    attributes.values['call_id'] = '${call.callId}';
-    if (call.hasObjectId()) {
-      attributes.values['object_id'] = uuidString(call.objectId.data);
-    }
-    attributes.position(call.hasPosition() ? call.position : null);
-    if (call.args.isNotEmpty) {
-      attributes.add('args', telemetrySequence(call.values, call.args));
-    }
-    if (call.kwargs.isNotEmpty) {
-      attributes.add('kwargs', telemetryPairs(call.values, call.kwargs));
-    }
-  }
-
   void _complete(pb.ChildEvent event) {
     final complete = event.complete;
     final output = telemetryValue(complete.values, complete.value);
@@ -153,7 +139,7 @@ extension on TelemetryRecorder {
       case pb.ChildEvent_Kind.notSet:
         _log('event with no kind', TelemetryAttributes(), error: true);
       case _:
-        // Divergence: D-089: Hosted-relay Shutdown records are omitted because this package has no hosted relay (upstream crates/monty-pool/src/telemetry/tracing.rs:423 at 1.3.0)
+        // Divergence: D-089: Hosted-relay Shutdown records are omitted because this package has no hosted relay (upstream crates/monty-pool/src/telemetry/tracing.rs:426 at 1.5.0)
         break;
     }
   }
@@ -163,6 +149,30 @@ void _recordEventMetadata(TelemetryRecorder recorder, pb.ChildEvent event) {
   recorder._metrics.event(event);
   if (event.hasRestoredScriptName()) {
     recorder._turn?.attributes.text('script_name', event.restoredScriptName);
+  }
+}
+
+bool _feedSuspended(pb.ChildEvent event) =>
+    event.hasFeedSuspended() && event.feedSuspended;
+
+bool _keepsFeedOpen(bool dumpTurn, pb.ChildEvent event) =>
+    dumpTurn || _feedSuspended(event);
+
+void _functionAttributes(
+  pb.FunctionCall call,
+  TelemetryAttributes attributes,
+) {
+  attributes.text('function_name', call.functionName);
+  attributes.values['call_id'] = '${call.callId}';
+  if (call.hasObjectId()) {
+    attributes.values['object_id'] = uuidString(call.objectId.data);
+  }
+  attributes.position(call.hasPosition() ? call.position : null);
+  if (call.args.isNotEmpty) {
+    attributes.add('args', telemetrySequence(call.values, call.args));
+  }
+  if (call.kwargs.isNotEmpty) {
+    attributes.add('kwargs', telemetryPairs(call.values, call.kwargs));
   }
 }
 

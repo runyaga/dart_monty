@@ -12,20 +12,94 @@ from urllib.parse import urlsplit, urlunsplit
 
 
 REDIRECTS = {
+    'tutorials/inputs-and-sub-scripts.html': 'api/sessions.html',
+    'deep-dives/session-concurrency.html': 'api/sessions.html',
+    'deep-dives/async-matrix.html': 'concepts/async-host-calls.html',
+    'user/suspend-and-restore.html': 'api/suspend-and-resume.html',
+    'user/api-reference.html': 'api/pools.html',
+    'reference/execution-model.html': 'concepts/security.html',
+    'user/host-classes.html': 'concepts/host-objects.html',
+    'user/install.html': 'getting-started/install.html',
+    'user/getting-started.html': 'getting-started/dart.html',
+    'native-worker.html': 'reference/native-worker.html',
+    'tutorials/host-functions-intro.html': 'concepts/host-functions.html',
+    'user/values.html': 'concepts/values.html',
+    'deep-dives/error-hierarchy.html': 'api/errors.html',
+    'reference/host-modules.html': 'api/host-modules.html',
+    'reference/os-access.html': 'api/filesystem-and-os.html',
+    'reference/host-directory-mounts.html': 'api/filesystem-and-os.html',
+    'reference/fake-session.html': 'api/testing.html',
+    'reference/telemetry.html': 'api/telemetry.html',
+    'user/deployment.html': 'reference/deployment.html',
+    'reference/upstream-divergences.html': 'limitations/upstream-divergences.html',
     'user/api-guide.html': 'llm/api-guide.html',
     'tutorials/llm-prompt-rules.html': 'llm/prompt-rules.html',
     'landing.html': 'documentation.html',
-    'deep-dives/bridge-concurrency.html': 'deep-dives/session-concurrency.html',
-    'reference/bridge-integration.html': 'tutorials/host-functions-intro.html#host-dispatch',
-    'reference/host-dispatch.html': 'tutorials/host-functions-intro.html#host-dispatch',
-    'deep-dives/oscall-vfs.html': 'reference/os-access.html#filesystem-ownership',
-    'reference/upstream-divergences-core.html': 'reference/upstream-divergences.html',
+    'deep-dives/bridge-concurrency.html': 'api/sessions.html',
+    'reference/bridge-integration.html': 'concepts/host-functions.html#host-dispatch',
+    'reference/host-dispatch.html': 'concepts/host-functions.html#host-dispatch',
+    'deep-dives/oscall-vfs.html': 'api/filesystem-and-os.html#filesystem-ownership',
+    'reference/upstream-divergences-core.html': 'limitations/upstream-divergences.html',
+}
+FRAGMENT_TARGETS = {
+    'tutorials/inputs-and-sub-scripts.html': {
+        'use-a-separate-checkout-from-a-callback': 'api/pools.html#use-a-separate-checkout-from-a-callback',
+    },
+    'user/values.html': {
+        'read-python-class-instances': 'concepts/host-objects.html#read-python-class-instances',
+        'expose-a-dart-object': 'concepts/host-objects.html#expose-a-dart-object',
+    },
+    'concepts/values.html': {
+        'read-python-class-instances': 'concepts/host-objects.html#read-python-class-instances',
+        'expose-a-dart-object': 'concepts/host-objects.html#expose-a-dart-object',
+    },
+    'user/getting-started.html': {
+        'how-results-print': 'concepts/values.html#conversion-and-printing-table',
+        'defaults-used-in-these-examples': 'getting-started/dart.html#defaults-used-in-these-examples',
+        'host-function-errors': 'api/errors.html#externalexception',
+    },
+    'reference/host-directory-mounts.html': {
+        'a-mount-reads-a-host-directory': 'concepts/filesystem.html#a-mount-reads-a-host-directory',
+        'modes-and-lifetime': 'concepts/filesystem.html#modes-and-lifetime',
+        'routing-snapshots-and-cwd': 'concepts/filesystem.html#routing-snapshots-and-cwd',
+        'imports-from-files': 'concepts/filesystem.html#imports-from-files',
+    },
+    'reference/host-modules.html': {
+        'import-routing': 'concepts/filesystem.html#import-routing',
+        'imports-from-files': 'concepts/filesystem.html#imports-from-files',
+    },
+    'reference/execution-model.html': {
+        'pools-allocate-and-reuse-workers': 'api/pools.html#pools-allocate-and-reuse-workers',
+        'costs': 'api/pools.html#costs',
+        'limits-and-deadlines-use-different-failure-paths':
+            'concepts/resource-limits.html#limits-and-deadlines-use-different-failure-paths',
+        'in-process-memory-limits':
+            'concepts/resource-limits.html#in-process-memory-limits',
+    },
+    'user/api-reference.html': {
+        'configure-sessions-and-feeds': 'api/sessions.html#configure-sessions-and-feeds',
+        'capture-python-output': 'api/sessions.html#capture-python-output',
+        'choose-automatic-or-manual-execution': 'api/sessions.html#choose-automatic-or-manual-execution',
+        'configure-execution': 'api/pools.html#configure-execution',
+        'type-check-feeds': 'concepts/type-checking.html#type-check-feeds',
+        'bound-execution-and-set-os-defaults':
+            'concepts/resource-limits.html#bound-execution-and-set-os-defaults',
+        'default-limits': 'concepts/resource-limits.html#defaults',
+    },
+    'user/suspend-and-restore.html': {
+        'host-calls-without-registration': 'concepts/host-functions.html#undefined-names',
+    },
+    'deep-dives/error-hierarchy.html': {
+        'separate-host-failures-from-python-failures': 'api/errors.html#externalexception',
+    },
 }
 MERGED_HEADINGS = {
     'reference/bridge-integration.html': ('host-dispatch',),
     'reference/host-dispatch.html': ('host-dispatch',),
     'deep-dives/oscall-vfs.html': ('filesystem-callbacks',),
 }
+PHILOSOPHY_HEADINGS = (
+)
 LEGACY_LUNR_ASSETS = tuple(
     f'assets/javascripts/lunr/min/lunr.{language}.min.js'
     for language in (
@@ -49,6 +123,27 @@ LEGACY_THEME_ASSETS = (
 )
 
 
+def fragment_script(source, destination=None, mappings=None):
+    """Route known fragments to their owning pages and preserve unknown ones."""
+    def relative(target):
+        path, separator, fragment = target.partition('#')
+        return posixpath.relpath(path, posixpath.dirname(source) or '.') + separator + fragment
+
+    targets = {key: relative(value) for key, value in FRAGMENT_TARGETS.get(source, {}).items()}
+    return f'''<script>
+const fragment = location.hash.slice(1);
+const destinations = {json.dumps(targets)};
+const fragments = {json.dumps(mappings or {})};
+if (Object.hasOwn(destinations, fragment)) {{
+  location.replace(new URL(destinations[fragment], location.href).href);
+}} else if ({json.dumps(destination)} !== null) {{
+  const target = new URL({json.dumps(destination)}, location.href);
+  if (fragment) target.hash = Object.hasOwn(fragments, fragment) ? fragments[fragment] : fragment;
+  location.replace(target.href);
+}}
+</script>'''
+
+
 def redirect_html(source, target):
     """Render a relative redirect with fragment mapping and HTML fallbacks."""
     path, _, fragment = target.partition('#')
@@ -61,15 +156,7 @@ def redirect_html(source, target):
 <meta name="docs-redirect" content="{escape(destination, quote=True)}">
 <link rel="canonical" href="{escape(destination, quote=True)}">
 <meta http-equiv="refresh" content="0; url={escape(destination, quote=True)}">
-<script>
-const target = new URL({json.dumps(destination)}, location.href);
-const fragments = {json.dumps(mappings)};
-if (location.hash) {{
-  const fragment = location.hash.slice(1);
-  target.hash = Object.hasOwn(fragments, fragment) ? fragments[fragment] : fragment;
-}}
-location.replace(target.href);
-</script></head><body>
+{fragment_script(source, destination, mappings)}</head><body>
 <p>Continue to <a href="{escape(destination, quote=True)}">the documentation</a>.</p>
 </body></html>
 '''
@@ -141,6 +228,15 @@ def build_site_routes(root):
                 with gzip.GzipFile(fileobj=output, mode='wb', mtime=0) as compressed:
                     shutil.copyfileobj(source, compressed)
     _preserve_theme_asset_paths(root)
+    for source in FRAGMENT_TARGETS.keys() - REDIRECTS.keys():
+        page = root / source
+        if not page.is_file():
+            raise FileNotFoundError(
+                f'Zensical did not produce fragment source page {page}; '
+                'check the navigation and documentation build inputs'
+            )
+        page.write_text(page.read_text(encoding='utf-8').replace(
+            '</head>', fragment_script(source) + '</head>', 1), encoding='utf-8')
     for source, target in REDIRECTS.items():
         destination = root / source
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -211,6 +307,13 @@ def _preserve_theme_asset_paths(root):
             raise FileNotFoundError(f'Zensical theme asset is missing for {path}')
 
 
+def _published_markdown(relative):
+    """Return the route of a source page, with a directory README as its index."""
+    if relative.name == 'README.md':
+        return relative.with_name('index.md')
+    return relative
+
+
 def expected_pages(docs):
     """Return documentation page routes published by the site build."""
     docs = Path(docs)
@@ -219,7 +322,7 @@ def expected_pages(docs):
         relative = source.relative_to(docs)
         if relative.parts[0] in {'history', 'data'} or relative.as_posix() == 'README.md':
             continue
-        pages.add(relative.with_suffix('.html').as_posix())
+        pages.add(_published_markdown(relative).with_suffix('.html').as_posix())
     return pages
 
 
@@ -228,7 +331,7 @@ def check_endpoints(root, docs='docs'):
     root = Path(root)
     docs = Path(docs)
     raw_markdown = {
-        source.relative_to(docs).as_posix()
+        _published_markdown(source.relative_to(docs)).as_posix()
         for source in docs.rglob('*.md')
         if source.relative_to(docs).parts[0] not in {'history', 'data'}
         and source.relative_to(docs).as_posix() != 'README.md'

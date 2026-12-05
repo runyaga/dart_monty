@@ -20,12 +20,12 @@
 //         (pendingCallIds, resume with ExternalReturnValue), MontyComplete,
 //         SourceRange as UTF-8 offsets.
 //
-// Docs: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#inspect-suspension-positions
+// Docs: https://runyaga.github.io/dart_monty/api/suspend-and-resume.html#inspect-suspension-positions
 // Run: dart run example/core/16_step_debugger.dart
 //
 // Under feedStart, undefined bare references suspend for name lookup,
 // while undefined direct global calls suspend for a function answer.
-// See docs/user/suspend-and-restore.md#host-calls-without-registration.
+// See docs/concepts/host-functions.md#undefined-names.
 
 import 'dart:convert';
 import 'dart:io';
@@ -111,7 +111,9 @@ Future<MontySnapshot> _stepTwo(MontySnapshot snapshot) {
   _slice('step-2-slice', snapshot.position, 70, 88, 'fetch_bonus(total)');
   // The sandbox raises this inside the call, so the except branch runs.
 
-  return snapshot.resume(const ExternalException('ValueError', 'offline'));
+  return snapshot.resume(
+    const ExternalException(PythonException.valueError, 'offline'),
+  );
 }
 
 /// Step 3: `commit` is also undefined and unregistered. Its direct call

@@ -31,7 +31,12 @@ class Inputs(HTMLParser):
                 return
             if u.path.startswith('../'):
                 doc_rel = u.path.removeprefix('../')
-                assert not doc_rel.startswith('../') and Path('docs', doc_rel.replace('.html', '.md')).is_file(), a['href']
+                doc_md = Path('docs', doc_rel.removesuffix('.html') + '.md')
+                # Zensical publishes a directory README.md as index.html.
+                assert doc_md.name != 'README.md', a['href']
+                if doc_md.name == 'index.md':
+                    doc_md = doc_md.with_name('README.md')
+                assert not doc_rel.startswith('../') and doc_md.is_file(), a['href']
                 return
             assert '/' not in u.path and (web / u.path).is_file(), a['href']
 for page in [*pages, web / 'nav.inc']:

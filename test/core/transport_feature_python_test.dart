@@ -32,19 +32,21 @@ void main() {
         await Monty.withPool((monty) async {
           final session = await monty.checkout(
             externalModules: {
-              'tools': ExternalModule({
-                'pending_feature': MontyHostFunction('pending_feature', (
-                  args,
-                  kwargs,
-                ) {
-                  throw TransportFeatureNotYetSupportedException(
-                    backend: transport == 'process'
-                        ? MontyBackend.process
-                        : MontyBackend.ffi,
-                    feature: 'pending-feature',
-                  );
+              'tools': .module(
+                ExternalModule({
+                  'pending_feature': ExternalFunction('pending_feature', (
+                    args,
+                    kwargs,
+                  ) {
+                    throw TransportFeatureNotYetSupportedException(
+                      backend: transport == 'process'
+                          ? MontyBackend.process
+                          : MontyBackend.ffi,
+                      feature: 'pending-feature',
+                    );
+                  }),
                 }),
-              }),
+              ),
             },
           );
           addTearDown(session.close);

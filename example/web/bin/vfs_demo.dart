@@ -24,7 +24,7 @@
 ///   and caches all submodules for that session. Each `plugins.<name>.run(...)`
 ///   reads and executes its file in a child session.
 ///
-/// See https://github.com/runyaga/dart_monty/blob/main/docs/reference/host-modules.md for module registration and factories.
+/// See https://github.com/runyaga/dart_monty/blob/main/docs/api/host-modules.md for module registration and factories.
 library;
 
 import 'dart:convert';
@@ -65,12 +65,15 @@ String _summarize(Object? value) {
 }
 
 final _toolsModule = ExternalModule({
-  'add': MontyHostFunction('add', (args, _) {
+  'add': ExternalFunction('add', (args, _) {
     if (args case [MontyInt(value: final left), MontyInt(value: final right)]) {
       return MontyInt(left + right);
     }
 
-    throw const ExternalException('TypeError', 'add() takes two integers');
+    throw const ExternalException(
+      PythonException.typeError,
+      'add() takes two integers',
+    );
   }),
 });
 
@@ -88,8 +91,8 @@ String _previewOf(List<int> bytes) {
 /// Whether [error] reports a directory that cannot be listed because it is
 /// missing or is not a directory.
 bool _isNotListable(ExternalException error) =>
-    error.excType == 'FileNotFoundError' ||
-    error.excType == 'NotADirectoryError';
+    error.excType == PythonException.fileNotFoundError ||
+    error.excType == PythonException.notADirectoryError;
 
 /// The demo's pool, filesystem, staged files and OS call log.
 final class _VfsController {
@@ -103,12 +106,12 @@ final class _VfsController {
   final _stagedFiles = <String, String>{};
 
   late final _runnerModule = ExternalModule({
-    'run': MontyHostFunction('run', (args, kwargs) async {
+    'run': ExternalFunction('run', (args, kwargs) async {
       if (args case [MontyString(value: final scriptPath)]) {
         return _runChildScript(scriptPath, kwargs);
       }
       throw const ExternalException(
-        'TypeError',
+        PythonException.typeError,
         'vfs_runner.run(path, **inputs) expects a path string',
       );
     }),
@@ -151,7 +154,10 @@ final class _VfsController {
   Future<String> _readVfsText(String path) async {
     final raw = await _vfs.call('Path.read_text', [MontyPath(path)], const {});
     if (raw is MontyString) return raw.value;
-    throw ExternalException('FileNotFoundError', 'Cannot read $path');
+    throw ExternalException(
+      PythonException.fileNotFoundError,
+      'Cannot read $path',
+    );
   }
 
   // `inputs` supplies named Python values: keyword arguments of the runner
@@ -193,8 +199,11 @@ final class _VfsController {
       );
       // An `ExternalException` raises a Python exception in the parent. The
       // child failure is rethrown with its type and the script path. See
-      // https://github.com/runyaga/dart_monty/blob/main/docs/deep-dives/error-hierarchy.md.
-      throw ExternalException(exc.excType, '[$path] $msg');
+      // https://github.com/runyaga/dart_monty/blob/main/docs/api/errors.md.
+      throw ExternalException(
+        PythonException.values.singleWhere((type) => type.name == exc.excType),
+        '[$path] $msg',
+      );
     }
   }
 
@@ -209,7 +218,7 @@ final class _VfsController {
       if (!_validModuleName.hasMatch(name)) continue;
       submodules[name] = ExternalModule({
         'PATH': entry,
-        'run': MontyHostFunction('run', (args, kwargs) {
+        'run': ExternalFunction('run', (args, kwargs) {
           // The first positional argument becomes the Python global `data`
           // and overrides a keyword named `data`. Further positional arguments
           // are ignored.
@@ -242,9 +251,9 @@ final class _VfsController {
       final value = await _pool.withSession(
         (session) => session.feedRun(code, os: _loggedOsCall),
         externalModules: {
-          'tools': _toolsModule,
-          'vfs_runner': _runnerModule,
-          'plugins': _buildPluginsModule,
+          'tools': .module(_toolsModule),
+          'vfs_runner': .module(_runnerModule),
+          'plugins': .factory(_buildPluginsModule),
         },
       );
 
@@ -352,7 +361,7 @@ final class _VfsController {
       await _walkDir('/sandbox', files);
     } on ExternalException catch (error) {
       // Sandbox directory not yet created.
-      if (error.excType != 'FileNotFoundError') rethrow;
+      if (error.excType != PythonException.fileNotFoundError) rethrow;
     }
 
     return files;

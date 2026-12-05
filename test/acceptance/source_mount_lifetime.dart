@@ -20,7 +20,7 @@ DirectorySource _source() {
 MountDir _mount(
   DirectorySource source, {
   required String virtualPath,
-  String mode = 'read-only',
+  MountMode mode = MountMode.readOnly,
   int? writeBytesLimit,
   int memoryUsageLimit = 100000000,
 }) {
@@ -108,7 +108,11 @@ void sourceMountLifetime(SourceMountPool withPool) {
     () async {
       await withPool((pool) async {
         final source = _source();
-        final mount = _mount(source, virtualPath: '/data', mode: 'read-write');
+        final mount = _mount(
+          source,
+          virtualPath: '/data',
+          mode: MountMode.readWrite,
+        );
         final session = await pool();
         try {
           final snapshot = await session.feedStart(
@@ -166,7 +170,7 @@ void sourceMountLifetime(SourceMountPool withPool) {
         final mount = _mount(
           source,
           virtualPath: '/data',
-          mode: 'overlay',
+          mode: MountMode.overlay,
           writeBytesLimit: 1,
           memoryUsageLimit: 400,
         );
@@ -210,7 +214,11 @@ void sourceMountLifetime(SourceMountPool withPool) {
     () async {
       await withPool((pool) async {
         final source = _source();
-        final mount = _mount(source, virtualPath: '/data', mode: 'read-write');
+        final mount = _mount(
+          source,
+          virtualPath: '/data',
+          mode: MountMode.readWrite,
+        );
         final session = await pool();
         try {
           expect(
@@ -245,8 +253,16 @@ void sourceMountLifetime(SourceMountPool withPool) {
     () async {
       await withPool((pool) async {
         final source = _source();
-        final first = _mount(source, virtualPath: '/data', mode: 'read-write');
-        final second = _mount(source, virtualPath: '/data', mode: 'read-write');
+        final first = _mount(
+          source,
+          virtualPath: '/data',
+          mode: MountMode.readWrite,
+        );
+        final second = _mount(
+          source,
+          virtualPath: '/data',
+          mode: MountMode.readWrite,
+        );
         final checkout = pool;
         final writer = await checkout();
         final reader = await checkout();
@@ -279,8 +295,16 @@ void sourceMountLifetime(SourceMountPool withPool) {
     () async {
       await withPool((pool) async {
         final source = _source();
-        final first = _mount(source, virtualPath: '/data', mode: 'overlay');
-        final second = _mount(source, virtualPath: '/data', mode: 'overlay');
+        final first = _mount(
+          source,
+          virtualPath: '/data',
+          mode: MountMode.overlay,
+        );
+        final second = _mount(
+          source,
+          virtualPath: '/data',
+          mode: MountMode.overlay,
+        );
         final checkout = pool;
         final writer = await checkout();
         final reader = await checkout();
@@ -333,7 +357,7 @@ void sourceMountLifetime(SourceMountPool withPool) {
           final feed = session.feedRun(
             'wait()',
             externalLookup: {
-              'wait': MontyHostFunction('wait', (args, kwargs) async {
+              'wait': ExternalFunction('wait', (args, kwargs) async {
                 entered.complete();
 
                 try {

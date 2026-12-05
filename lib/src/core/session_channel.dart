@@ -266,7 +266,7 @@ Future<pb.ChildEvent> _runTurn(
     final event = await done.future;
     channel.pendingSuspension = channel.dumping
         ? wasPending
-        : isSuspension(event);
+        : leftSuspended(event);
 
     return event;
   } on FrameTooLargeException catch (error, stack) {

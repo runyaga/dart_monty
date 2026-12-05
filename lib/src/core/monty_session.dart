@@ -88,10 +88,10 @@ final class _LeasedSession implements MontySession {
   @override
   Future<MontyValue> feedRun(
     String code, {
-    Map<String, MontyValue>? inputs,
-    Map<String, MontyValue>? externalLookup,
+    Map<String, MontyValue> inputs = const {},
+    Map<String, MontyValue> externalLookup = const {},
     PrintCallback? printCallback,
-    List<MountDir>? mount,
+    List<MountDir> mount = const [],
     String? cwd,
     OsHandler? os,
     bool skipTypeCheck = false,
@@ -104,9 +104,9 @@ final class _LeasedSession implements MontySession {
       () {
         final request = _proto.prepareFeed(
           code,
-          inputs ?? const {},
+          inputs,
           cwd: cwd,
-          firstMount: mount?.firstOrNull?.virtualPath,
+          firstMount: mount.firstOrNull?.virtualPath,
           skipTypeCheck: skipTypeCheck,
         );
 
@@ -129,10 +129,10 @@ final class _LeasedSession implements MontySession {
   @override
   Future<MontySnapshot> feedStart(
     String code, {
-    Map<String, MontyValue>? inputs,
-    Map<String, MontyValue>? externalLookup,
+    Map<String, MontyValue> inputs = const {},
+    Map<String, MontyValue> externalLookup = const {},
     PrintCallback? printCallback,
-    List<MountDir>? mount,
+    List<MountDir> mount = const [],
     String? cwd,
     OsHandler? os,
     bool skipTypeCheck = false,
@@ -145,9 +145,9 @@ final class _LeasedSession implements MontySession {
       () {
         final request = _proto.prepareFeed(
           code,
-          inputs ?? const {},
+          inputs,
           cwd: cwd,
-          firstMount: mount?.firstOrNull?.virtualPath,
+          firstMount: mount.firstOrNull?.virtualPath,
           skipTypeCheck: skipTypeCheck,
         );
         final drive = _newDrive(
@@ -181,8 +181,8 @@ final class _LeasedSession implements MontySession {
   @override
   Future<MontySnapshot> loadSnapshot(
     Uint8List state, {
-    List<MountDir>? mount,
-    Map<String, MontyValue>? externalLookup,
+    List<MountDir> mount = const [],
+    Map<String, MontyValue> externalLookup = const {},
     PrintCallback? printCallback,
     OsHandler? os,
   }) => _withTurn(() {
@@ -386,7 +386,7 @@ extension on _LeasedSession {
 }
 
 /// Checks mounts against the session's selected backend.
-void _admitSessionMountFeed(_SessionChannel channel, List<MountDir>? mount) =>
+void _admitSessionMountFeed(_SessionChannel channel, List<MountDir> mount) =>
     runZoned(
       () => admitMountFeed(mount),
       zoneValues: {
@@ -403,10 +403,10 @@ void _admitSessionMountFeed(_SessionChannel channel, List<MountDir>? mount) =>
 /// The drive of a started feed, recorded as the session's latest snapshots.
 _FeedDrive _newDrive(
   _LeasedSession session,
-  Map<String, MontyValue>? externalLookup,
+  Map<String, MontyValue> externalLookup,
   PrintCallback? printCallback,
   OsHandler? os,
-  List<MountDir>? mount,
+  List<MountDir> mount,
 ) => session._snapshots = _FeedDrive(
   session,
   _hostFor(session, session._config, externalLookup, os, mount),
@@ -418,11 +418,11 @@ _FeedDrive _newDrive(
 HostAnswers _hostFor(
   _LeasedSession session,
   SessionConfig config,
-  Map<String, MontyValue>? externalLookup,
+  Map<String, MontyValue> externalLookup,
   OsHandler? os,
-  List<MountDir>? mount,
+  List<MountDir> mount,
 ) => HostAnswers(
-  externalLookup: externalLookup ?? const {},
+  externalLookup: externalLookup,
   modules: session._proto.modules,
   os: os,
   mount: mount,
@@ -526,13 +526,13 @@ abstract interface class MontySession implements _InterpreterClose {
   ///
   /// Sleeps, OS calls, name lookups and host calls suspend the session, so a
   /// concurrent [feedRun] on it fails with [StateError], as upstream does.
-  // Divergence: C-2: Inputs require MontyValue instead of CPython objects because Dart has no Python object references (upstream crates/monty-python/src/pool.rs:303 at 1.3.0)
+  // Divergence: C-2: Inputs require MontyValue instead of CPython objects because Dart has no Python object references (upstream crates/monty-python/src/pool.rs:312 at 1.5.0)
   Future<MontyValue> feedRun(
     String code, {
-    Map<String, MontyValue>? inputs,
-    Map<String, MontyValue>? externalLookup,
+    Map<String, MontyValue> inputs = const {},
+    Map<String, MontyValue> externalLookup = const {},
     PrintCallback? printCallback,
-    List<MountDir>? mount,
+    List<MountDir> mount = const [],
     String? cwd,
     OsHandler? os,
     bool skipTypeCheck = false,
@@ -548,10 +548,10 @@ abstract interface class MontySession implements _InterpreterClose {
   /// parameter behavior follows [feedRun].
   Future<MontySnapshot> feedStart(
     String code, {
-    Map<String, MontyValue>? inputs,
-    Map<String, MontyValue>? externalLookup,
+    Map<String, MontyValue> inputs = const {},
+    Map<String, MontyValue> externalLookup = const {},
     PrintCallback? printCallback,
-    List<MountDir>? mount,
+    List<MountDir> mount = const [],
     String? cwd,
     OsHandler? os,
     bool skipTypeCheck = false,
@@ -582,8 +582,8 @@ abstract interface class MontySession implements _InterpreterClose {
   /// `RuntimeError`.
   Future<MontySnapshot> loadSnapshot(
     Uint8List state, {
-    List<MountDir>? mount,
-    Map<String, MontyValue>? externalLookup,
+    List<MountDir> mount = const [],
+    Map<String, MontyValue> externalLookup = const {},
     PrintCallback? printCallback,
     OsHandler? os,
   });

@@ -27,13 +27,13 @@ import 'package:dart_monty/src/transport/telemetry/telemetry_recorder.dart';
 /// `PROTOCOL_VERSION` at the pinned tag.
 // worker_connection_test.dart checks the pinned protocol version.
 // ignore: unnecessarily-public-code
-const int workerProtocolVersion = 6;
+const int workerProtocolVersion = 7;
 
 /// The oldest protocol version this driver still serves: upstream
 /// monty-proto's `MIN_SUPPORTED_PROTOCOL_VERSION` at the pinned tag. A peer
 /// in the window [_minimumSupportedWorkerProtocolVersion] to
 /// [workerProtocolVersion] is served; one outside it is refused.
-const int _minimumSupportedWorkerProtocolVersion = 5;
+const int _minimumSupportedWorkerProtocolVersion = 7;
 
 /// How long [WorkerConnection.close] waits for the `Shutdown` reply before it
 /// terminates the Worker: upstream's `SHUTDOWN_EXIT_GRACE`, which its pool

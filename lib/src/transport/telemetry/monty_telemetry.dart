@@ -47,6 +47,6 @@ abstract interface class MontyTelemetry {
 
   /// Runs a body with the supplied context current for its continuations.
   ///
-  /// The body runs exactly once even if the adapter omits it or throws.
+  /// The adapter invokes the body exactly once.
   R runInContext<R>(Object? context, R Function() body);
 }

@@ -12,9 +12,9 @@
 // Covers: open() read/write/append, `with open(...)`, binary mode, typed
 //         OS exceptions, the MontyFileHandle value.
 //
-// Docs: https://runyaga.github.io/dart_monty/reference/os-access.html#read-write-and-append
+// Docs: https://runyaga.github.io/dart_monty/api/filesystem-and-os.html#read-write-and-append
 // Setup and how results print:
-// https://runyaga.github.io/dart_monty/user/getting-started.html
+// https://runyaga.github.io/dart_monty/getting-started/dart.html
 // Run: dart run example/core/14_file_io.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -35,7 +35,10 @@ Future<void> main() async {
 Future<void> _readWriteAppend(MontySession session) async {
   print('\n── open(): read / write / append ──');
 
-  final poem = MemoryFile('/data/poem.txt', 'roses are red\n');
+  final poem = MemoryFile(
+    '/data/poem.txt',
+    const TextFileContent('roses are red\n'),
+  );
   // OSAccess builds a virtual filesystem from these files and their parent
   // directories. It reads no host files. Passing os: os.call connects a feed
   // to it. Writes update the supplied MemoryFile objects, so reusing os keeps
@@ -72,7 +75,7 @@ f.close()
     os: os.call,
   );
   final rewritten = switch (poem.content) {
-    final String text => text,
+    TextFileContent(value: final text) => text,
     final other => throw StateError('expected text content, got $other'),
   };
   print('rewrote:  ${rewritten.trim().split('\n')}');
@@ -88,7 +91,7 @@ f.close()
     os: os.call,
   );
   final appended = switch (poem.content) {
-    final String text => text,
+    TextFileContent(value: final text) => text,
     final other => throw StateError('expected text content, got $other'),
   };
   print('appended: ${appended.trim().split('\n').lastOrNull}');
@@ -99,7 +102,7 @@ f.close()
 Future<void> _withBlock(MontySession session) async {
   print('\n── with open(...) as f: ──');
 
-  final log = MemoryFile('/data/log.txt', '');
+  final log = MemoryFile('/data/log.txt', const TextFileContent(''));
   final os = OSAccess(files: [log]);
 
   // write returns the number of characters written: 11, with the newline.
@@ -125,7 +128,7 @@ with open("/data/log.txt", "w") as f:
   };
   print('wrote $count chars; closed inside=$inside after=$closed');
   final logText = switch (log.content) {
-    final String text => text,
+    TextFileContent(value: final text) => text,
     final other => throw StateError('expected text content, got $other'),
   };
   print('file:     ${logText.trim()}');
@@ -137,8 +140,8 @@ with open("/data/log.txt", "w") as f:
 Future<void> _binary(MontySession session) async {
   print('\n── binary (rb / wb) ──');
 
-  // Opening with 'wb' replaces this text seed with an empty Uint8List.
-  final blob = MemoryFile('/data/blob.bin', '');
+  // Opening with 'wb' replaces this text seed with empty byte content.
+  final blob = MemoryFile('/data/blob.bin', const TextFileContent(''));
   final os = OSAccess(files: [blob]);
 
   final data = await session.feedRun(
@@ -152,7 +155,7 @@ data
     os: os.call,
   );
   print('round trip: $data');
-  print('stored:     ${blob.content}');
+  print('stored:     ${(blob.content as BytesFileContent).value}');
   // round trip: MontyBytes(6 bytes)
   // stored:     [0, 1, 255, 80, 78, 71]
   _check(
@@ -203,7 +206,9 @@ out
 Future<void> _fileHandleValue(MontySession session) async {
   print('\n── MontyFileHandle ──');
 
-  final os = OSAccess(files: [MemoryFile('/data/poem.txt', 'hello')]);
+  final os = OSAccess(
+    files: [MemoryFile('/data/poem.txt', const TextFileContent('hello'))],
+  );
 
   final handle = await session.feedRun(
     'open("/data/poem.txt")',

@@ -25,38 +25,54 @@ final class _OsAccessTree {
     }
   }
 
-  Object? lookup(String path) {
-    Object? entry = entries;
+  Object? lookup(String path, {bool strict = true}) {
     final parts = _parts(path);
-    if (parts.isEmpty) {
-      throw const ExternalException(
-        'ValueError',
-        'not enough values to unpack (expected at least 1, got 0)',
-      );
-    }
-    for (final part in parts) {
-      if (entry is! _Directory) return null;
-      entry = entry.children[part];
-    }
-
-    return entry;
+    _validateLookupParts(parts);
+    return _lookupParts(entries, parts, path, strict);
   }
 
   Object require(String path) =>
-      lookup(path) ?? (throw _fsError('FileNotFoundError', path));
+      lookup(path) ?? (throw _fsError(.fileNotFoundError, path));
   AbstractFile file(String path) {
     final entry = require(path);
     if (entry is AbstractFile) return entry;
-    throw _fsError('IsADirectoryError', path);
+    throw _fsError(.isADirectoryError, path);
   }
 
   _Directory directory(String path) {
     final entry = require(path);
     if (entry is _Directory) return entry;
-    throw _fsError('NotADirectoryError', path);
+    throw _fsError(.notADirectoryError, path);
   }
 
   Object? parent(String path) => lookup(_parentPath(path));
+}
+
+Object? _lookupParts(
+  _Directory entry,
+  List<String> parts,
+  String path,
+  bool strict,
+) {
+  Object? current = entry;
+  for (final part in parts) {
+    if (current is AbstractFile && strict) {
+      throw _fsError(.notADirectoryError, path);
+    }
+    if (current is! _Directory) return null;
+    current = current.children[part];
+  }
+
+  return current;
+}
+
+void _validateLookupParts(List<String> parts) {
+  if (parts.isEmpty) {
+    throw const ExternalException(
+      PythonException.valueError,
+      'not enough values to unpack (expected at least 1, got 0)',
+    );
+  }
 }
 
 final class _Directory {
@@ -116,28 +132,31 @@ String _parentPath(String path) {
       : parent.join('/');
 }
 
-ExternalException _fsError(String type, String path, [String? target]) {
+ExternalException _fsError(
+  PythonException type,
+  String path, [
+  String? target,
+]) => ExternalException(type, _fsErrorMessage(type, path, target));
+
+String _fsErrorMessage(PythonException type, String path, String? target) {
   final prefix = switch (type) {
-    'FileNotFoundError' => '[Errno 2] No such file or directory',
-    'FileExistsError' => '[Errno 17] File exists',
-    'IsADirectoryError' => '[Errno 21] Is a directory',
-    'NotADirectoryError' => '[Errno 20] Not a directory',
+    PythonException.fileNotFoundError => '[Errno 2] No such file or directory',
+    PythonException.fileExistsError => '[Errno 17] File exists',
+    PythonException.isADirectoryError => '[Errno 21] Is a directory',
+    PythonException.notADirectoryError => '[Errno 20] Not a directory',
     _ =>
       target == null
           ? '[Errno 39] Directory not empty'
           : '[Errno 66] Directory not empty',
   };
 
-  return ExternalException(
-    type,
-    '$prefix: ${pythonRepr(path)}'
-    '${target == null ? '' : ' -> ${pythonRepr(target)}'}',
-  );
+  return '$prefix: ${pythonRepr(path)}'
+      '${target == null ? '' : ' -> ${pythonRepr(target)}'}';
 }
 
 void _remove(_Directory directory, String name) {
   if (!directory.children.containsKey(name)) {
-    throw ExternalException('KeyError', pythonRepr(name));
+    throw ExternalException(PythonException.keyError, pythonRepr(name));
   }
   directory.children.remove(name);
 }

@@ -91,7 +91,7 @@ void main() {
           a.feedRun(
             'f()',
             externalLookup: {
-              'f': MontyHostFunction('f', (_, _) async {
+              'f': ExternalFunction('f', (_, _) async {
                 entered.complete();
                 final result = await late.future;
                 await pool.withSession(
@@ -109,7 +109,7 @@ void main() {
         await b.feedStart(
           'f()',
           externalLookup: {
-            'f': MontyHostFunction('f', (_, _) => const MontyNone()),
+            'f': ExternalFunction('f', (_, _) => const MontyNone()),
           },
         );
         final aSpans = adapter.spans

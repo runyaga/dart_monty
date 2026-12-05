@@ -5,7 +5,7 @@ final BigInt _exactJsInteger = BigInt.one << 53;
 
 /// Preserves signed attribute integers without rounding or saturation.
 Object telemetryInteger(BigInt value) {
-  // Divergence: D-103: dart2js records integers beyond ±2^53 as decimal strings to avoid double rounding (upstream crates/monty-pool/src/telemetry/tracing.rs:989 at 1.3.0)
+  // Divergence: D-103: dart2js records integers beyond ±2^53 as decimal strings to avoid double rounding (upstream crates/monty-pool/src/telemetry/tracing.rs:1012 at 1.5.0)
   if (identical(0, 0.0) && value.abs() > _exactJsInteger) return '$value';
 
   return value.isValidInt ? value.toInt() : value;

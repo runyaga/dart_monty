@@ -7,7 +7,7 @@
 // body ends. `withSession` checks a worker out for one session and gives it
 // back. feedRun runs a snippet and returns the value of its last
 // expression as a MontyValue, or MontyNone. Interpolation prints wrappers such
-// as MontyInt(1024) and MontyNone(). .dartValue exposes Dart data, and
+// as MontyInt(1024) and MontyNone(). toDart() exposes Dart data, and
 // MontyValue equality compares the represented values. The literal loop below
 // shows Python values mapped to MontyValue variants.
 //
@@ -17,7 +17,7 @@
 // Covers: Monty.withPool, Monty.withSession, MontySession.feedRun, inputs,
 //         MontyRuntimeError, pattern matching on MontyValue.
 //
-// Docs: https://runyaga.github.io/dart_monty/user/getting-started.html#run-an-expression
+// Docs: https://runyaga.github.io/dart_monty/getting-started/dart.html#run-an-expression
 // Run: dart run example/core/01_one_shot.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -71,7 +71,7 @@ Future<void> main() async {
           }),
         },
       );
-      print('max = ${maxValue.dartValue}');
+      print('max = ${maxValue.toDart()}');
       _check(maxValue == const MontyInt(9), 'inputs from Dart');
 
       // ── A Python error throws ─────────────────────────────────────────────
@@ -121,7 +121,27 @@ void _printValue(String code, MontyValue montyValue) {
     MontySet(:final items) => 'Set{${items.length}}',
     MontyFrozenSet(:final items) => 'FrozenSet{${items.length}}',
     MontyDict(:final pairs) => 'Dict{${pairs.length}}',
-    _ => montyValue.toString(),
+    ClassInstance() ||
+    ClassType() ||
+    ExternalModule() ||
+    MontyBigInt() ||
+    MontyClassProxy() ||
+    MontyClassTypeProxy() ||
+    MontyComplex() ||
+    MontyDate() ||
+    MontyDateTime() ||
+    MontyDecimal() ||
+    MontyEllipsis() ||
+    MontyExceptionValue() ||
+    MontyFileHandle() ||
+    ExternalFunction() ||
+    MontyNamedTuple() ||
+    MontyNotImplemented() ||
+    MontyPath() ||
+    MontyStdTypeProxy() ||
+    MontyTime() ||
+    MontyTimeDelta() ||
+    MontyTimeZone() => montyValue.toString(),
   };
   print('$code => $label');
 }

@@ -1,5 +1,5 @@
-// Docs: https://runyaga.github.io/dart_monty/user/getting-started.html
-// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
+// Docs: https://runyaga.github.io/dart_monty/getting-started/dart.html
+// Setup: https://runyaga.github.io/dart_monty/getting-started/dart.html
 // Run from the package directory: dart run example/example.dart
 // The example prints Python results and the handled error.
 // example/core/ holds numbered examples by topic and the combined
@@ -17,7 +17,7 @@ Future<void> main() async {
       // feedRun returns the value of the last expression as a MontyValue, or
       // MontyNone() when the code ends in a statement. A Python int arrives as
       // MontyInt. value and dartValue both give the Dart int.
-      // Other conversions: https://runyaga.github.io/dart_monty/user/values.html
+      // Other conversions: https://runyaga.github.io/dart_monty/concepts/values.html
       final answer = await session.feedRun('6 * 7');
       if (answer case MontyInt(:final value)) {
         print('Answer: $value'); // 42
@@ -53,19 +53,19 @@ def add_to_total(amount):
       // feedRun resolves the call through externalLookup with no separate
       // registration. The map key is the Python name. args and kwargs hold
       // MontyValues, and the callback returns a MontyValue to Python.
-      // Details: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html
+      // Details: https://runyaga.github.io/dart_monty/api/suspend-and-resume.html
       final greeting = await session.feedRun(
         'greet(customer)',
         inputs: {'customer': const MontyString('Ada')},
         externalLookup: {
-          'greet': MontyHostFunction('greet', (args, kwargs) {
+          'greet': ExternalFunction('greet', (args, kwargs) {
             if (args case [
               MontyString(value: final name),
             ] when kwargs.isEmpty) {
               return MontyString('Hello, $name!');
             }
             throw const ExternalException(
-              'TypeError',
+              PythonException.typeError,
               'greet() expects one str argument',
             );
           }),

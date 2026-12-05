@@ -344,7 +344,7 @@ void _publishRename(
 ///
 /// The path of a node is final, so the subtree below the source is rebuilt
 /// with the paths it takes after the move.
-// Divergence: C-15: A moved entry carries the time of the move, where the pinned backends keep the time of the moved entry (upstream crates/monty-fs/src/overlay.rs:1392 at 1.3.0)
+// Divergence: C-15: A moved entry carries the time of the move, where the pinned backends keep the time of the moved entry (upstream crates/monty-fs/src/overlay.rs:1391 at 1.5.0)
 _MemoryDirectoryNode _replacementNode(
   _MemoryDirectoryNode node,
   String source,

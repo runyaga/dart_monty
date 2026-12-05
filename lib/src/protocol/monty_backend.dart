@@ -39,7 +39,7 @@ enum Isolation {
   wasm,
 }
 
-/// Refuses an unsupported backend or an FFI checkout without a duration.
+/// Refuses an unsupported backend selection.
 final class MontyBackendException implements Exception {
   /// The selected backend and the reason for refusal.
   const MontyBackendException(this.backend, this.message);

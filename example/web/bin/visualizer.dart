@@ -10,7 +10,7 @@
 /// Suspended snapshot bytes need `loadSnapshot`. Idle `session.dump()` bytes,
 /// as in the snapshots demo, need `loadSession`. The `.monty` files of the two
 /// demos are not interchangeable and the wrong loader throws `StateError`.
-/// See https://github.com/runyaga/dart_monty/blob/main/docs/user/suspend-and-restore.md.
+/// See https://github.com/runyaga/dart_monty/blob/main/docs/concepts/snapshots.md.
 library;
 
 import 'dart:convert';
@@ -225,7 +225,7 @@ Future<MontySnapshot> _startOrRestoreSort(
   // without registration. It resumes with `MontyNone`. Other suspensions use
   // `resumeAuto`, and an unresolved call such as `other_fn(1)` raises
   // `NameError`. See
-  // https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#host-calls-without-registration.
+  // https://runyaga.github.io/dart_monty/concepts/host-functions.html#undefined-names.
   return session.feedStart(
     config.code.replaceAll('INPUT_ARRAY', arr.toString()),
   );

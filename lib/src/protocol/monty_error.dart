@@ -17,6 +17,18 @@ import 'package:dart_monty/src/protocol/proto/monty/v1/monty.pb.dart' as pb;
 import 'package:dart_monty/src/protocol/raised_record.dart';
 import 'package:dart_monty/src/protocol/values/monty_value.dart';
 
+/// Selects the upstream rendering for syntax and runtime errors.
+enum ExceptionDisplayFormat {
+  /// Renders traceback frames followed by exception type and message.
+  traceback,
+
+  /// Renders the exception type and message.
+  typeMsg,
+
+  /// Renders only the exception message.
+  msg,
+}
+
 /// A failure of the sandbox: the one type to catch.
 sealed class MontyError implements Exception {
   const MontyError._(this._message, this.exception);
@@ -44,20 +56,19 @@ final class MontySyntaxError extends MontyError {
 
   final RaisedRecord _record;
 
-  /// The error rendered in [format], as upstream's `display()`:
-  /// `'traceback'` (the default), `'type-msg'` or `'msg'`. Any other
-  /// [format] throws [ArgumentError] with upstream's text.
+  /// The error rendered in [format], as upstream's `display()`.
+  // Keep the public format parameter for callers in consuming packages.
+  // ignore: never-passed-parameters
   String display([
-    // Public callers outside dart_monty/lib pass this parameter.
-    // ignore: never-passed-parameters
-    String format = 'traceback',
-  ]) => _record.display(format);
+    ExceptionDisplayFormat format = .traceback,
+  ]) => _record.display(_displayFormatName(format));
 }
 
 /// Fed code raised an exception it did not catch: [toString] is
 /// `Type: message`, or `Type` when the message is absent or empty. Resource
 /// limits, the suspension and sleep budgets and a memory-limit exit arrive
-/// this way. The session survives each except the last.
+/// this way. The session survives each except the memory-limit exit and
+/// automatic lookup conversion failure, which both terminate it.
 final class MontyRuntimeError extends MontyError {
   MontyRuntimeError._(this._record)
     : traceback = _frames(_record),
@@ -68,14 +79,12 @@ final class MontyRuntimeError extends MontyError {
 
   final RaisedRecord _record;
 
-  /// The error rendered in [format], as upstream's `display()`:
-  /// `'traceback'` (the default), `'type-msg'` or `'msg'`. Any other
-  /// [format] throws [ArgumentError] with upstream's text.
+  /// The error rendered in [format], as upstream's `display()`.
+  // Keep the public format parameter for callers in consuming packages.
+  // ignore: never-passed-parameters
   String display([
-    // Public callers outside dart_monty/lib pass this parameter.
-    // ignore: never-passed-parameters
-    String format = 'traceback',
-  ]) => _record.display(format);
+    ExceptionDisplayFormat format = .traceback,
+  ]) => _record.display(_displayFormatName(format));
 }
 
 /// The session's type check rejected a fed snippet, which did not run. The
@@ -85,7 +94,7 @@ final class MontyTypingError extends MontyError {
   MontyTypingError._(String diagnostics)
     : super._(
         diagnostics,
-        MontyExceptionValue('TypeError', ''),
+        MontyExceptionValue('TypeError', message: ''),
       );
 
   /// The diagnostics, as upstream's `display()` (which takes no format).
@@ -110,7 +119,7 @@ final class MontyCrashedError extends MontyError {
        _context = context,
        super._(
          message,
-         MontyExceptionValue('RuntimeError', message),
+         MontyExceptionValue('RuntimeError', message: message),
        );
 
   /// Whether the worker was killed at a deadline: `requestTimeout`, or a
@@ -378,7 +387,7 @@ const Map<int, String> _signalNames = {
 };
 
 /// A worker that could not be started: upstream's message,
-/// `failed to spawn monty worker: <detail>` (monty-pool 1.1.0 lib.rs:255).
+/// `failed to spawn monty worker: <detail>` (monty-pool 1.1.0 lib.rs:335).
 MontyCrashedError spawnError(String detail) =>
     crashedError(CrashCause.spawn, detail: detail);
 
@@ -400,13 +409,17 @@ MontyExceptionValue _exceptionOf(RaisedRecord record) {
   final message = record.message ?? '';
   final type = record.excType;
   final kind = _payloadKinds[type];
-  if (kind == null) return MontyExceptionValue(type, message);
+  if (kind == null) return MontyExceptionValue(type, message: message);
   final payload = record.payload;
   if (payload == null || payload.kind != kind) {
-    return MontyExceptionValue('ValueError', message);
+    return MontyExceptionValue('ValueError', message: message);
   }
 
-  return MontyExceptionValue(type, message, payload.attributes);
+  return MontyExceptionValue(
+    type,
+    message: message,
+    attributes: payload.attributes,
+  );
 }
 
 /// The payload each type is rebuilt from: CPython's `UnicodeDecodeError`
@@ -423,3 +436,9 @@ const Map<String, PayloadKind> _payloadKinds = {
 
 List<Frame> _frames(RaisedRecord record) =>
     List.unmodifiable(record.traceback.map(Frame._));
+
+String _displayFormatName(ExceptionDisplayFormat format) => switch (format) {
+  .traceback => 'traceback',
+  .typeMsg => 'type-msg',
+  .msg => 'msg',
+};

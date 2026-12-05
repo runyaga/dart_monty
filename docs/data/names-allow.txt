@@ -10,6 +10,7 @@ MemoryError
 ModuleNotFoundError
 MontyError.display
 NameError
+NotADirectoryError
 None
 NotImplemented
 NotImplementedError
@@ -72,9 +73,9 @@ TEMP
 TMP
 USERPROFILE
 XDG_CACHE_HOME
-# docs/native-worker.md: Windows platform probe.
+# docs/reference/native-worker.md: Windows platform probe.
 Zone.Identifier
-# docs/native-worker.md: worker-cache integrity section.
+# docs/reference/native-worker.md: worker-cache integrity section.
 WorkerFingerprint
 
 # Browser API names.

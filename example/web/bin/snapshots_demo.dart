@@ -13,7 +13,7 @@
 /// Idle `session.dump()` bytes need `loadSession`. Suspended snapshot bytes
 /// need `loadSnapshot`, as in the visualizer demo. The `.monty` files of the
 /// two demos are not interchangeable and the wrong loader throws `StateError`.
-/// See https://github.com/runyaga/dart_monty/blob/main/docs/user/suspend-and-restore.md.
+/// See https://github.com/runyaga/dart_monty/blob/main/docs/concepts/snapshots.md.
 library;
 
 import 'dart:convert';
@@ -59,7 +59,7 @@ final class _SnapshotsController {
 
   // The checked-out session keeps its Python globals across feeds until it is
   // closed. Forks load a checkpoint into separate sessions and leave this one
-  // unchanged. See https://runyaga.github.io/dart_monty/user/getting-started.html.
+  // unchanged. See https://runyaga.github.io/dart_monty/getting-started/dart.html.
   Future<MontySession> _ensureSession() async =>
       _session ??= await _pool.checkout(limits: _demoLimits);
 

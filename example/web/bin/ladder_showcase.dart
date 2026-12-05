@@ -435,7 +435,7 @@ final class _LadderRunner {
       // registered, so fixture code relies on Monty suspending direct calls to
       // undefined names, and the fixture's answers are supplied in call order.
       // See "Host calls without registration" in
-      // packages/dart_monty/docs/user/suspend-and-restore.md.
+      // packages/dart_monty/docs/api/suspend-and-resume.md.
       if (fixture.hasExternalFunctions) return await _runIterative(fixture);
       if (fixture.expectError) return await _runExpectError(fixture);
 
@@ -491,7 +491,7 @@ final class _LadderRunner {
     final answers = <ExternalResult>[
       if (resumeErrors != null)
         for (final message in resumeErrors)
-          ExternalException('RuntimeError', message)
+          ExternalException(PythonException.runtimeError, message)
       else if (resumeValues != null)
         for (final value in resumeValues)
           ExternalReturnValue(MontyValue.fromDart(value)),
@@ -536,8 +536,8 @@ final class _LadderRunner {
         // maps each actual call id to its zero-based call index. The adapter
         // requires non-null answers: a missing entry and an explicit null both
         // mean no answer, and a wait with no answers fails the fixture. See
-        // packages/dart_monty/docs/user/suspend-and-restore.md and
-        // packages/dart_monty/docs/deep-dives/async-matrix.md.
+        // packages/dart_monty/docs/api/suspend-and-resume.md and
+        // packages/dart_monty/docs/concepts/async-host-calls.md.
         final indexByCallId = <int, int>{};
         ExternalSettledResult? answerFor(int callId) {
           final index = indexByCallId[callId];
@@ -546,7 +546,7 @@ final class _LadderRunner {
             return ExternalReturnValue(MontyValue.fromDart(value));
           }
           if (asyncErrorMap['$index'] case final message?) {
-            return ExternalException('RuntimeError', '$message');
+            return ExternalException(PythonException.runtimeError, '$message');
           }
 
           return null;
@@ -601,7 +601,33 @@ final class _LadderRunner {
     MontyDict(:final pairs) => {
       for (final (key, item) in pairs) '${key.dartValue}': _shape(item),
     },
-    _ => value.dartValue,
+    ClassInstance() ||
+    ClassType() ||
+    ExternalModule() ||
+    MontyBigInt() ||
+    MontyBool() ||
+    MontyBytes() ||
+    MontyClassProxy() ||
+    MontyClassTypeProxy() ||
+    MontyComplex() ||
+    MontyDate() ||
+    MontyDateTime() ||
+    MontyDecimal() ||
+    MontyEllipsis() ||
+    MontyExceptionValue() ||
+    MontyFileHandle() ||
+    MontyFloat() ||
+    ExternalFunction() ||
+    MontyInt() ||
+    MontyNamedTuple() ||
+    MontyNone() ||
+    MontyNotImplemented() ||
+    MontyPath() ||
+    MontyStdTypeProxy() ||
+    MontyString() ||
+    MontyTime() ||
+    MontyTimeDelta() ||
+    MontyTimeZone() => value.dartValue,
   };
 
   /// Compares [actual] with the fixture's expectation as pass or warn.

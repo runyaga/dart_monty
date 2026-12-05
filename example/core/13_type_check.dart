@@ -1,4 +1,4 @@
-// Docs: https://runyaga.github.io/dart_monty/user/api-reference.html#type-check-feeds
+// Docs: https://runyaga.github.io/dart_monty/concepts/type-checking.html#type-check-feeds
 // Examples print what they show. The number in the name is the reading order.
 // ignore_for_file: avoid_print, file_names
 //
@@ -25,7 +25,7 @@ Future<void> main() async {
       _stubs,
       typeCheck: true,
       typeCheckStubs: 'def fetch_price(sku: str) -> float: ...',
-      typeCheckFormat: 'concise',
+      typeCheckFormat: DiagnosticFormat.concise,
     );
   });
 }
@@ -37,7 +37,13 @@ Future<void> _checked(MontySession session) async {
   // MontyNone() when the code ends in a statement. Here the last expression is
   // y, so printing the wrapper gives MontyInt(2) and ok.dartValue is the Dart
   // int 2.
-  final ok = await session.feedRun('x: int = 1\ny: int = x + 1\ny');
+  final ok = await session.feedRun(
+    '''
+x: int = 1
+y: int = x + 1
+y
+''',
+  );
   print('y = $ok');
   _check(ok == const MontyInt(2), 'clean code');
 
@@ -45,7 +51,13 @@ Future<void> _checked(MontySession session) async {
   print('\n── annotated mistake ──');
   // Diagnostics default to the full format without color, and main.py is the
   // default script name. The second session selects the concise format.
-  final error = await _typingError(session, 'x = 99\nz: str = x');
+  final error = await _typingError(
+    session,
+    '''
+x = 99
+z: str = x
+''',
+  );
   print(error);
   // The rejected snippet did not run: x is still 1.
   // This checked feed uses x from the first feed.
@@ -53,7 +65,15 @@ Future<void> _checked(MontySession session) async {
 
   // ── Inference without annotations ─────────────────────────────────────────
   print('\n── inference ──');
-  print(await _typingError(session, 'w = "anything"\nv = w + 1'));
+  print(
+    await _typingError(
+      session,
+      '''
+w = "anything"
+v = w + 1
+''',
+    ),
+  );
 
   // ── skipTypeCheck runs one snippet unchecked ──────────────────────────────
   print('\n── skipTypeCheck ──');
@@ -61,7 +81,10 @@ Future<void> _checked(MontySession session) async {
   // bypassing the checker does not make a snippet atomic.
   try {
     await session.feedRun(
-      'w = "anything"\nv = w + 1',
+      '''
+w = "anything"
+v = w + 1
+''',
       skipTypeCheck: true,
     );
     throw StateError('the unchecked snippet did not raise');
@@ -79,13 +102,16 @@ Future<void> _stubs(MontySession session) async {
   // stub below gives the checker the signature. This map is the runtime
   // implementation, supplied to each feed that calls the function.
   final externals = {
-    'fetch_price': MontyHostFunction(
+    'fetch_price': ExternalFunction(
       'fetch_price',
       (_, _) => const MontyFloat(9.5),
     ),
   };
   final total = await session.feedRun(
-    'total: float = fetch_price("A1") * 2\ntotal',
+    '''
+total: float = fetch_price("A1") * 2
+total
+''',
     externalLookup: externals,
   );
   // Prints total = MontyFloat(19.0). total.dartValue is the Dart double 19.0.

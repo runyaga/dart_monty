@@ -1,6 +1,6 @@
 // Minimal native desktop and server example using the default process backend.
-// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
-// Docs: https://runyaga.github.io/dart_monty/user/install.html#native-desktop-and-server
+// Setup: https://runyaga.github.io/dart_monty/getting-started/dart.html
+// Docs: https://runyaga.github.io/dart_monty/getting-started/install.html#native-desktop-and-server
 // Run from example/native: dart run bin/main.dart
 // Output: 42
 // ignore_for_file: avoid_print

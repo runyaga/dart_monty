@@ -53,7 +53,7 @@ void main() {
             (pool) async {
               final session = await pool.checkout(
                 limits: _limits,
-                osPolicy: const OsPolicy(sleep: 'call_host'),
+                osPolicy: const OsPolicy(sleep: .callHost),
               );
               addTearDown(session.close);
               final prints = <String>[];
@@ -63,7 +63,7 @@ void main() {
                   'import time\ntime.sleep(10)\nprint("hello")\n'
                   'x = f(20)\nx + 1',
                   externalLookup: {
-                    'f': MontyHostFunction('f', (args, kwargs) {
+                    'f': ExternalFunction('f', (args, kwargs) {
                       expect(args, [const MontyInt(20)]);
                       expect(kwargs, isEmpty);
                       return const MontyInt(41);
@@ -143,7 +143,7 @@ void main() {
                 await session.feedStart(
                       'f() + 1',
                       externalLookup: {
-                        'f': MontyHostFunction(
+                        'f': ExternalFunction(
                           'f',
                           (_, _) => const MontyInt(0),
                         ),
@@ -180,7 +180,7 @@ void main() {
               final feeding = session.feedRun(
                 'f()',
                 externalLookup: {
-                  'f': MontyHostFunction('f', (_, _) {
+                  'f': ExternalFunction('f', (_, _) {
                     entered.complete();
                     return answer.future;
                   }),

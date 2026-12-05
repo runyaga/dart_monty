@@ -16,7 +16,7 @@
 //
 // Covers: printCallback, CollectString, CollectStreams, maxBytes.
 //
-// Docs: https://runyaga.github.io/dart_monty/user/api-reference.html#capture-python-output
+// Docs: https://runyaga.github.io/dart_monty/api/sessions.html#capture-python-output
 // Run: dart run example/core/11_print_callback.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -58,21 +58,25 @@ print("oops", file=sys.stderr)
         printCallback: collector.call,
       );
       // Prints CollectString(output='hello\nworld\n'), with escaped newlines.
-      // collector.output holds the captured text itself, with real newlines.
+      // snapshotOutput() holds the captured text itself, with real newlines.
       print(collector);
-      _check(collector.output == 'hello\nworld\n', 'CollectString');
+      _check(collector.snapshotOutput() == 'hello\nworld\n', 'CollectString');
 
       // ── CollectStreams ────────────────────────────────────────────────────
       print('\n── CollectStreams ──');
       final streams = CollectStreams();
       await session.feedRun(
-        'import sys\nprint("out")\nprint("err", file=sys.stderr)',
+        '''
+import sys
+print("out")
+print("err", file=sys.stderr)
+''',
         printCallback: streams.call,
       );
-      for (final (stream, text) in streams.output) {
+      for (final (stream, text) in streams.snapshotOutput()) {
         print('  $stream: ${text.trimRight()}');
       }
-      _check(streams.output.length >= 2, 'CollectStreams');
+      _check(streams.snapshotOutput().length >= 2, 'CollectStreams');
 
       // ── Collector overflow is reported as MemoryError ─────────────────────
       print('\n── maxBytes ──');
@@ -84,7 +88,10 @@ print("oops", file=sys.stderr)
       final capped = CollectString(maxBytes: 64);
       try {
         await session.feedRun(
-          'for i in range(100):\n    print("x" * 10)',
+          '''
+for i in range(100):
+    print("x" * 10)
+''',
           printCallback: capped.call,
         );
         throw StateError('the cap was not enforced');

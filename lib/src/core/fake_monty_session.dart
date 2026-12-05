@@ -180,11 +180,17 @@ abstract class _FakeScripting {
   void willCrash({bool timedOut = false}) =>
       _script.add(FakeCrash(timedOut: timedOut));
 
+  /// Returns the code of each feed the session ran, in order, in a new list.
+  List<String> snapshotFeeds() => List.unmodifiable(_worker.feeds);
+
   /// The code of each feed the session ran, in order.
-  List<String> get feeds => List.unmodifiable(_worker.feeds);
+  List<String> get feeds => snapshotFeeds();
+
+  /// Returns the host answers in send order, in a new list.
+  List<FakeAnswer> snapshotAnswers() => List.unmodifiable(_worker.log.answers);
 
   /// The host answers in send order.
-  List<FakeAnswer> get answers => List.unmodifiable(_worker.log.answers);
+  List<FakeAnswer> get answers => snapshotAnswers();
 }
 
 List<pb.NodePair> _scriptedKwargs(
@@ -465,10 +471,10 @@ final class FakeMontySession extends _FakeScripting
   @override
   Future<MontyValue> feedRun(
     String code, {
-    Map<String, MontyValue>? inputs,
-    Map<String, MontyValue>? externalLookup,
+    Map<String, MontyValue> inputs = const {},
+    Map<String, MontyValue> externalLookup = const {},
     PrintCallback? printCallback,
-    List<MountDir>? mount,
+    List<MountDir> mount = const [],
     String? cwd,
     OsHandler? os,
     bool skipTypeCheck = false,
@@ -488,10 +494,10 @@ final class FakeMontySession extends _FakeScripting
   @override
   Future<MontySnapshot> feedStart(
     String code, {
-    Map<String, MontyValue>? inputs,
-    Map<String, MontyValue>? externalLookup,
+    Map<String, MontyValue> inputs = const {},
+    Map<String, MontyValue> externalLookup = const {},
     PrintCallback? printCallback,
-    List<MountDir>? mount,
+    List<MountDir> mount = const [],
     String? cwd,
     OsHandler? os,
     bool skipTypeCheck = false,
@@ -525,8 +531,8 @@ final class FakeMontySession extends _FakeScripting
   @override
   Future<MontySnapshot> loadSnapshot(
     Uint8List state, {
-    List<MountDir>? mount,
-    Map<String, MontyValue>? externalLookup,
+    List<MountDir> mount = const [],
+    Map<String, MontyValue> externalLookup = const {},
     PrintCallback? printCallback,
     OsHandler? os,
   }) async => throw _noDump;

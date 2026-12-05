@@ -19,3 +19,5 @@ library;
 
 export 'src/core/mount/abstract_file.dart' show AbstractFile;
 export 'src/core/mount/callback_file.dart' show CallbackFile;
+export 'src/core/mount/file_content.dart'
+    show BytesFileContent, FileContent, TextFileContent;

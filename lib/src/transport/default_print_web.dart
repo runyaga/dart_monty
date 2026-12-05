@@ -10,7 +10,7 @@ final class _DefaultPrintWeb implements DefaultPrint {
 
   /// Writes [text] with `console.error` when [stream] is `stderr`, else with
   /// `console.log`.
-  // Divergence: C-8: Browser print fragments use separate console entries because browsers have no process streams (upstream crates/monty-python/src/print_target.rs:195 at 1.3.0)
+  // Divergence: C-8: Browser print fragments use separate console entries because browsers have no process streams (upstream crates/monty-python/src/print_target.rs:195 at 1.5.0)
   @override
   void write(String stream, String text) {
     if (stream == 'stderr') {

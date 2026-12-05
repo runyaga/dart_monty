@@ -11,8 +11,8 @@
 /// in `output`. Tab 2 uses `feedRun`, so `Wallet.deposit(...)` arrives as
 /// `MontyInt` and a string expression as `MontyString`.
 ///
-/// `ExternalException(type, message)` raises a Python exception of that type
-/// whose `str()` is the message.
+/// `ExternalException(PythonException.typeError, message)` raises the selected
+/// Python exception with the supplied `str()` value.
 library;
 
 import 'dart:convert';
@@ -23,7 +23,7 @@ import 'package:web_example/demo_bridge.dart';
 import 'package:web_example/demo_pool.dart';
 import 'package:web_example/demo_ready.dart';
 
-// maxMemory is in bytes. See packages/dart_monty/docs/user/api-reference.md.
+// maxMemory is in bytes. See packages/dart_monty/docs/concepts/resource-limits.md.
 const _agentLimits = ResourceLimits(
   maxFeedDuration: Duration(seconds: 5),
   maxMemory: 16 * 1024 * 1024,
@@ -106,8 +106,8 @@ final class _AgentController {
   /// as `open`, so `functionName` alone does not identify an application tool.
   /// The tool story uses `search_docs`, `read_invoice` and `send_email`.
   /// `ExternalReturnValue` supplies the call's result and `ExternalException`
-  /// raises in Python. See packages/dart_monty/docs/user/suspend-and-restore.md
-  /// and packages/dart_monty/docs/reference/os-access.md.
+  /// raises in Python. See packages/dart_monty/docs/api/suspend-and-resume.md
+  /// and packages/dart_monty/docs/api/filesystem-and-os.md.
   Future<MontySnapshot> _advanceToToolCall(MontySnapshot start) async {
     var current = start;
     while (current is! MontyComplete) {
@@ -174,27 +174,30 @@ final class _AgentController {
   Future<Map<String, Object?>> resume(String actionJson) async {
     final call = _pendingCall;
     if (call == null) return {'ok': false, 'error': 'No suspended tool call'};
-    final action = decodeJsonObject(actionJson);
-    final ExternalResult answer = switch (jsonStringField(
-      action,
-      'kind',
-      'approve',
-    )) {
-      'reject' => ExternalException(
-        jsonStringField(action, 'excType', 'PermissionError'),
-        jsonStringField(action, 'message', 'Tool call rejected by reviewer'),
-      ),
-      _ => ExternalReturnValue(MontyValue.fromDart(action['value'])),
-    };
-    _pendingCall = null;
     var keep = false;
     try {
+      final action = decodeJsonObject(actionJson);
+      final ExternalResult answer = switch (jsonStringField(
+        action,
+        'kind',
+        'approve',
+      )) {
+        'reject' => ExternalException(
+          _actionException(
+            jsonStringField(action, 'excType', 'PermissionError'),
+          ),
+          jsonStringField(action, 'message', 'Tool call rejected by reviewer'),
+        ),
+        _ => ExternalReturnValue(MontyValue.fromDart(action['value'])),
+      };
+      _pendingCall = null;
       final next = await _advanceToToolCall(await call.resume(answer));
       final response = _settle(next);
       keep = next is FunctionSnapshot;
 
       return response;
-    } on Exception catch (error) {
+    } on Object catch (error) {
+      _pendingCall = null;
       return _errorResponse(error);
     } finally {
       if (!keep) await _closeSession();
@@ -247,6 +250,13 @@ final class _AgentController {
   }
 }
 
+PythonException _actionException(String name) {
+  for (final value in PythonException.values) {
+    if (value.name == name) return value;
+  }
+  throw StateError('unknown action exception type: $name');
+}
+
 // Tab 2: HostClass policies, nested ExternalModule and .pyi type checking.
 
 /// The host object behind the `wallet` input. `Wallet(...)` in Python builds a
@@ -294,7 +304,10 @@ HostClass<_Wallet> _buildWalletClass(
 /// Keyword arguments are not part of the declared interface.
 void _rejectKeywords(String name, Map<String, MontyValue> kwargs) {
   if (kwargs.isNotEmpty) {
-    throw ExternalException('TypeError', '$name() takes no keyword arguments');
+    throw ExternalException(
+      PythonException.typeError,
+      '$name() takes no keyword arguments',
+    );
   }
 }
 
@@ -309,7 +322,10 @@ MontyInt _mutateWallet(
   _rejectKeywords(op, kwargs);
   if (args case [MontyInt(value: final delta)]) {
     if (delta <= 0) {
-      throw ExternalException('ValueError', '$op() requires a positive int');
+      throw ExternalException(
+        PythonException.valueError,
+        '$op() requires a positive int',
+      );
     }
     wallet.balance += sign * delta;
     wireLog.add({
@@ -320,7 +336,7 @@ MontyInt _mutateWallet(
 
     return MontyInt(wallet.balance);
   }
-  throw ExternalException('TypeError', '$op(amount: int)');
+  throw ExternalException(PythonException.typeError, '$op(amount: int)');
 }
 
 _Wallet _constructWallet(
@@ -342,7 +358,7 @@ _Wallet _constructWallet(
     return _Wallet(owner, balance);
   }
   throw const ExternalException(
-    'TypeError',
+    PythonException.typeError,
     'Wallet(owner: str, balance: int)',
   );
 }
@@ -351,7 +367,7 @@ ExternalModule _buildBillingModule(
   List<Map<String, Object?>> wireLog,
 ) => ExternalModule(
   {
-    'apply_discount': MontyHostFunction('apply_discount', (args, kw) {
+    'apply_discount': ExternalFunction('apply_discount', (args, kw) {
       _rejectKeywords('apply_discount', kw);
       if (args case [
         MontyInt(value: final amount),
@@ -367,7 +383,7 @@ ExternalModule _buildBillingModule(
         return MontyInt(discounted);
       }
       throw const ExternalException(
-        'TypeError',
+        PythonException.typeError,
         'apply_discount(amount: int, pct: int)',
       );
     }),
@@ -384,23 +400,26 @@ ExternalModule _buildBillingModule(
 /// Host policies for `wallet` and `Wallet`. `Wallet` is the host class exposed
 /// through `ClassType`, and `wallet` wraps `liveWallet`. Eager `owner` travels
 /// with the instance, and lazy `balance` runs its Dart getter when Python reads
-/// it. Each policy is null (nothing), `'all'` or a list of names, so an empty
+/// it. Each policy is all members, selected names or no members, so an empty
 /// `allowedMethods` list exposes no method. Stub declarations never grant
 /// permission. See
-/// packages/dart_monty/docs/user/host-classes.md.
-({Object? eagerAttrs, Object? lazyAttrs, Object? allowedMethods})
-_walletPolicies(Map<String, Object?> cfg) => (
-  eagerAttrs: cfg['eagerOwner'] == true ? const ['owner'] : null,
-  lazyAttrs: cfg['lazyBalance'] == true ? const ['balance'] : null,
-  allowedMethods: <String>[
+/// packages/dart_monty/docs/concepts/host-objects.md.
+ExposurePolicies _walletPolicies(Map<String, Object?> cfg) => ExposurePolicies(
+  eagerAttrs: cfg['eagerOwner'] == true
+      ? ExposurePolicy.named(const ['owner'])
+      : const ExposurePolicy.none(),
+  lazyAttrs: cfg['lazyBalance'] == true
+      ? ExposurePolicy.named(const ['balance'])
+      : const ExposurePolicy.none(),
+  allowedMethods: ExposurePolicy.named(<String>[
     if (cfg['allowDeposit'] == true) 'deposit',
     if (cfg['allowWithdraw'] == true) 'withdraw',
-  ],
+  ]),
 );
 
 // Inline `.pyi` declarations describe the inputs. They implement nothing and
 // grant no policy access. With `typeCheck` on, checking runs before Python
-// executes. See packages/dart_monty/docs/reference/host-modules.md.
+// executes. See packages/dart_monty/docs/api/host-modules.md.
 const _interopInputStubs = '''
 class Wallet:
     owner: str
@@ -435,7 +454,7 @@ Future<Map<String, Object?>> _runInterop(
     limits: _agentLimits,
     typeCheck: cfg['typeCheck'] == true,
     typeCheckStubs: _interopInputStubs,
-    externalModules: {'billing': () => _buildBillingModule(wireLog)},
+    externalModules: {'billing': .factory(() => _buildBillingModule(wireLog))},
     (session) => runFeedWithPrints(
       session,
       jsonStringField(cfg, 'code'),

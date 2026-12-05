@@ -28,9 +28,11 @@ void main() {
     addTearDown(pool.close);
     final session = await pool.checkout(
       externalModules: {
-        'host_tools': ExternalModule({
-          'answer': MontyHostFunction('answer', (_, _) => const MontyInt(42)),
-        }),
+        'host_tools': .module(
+          ExternalModule({
+            'answer': ExternalFunction('answer', (_, _) => const MontyInt(42)),
+          }),
+        ),
       },
     );
     addTearDown(session.close);

@@ -6,9 +6,9 @@ as a Python awaitable, or `feedStart` to settle calls manually.
 
 ## Await host calls automatically
 
-This builds on [host functions](../tutorials/host-functions-intro.md) and
+This builds on [host functions](../concepts/host-functions.md) and
 uses the `coroutine` wrapper shown in
-[18_durable_agent.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/18_durable_agent.dart).
+[18_durable_agent.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/18_durable_agent.dart).
 
 These snippets accept top-level Python `await`. The final expression supplies
 the feed result, directly from `feedRun` or through `MontyComplete.output` when
@@ -21,13 +21,16 @@ import 'package:dart_monty/dart_monty.dart';
 Future<void> main() => Monty.withPool(
   (pool) => pool.withSession((session) async {
     final result = await session.feedRun(
-      'import asyncio\nawait asyncio.gather(fetch(1), fetch(2))',
+      '''
+import asyncio
+await asyncio.gather(fetch(1), fetch(2))
+''',
       externalLookup: {
-        'fetch': MontyHostFunction('fetch', coroutine((args, kwargs) async {
+        'fetch': ExternalFunction('fetch', coroutine((args, kwargs) async {
           if (args case [MontyInt(:final value)] when kwargs.isEmpty) {
             return MontyInt(value * 10);
           }
-          throw const ExternalException('TypeError', 'fetch expects one integer');
+          throw const ExternalException(PythonException.typeError, 'fetch expects one integer');
         })),
       },
     );
@@ -44,10 +47,10 @@ Its positional arguments are a `List<MontyValue>` and its keyword arguments a
 `kwargs` is empty. The returned `MontyInt` becomes a Python integer.
 
 A `MontyValue` prints as its wrapper. See the
-[conversion and printing table](../user/values.md#conversion-and-printing-table).
+[conversion and printing table](../concepts/values.md#conversion-and-printing-table).
 Wrappers compare equal when their payloads are equal. `ExternalException`
 raises a Python exception of the given type. See its
-[contract](error-hierarchy.md#separate-host-failures-from-python-failures).
+[contract](../api/errors.md#externalexception).
 
 `result` is a `MontyList`. `dartValue` converts its integer elements to Dart
 integers, so Dart prints `[10, 20]`.
@@ -65,7 +68,7 @@ integers, so Dart prints `[10, 20]`.
 `false` for calls inside `asyncio.gather(fetch(1), fetch(2))`. It indicates
 whether the interpreter permits an in-place wait. A callback marked with `coroutine` can return either a value
 or a future. An unmarked Dart future alone does not enable concurrent Python
-calls. See [Host functions](../tutorials/host-functions-intro.md#return-a-dart-future)
+calls. See [Host functions](../concepts/host-functions.md#return-a-dart-future)
 for that simpler case. Host-module functions use the same dispatch rules.
 
 The automatic example above exercises pending-call dispatch. Its callback contains no
@@ -73,10 +76,10 @@ asynchronous wait, so the printed result does not demonstrate overlapping I/O.
 
 ## Settle pending calls manually
 
-This follows [06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/06_futures_and_lookups.dart).
+This follows [06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/06_futures_and_lookups.dart).
 `fetch` has no definition here, so each direct call suspends as a
 `FunctionSnapshot` for the host to answer
-([host calls without registration](../user/suspend-and-restore.md#host-calls-without-registration)).
+([host calls without registration](../concepts/host-functions.md#undefined-names)).
 Answering with `ExternalFuture` keeps the call ID
 pending and lets other Python tasks continue. Both `fetch` calls become
 pending before a nonempty `FutureSnapshot` is returned. Each
@@ -118,7 +121,7 @@ await asyncio.gather(safe(1), safe(2))
           snapshot = await snapshot.resume({
             id: arguments[id] == 1
                 ? const ExternalReturnValue(firstFetchResult)
-                : const ExternalException('ValueError', 'bad key'),
+                : const ExternalException(PythonException.valueError, 'bad key'),
           });
         case NameLookupSnapshot(:final variableName):
           throw StateError('unexpected lookup: $variableName');
@@ -145,7 +148,7 @@ appear again in the next `FutureSnapshot`. `asyncio.gather` returns results in
 input order, regardless of settlement order. The call IDs and
 diagnostic-line order shown are those observed in one run.
 `ExternalException` raises at the Python await, where Python can catch it.
-Here, `ExternalException('ValueError', 'bad key')` produces a caught
+Here, `ExternalException(PythonException.valueError, 'bad key')` produces a caught
 `ValueError` whose string is `bad key`. `dartValue` recursively converts the
 result to a Dart list holding the integer `10` and the string `bad key`. Dart
 prints list strings without quotes.
@@ -157,7 +160,7 @@ pending calls in one resume.
 
 This snippet produces no `NameLookupSnapshot` because `fetch` is called
 directly. For bare-name lookups, see `_lookups` in
-[06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/06_futures_and_lookups.dart).
+[06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/06_futures_and_lookups.dart).
 
 `FutureSnapshot.resumeAuto` waits for coroutines started by automatic resumes.
 It cannot settle manually supplied pending futures without corresponding host
@@ -168,4 +171,4 @@ coroutines. In that case it terminates the session and throws `StateError`.
 `feedRun` handles `system.sleep` and `system.async_sleep` in the driver, within
 `ResourceLimits.maxTotalSleep`. Manual `resumeAuto` routes these OS calls to
 mounts and the OS handler. Other sleep calls also use the OS route, subject to
-session OS policy. See [OS access](../reference/os-access.md).
+session OS policy. See [OS access](../api/filesystem-and-os.md).

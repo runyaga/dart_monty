@@ -19,7 +19,7 @@ Future<Map<String, Object?>> _runBounded(Monty pool, String payloadJson) async {
   final cfg = decodeJsonObject(payloadJson);
   final code = jsonStringField(cfg, 'code');
   // `maxMemoryKb` is KiB and becomes bytes for `maxMemory`. See
-  // packages/dart_monty/docs/user/api-reference.md for the limits.
+  // packages/dart_monty/docs/concepts/resource-limits.md for the limits.
   final limits = ResourceLimits(
     maxMemory: jsonIntField(cfg, 'maxMemoryKb', 256) * 1024,
     maxRecursionDepth: jsonIntField(cfg, 'maxRecursionDepth', 40),
@@ -32,7 +32,7 @@ Future<Map<String, Object?>> _runBounded(Monty pool, String payloadJson) async {
   // A new empty virtual filesystem rooted at `/`. It reads no host files, so
   // `../../etc/passwd` resolves to the virtual `/etc/passwd`, which is absent
   // and fails with `FileNotFoundError`. `subprocess` is unavailable and fails
-  // at import. See packages/dart_monty/docs/reference/os-access.md.
+  // at import. See packages/dart_monty/docs/api/filesystem-and-os.md.
   final vfs = OSAccess();
   final result = await pool.withSession(
     limits: limits,
@@ -84,7 +84,12 @@ Future<Map<String, Object?>> _runPoolShard(
           maxMemory: 8 * 1024 * 1024,
           maxFeedDuration: Duration(seconds: 5),
         );
-  final code = poison ? 'bomb = [0] * 500000\nlen(bomb)' : _piShardScript;
+  final code = poison
+      ? '''
+bomb = [0] * 500000
+len(bomb)
+'''
+      : _piShardScript;
   final result = await pool.withSession(
     limits: limits,
     (session) => runFeedWithPrints(

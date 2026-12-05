@@ -23,23 +23,22 @@ final class CallbackFile implements AbstractFile {
 
   /// Reads the current content for every read, `stat`, and append.
   ///
-  /// The result must be a `String` or `Uint8List` when `OSAccess` serves the
-  /// file. An append reads before it writes.
-  final Object Function(String path) read;
+  /// An append reads before it writes.
+  final FileContent Function(String path) read;
 
   /// Writes replacement content without caching or awaiting the result.
   ///
   /// Appends receive the old and new content combined. A truncating `open`
   /// writes empty content.
-  final void Function(String path, Object content) write;
+  final void Function(String path, FileContent content) write;
   final String _seededPath;
   bool _deleted = false;
   @override
   bool get deleted => _deleted;
   @override
-  Object readContent() => read(_seededPath);
+  FileContent readContent() => read(_seededPath);
   @override
-  void writeContent(Object content) => write(_seededPath, content);
+  void writeContent(FileContent content) => write(_seededPath, content);
   @override
   void delete() => _deleted = true;
   @override

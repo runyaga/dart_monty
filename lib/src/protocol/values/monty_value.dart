@@ -4,9 +4,12 @@ import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:dart_monty/src/protocol/arena_writer.dart';
+import 'package:dart_monty/src/protocol/duration_conversion_exception.dart';
 import 'package:dart_monty/src/protocol/host_objects.dart' show HostObjects;
 import 'package:dart_monty/src/protocol/monty_snapshot.dart'
     show ExternalException;
+import 'package:dart_monty/src/protocol/python_exception.g.dart'
+    show PythonException;
 import 'package:dart_monty/src/protocol/python_rules.dart'
     show
         decimalLiteral,
@@ -112,6 +115,9 @@ sealed class MontyValue {
   /// [MontyValue] itself, or tagged maps. [MontyValue.fromDart] rejects tagged
   /// maps, so pass the [MontyValue] itself back.
   Object? get dartValue;
+
+  /// Converts this value to its Dart representation.
+  Object? toDart() => dartValue;
 
   /// What the identity-aware walk treats this value as. Containers and
   /// fixed-size leaves override it. MontyDict, at its method-count limit, is

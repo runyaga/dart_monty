@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:dart_monty/src/protocol/frame.dart';
@@ -46,14 +47,13 @@ ProcessChannel processChannelForTesting(Process process) =>
 final class ProcessChannel
     with RecordedChannel
     implements MontyChannel, ChannelReleaseEvidence {
-  ProcessChannel._(this._process)
-    : _events = EventQueue(
-        _process.stdout,
-        limit: readAheadLimit,
-        drainAllowance: drainAllowance,
-        onDesync: () => _process.kill(ProcessSignal.sigkill),
-      ),
-      _stderr = ByteTail(_process.stderr, 4096) {
+  ProcessChannel._(this._process) : _stderr = ByteTail(_process.stderr, 4096) {
+    _events = EventQueue(
+      _process.stdout,
+      limit: readAheadLimit,
+      drainAllowance: drainAllowance,
+      onDesync: () => _process.kill(ProcessSignal.sigkill),
+    ).._onPing = (size) => _sendPong(this, size);
     _live.add(this);
     // The reaper is retained and observed at once, not fired and
     // forgotten: it must finish whether or not a close ever joins it, and
@@ -125,7 +125,7 @@ final class ProcessChannel
 
   final _released = Completer<void>();
   final Process _process;
-  final EventQueue _events;
+  late final EventQueue _events;
   final ByteTail _stderr;
   MontyCrashedError? _crash;
   bool _killed = false;
@@ -161,7 +161,7 @@ final class ProcessChannel
   /// The worker gets an empty environment, plus `SystemRoot` on Windows (see
   /// [workerEnvironment]). Throws [MontyCrashedError] ([spawnError]) if it
   /// cannot start, naming the executable and the OS error as upstream's
-  /// `PoolError::Spawn` does (monty-pool 1.1.0 worker.rs:205).
+  /// `PoolError::Spawn` does (monty-pool 1.1.0 worker.rs:152).
   static Future<ProcessChannel> spawn(
     WorkerLaunch launch,
   ) async {
@@ -591,6 +591,9 @@ final class EventQueue {
   /// Called once if the stream stops being readable as frames.
   final void Function() _onDesync;
 
+  /// Called immediately when a `Ping` liveness probe arrives on the stream.
+  void Function(int pingBytes)? _onPing;
+
   final _decoder = FrameDecoder();
   final _queue = Queue<(pb.ChildEvent, int)>();
   StreamSubscription<List<int>>? _subscription;
@@ -740,10 +743,7 @@ final class EventQueue {
     try {
       final bodies = _decoder.add(chunk);
       for (final body in bodies) {
-        final size = Frame.prefixLength + body.length;
-        _queue.add((FrameScan.decodeChildEvent(body), size));
-        _readAhead += size;
-        _largestFrame = math.max(_largestFrame, size);
+        _acceptFrame(this, body);
       }
       _peakReadAhead = math.max(_peakReadAhead, _readAhead);
       _pauseIfFull(completedFrame: bodies.isNotEmpty);
@@ -897,3 +897,30 @@ Future<void> _stdoutCleanup(EventQueue events) async {
 
 Future<pb.ChildEvent?> _nextRecordedFrame(ProcessChannel channel) =>
     inRecordingScope(channel.recorder, channel._events.next);
+
+void _acceptFrame(EventQueue queue, Uint8List body) {
+  final size = Frame.prefixLength + body.length;
+  final event = FrameScan.decodeChildEvent(body);
+  if (event.whichKind() == pb.ChildEvent_Kind.ping) {
+    queue._onPing?.call(size);
+
+    return;
+  }
+  queue._queue.add((event, size));
+  queue._readAhead += size;
+  queue._largestFrame = math.max(queue._largestFrame, size);
+}
+
+/// Replies to a `Ping` liveness probe with a write-only `Pong` frame
+/// (`monty.proto:1179`, `src/worker.rs:298`): opens no turn and expects no
+/// reply.
+void _sendPong(ProcessChannel channel, int pingBytes) {
+  channel._recordingZone.run(() {
+    recordFrame(channel.recorder, pingBytes, 'received');
+    if (!channel.isAlive) return;
+    final frame = Frame.encode(pb.ParentRequest(pong: pb.Pong()));
+    if (_added(channel._process.stdin, frame)) {
+      recordFrame(channel.recorder, frame.length, 'sent');
+    }
+  });
+}

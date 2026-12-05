@@ -3,7 +3,7 @@
 # The copied upstream subprocess source follows the pinned production version.
 [package]
 name = "dart_monty_worker"
-version = "0.140.0"
+version = "0.150.0-rc.1"
 edition = "2024"
 rust-version = "1.96"
 license = "MIT"
@@ -24,17 +24,17 @@ test = false
 
 # Exact dependency versions are recorded with checksums in Cargo.lock.
 [dependencies]
-monty-proto = { version = "=1.4.0", features = ["worker"] }
-monty-types = { version = "=1.4.0", features = ["tzdb-bundled"] }
-monty-alloc = "=1.4.0"
+monty-proto = { version = "=1.5.0", features = ["worker"] }
+monty-types = { version = "=1.5.0", features = ["tzdb-bundled"] }
+monty-alloc = "=1.5.0"
 
 # Native, as crates/monty-runtime/Cargo.toml: monty-alloc reports allocation
 # failure as an exit code (65), monty-types reads the host tz database.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-monty-fs = "=1.4.0"
+monty-fs = "=1.5.0"
 prost = "0.14.3"
-monty-alloc = { version = "=1.4.0", features = ["exit-code"] }
-monty-types = { version = "=1.4.0", features = ["tzdb", "tzdb-bundled"] }
+monty-alloc = { version = "=1.5.0", features = ["exit-code"] }
+monty-types = { version = "=1.5.0", features = ["tzdb", "tzdb-bundled"] }
 
 # Upstream's workspace lints, so the verbatim subprocess.rs is held to the
 # rules it was written under.

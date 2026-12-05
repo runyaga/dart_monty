@@ -20,14 +20,14 @@
 // A MontyValue prints as its wrapper, such as MontyInt(10) or
 // MontyFloat(0.25), with no quotes around a string payload. dartValue
 // unwraps it, and lists and tuples become Dart lists. Wrappers compare equal
-// when their payloads are equal. ExternalException(type, message) raises a
-// Python exception of that type, and str() of it is the message.
+// when their payloads are equal. ExternalException takes a PythonException
+// and a message. str() of the Python exception is the message.
 //
 // Covers: ExternalFuture, FutureSnapshot.pendingCallIds, FutureSnapshot.resume
 //         with ExternalReturnValue and ExternalException,
 //         FunctionSnapshot.callId, NameLookupSnapshot.
 //
-// Docs: https://runyaga.github.io/dart_monty/deep-dives/async-matrix.html#settle-pending-calls-manually
+// Docs: https://runyaga.github.io/dart_monty/concepts/async-host-calls.html#settle-pending-calls-manually
 // Run: dart run example/core/06_futures_and_lookups.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -95,7 +95,10 @@ await asyncio.gather(safe(1), safe(2), safe(3))
               final n? =>
                 n.isOdd
                     ? ExternalReturnValue(MontyInt(n * 10))
-                    : const ExternalException('ValueError', 'even'),
+                    : const ExternalException(
+                        PythonException.valueError,
+                        'even',
+                      ),
               null => throw StateError('unknown call id: $id'),
             },
         });

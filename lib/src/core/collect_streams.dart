@@ -57,8 +57,11 @@ final class CollectStreams {
     _charged += add;
   }
 
+  /// Returns the records so far in a new list.
+  List<(String, String)> snapshotOutput() => List.of(_output);
+
   /// Returns a copy of the records so far.
-  List<(String, String)> get output => List.of(_output);
+  List<(String, String)> get output => snapshotOutput();
 
   /// Upstream's `repr`: `CollectStreams(output=[('stdout', 'text'), ...])`.
   @override
@@ -117,8 +120,11 @@ final class CollectString {
     }
   }
 
+  /// Returns the collected text.
+  String snapshotOutput() => _output.toString();
+
   /// The text collected so far.
-  String get output => _output.toString();
+  String get output => snapshotOutput();
 
   /// Upstream's `repr`: `CollectString(output='text')`.
   @override

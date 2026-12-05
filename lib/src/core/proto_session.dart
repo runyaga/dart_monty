@@ -37,11 +37,11 @@ export 'package:dart_monty/src/core/host_answers.dart'
 /// `PROTOCOL_VERSION` at the pinned tag.
 // worker_connection_test.dart asserts the negotiated protocol version.
 // ignore: unnecessarily-public-code
-const int protocolVersion = 6;
+const int protocolVersion = 7;
 
 /// What the driver reports as its version in `Configure`. Informational
 /// only. The worker never checks it.
-const String _driverVersion = '1.4.0';
+const String _driverVersion = '1.5.0';
 
 /// One Python session on one worker.
 ///
@@ -79,7 +79,8 @@ final class ProtoSession {
   /// every feed and resume of it sees the same one.
   final HostModules modules;
 
-  /// The session's host modules, by name: the modules an `import` asks for.
+  /// The session's host modules, by name. The raw map keeps invalid protocol
+  /// entries representable; public callers use registrations.
   ///
   /// The map given in the session's configuration is kept as it is, and read
   /// live: an entry added, replaced or removed after the session opened is
@@ -88,6 +89,10 @@ final class ProtoSession {
   // proto_session_test.dart inspects and mutates the live module map.
   // ignore: unnecessarily-public-code
   final Map<String, Object?> externalModules;
+
+  /// Whether the most recent feed turn error kept the session suspended
+  /// (`ChildEvent.feed_suspended == true`).
+  bool lastErrorSuspended = false;
 
   final MontyChannel _channel;
   final SessionConfig _config;
@@ -253,6 +258,7 @@ final class ProtoSession {
     if (event.whichKind() != pb.ChildEvent_Kind.ok) _desync('Reset', event);
     // A new session, as upstream's next checkout of the worker is.
     _cwdSet = false;
+    lastErrorSuspended = false;
     objects.clear();
     modules.clearFactoryResults();
     await _configure();
@@ -277,13 +283,17 @@ final class ProtoSession {
     pb.ParentRequest request,
     _PrintSink sink,
   ) async {
+    lastErrorSuspended = false;
     final feed = request.whichKind() == pb.ParentRequest_Kind.feed;
     if (feed && !_cwdSet && request.feed.cwd.isEmpty) {
       request.feed.cwd = _defaultCwd;
     }
     final pb.ChildEvent event;
     try {
-      event = await _channel.turn(request, onPrint: _printIn(recorder, sink));
+      event = await _channel.turn(
+        request,
+        onPrint: _printIn(recorder, sink),
+      );
     } on Object {
       sink.rethrowFailure();
       rethrow;
@@ -300,7 +310,7 @@ final class ProtoSession {
     if (feed) {
       _cwdSet = true;
     }
-    if (sink.failed && isSuspension(event)) {
+    if (sink.failed && leftSuspended(event)) {
       _channel.kill();
       recorder?.close();
     }
@@ -331,11 +341,9 @@ final class ProtoSession {
     pb.ChildEvent_Kind.functionCall ||
     pb.ChildEvent_Kind.osCall ||
     pb.ChildEvent_Kind.resolveFutures => event,
-    pb.ChildEvent_Kind.error => _throwRaised(event.error),
+    pb.ChildEvent_Kind.error => _throwFeedError(event),
     // Whatever the session's type check, as upstream classifies it.
-    pb.ChildEvent_Kind.typingError => throw typingError(
-      event.typingError.diagnostics,
-    ),
+    pb.ChildEvent_Kind.typingError => _throwFeedTypingError(event),
     // Never sent without the request that asks for it (dumps), or not
     // a feed's answer at all.
     _ => _violation('unexpected event: ${event.whichKind().name}'),
@@ -573,13 +581,12 @@ final class _PrintSink {
 ///   every other type [MontyRuntimeError]. Neither has a traceback. The
 ///   record never crosses the wire, so its data is kept as the host gave it
 ///   ([RaisedRecord.fromHost]).
-MontyError _printFailure(Object error, Object delivery) =>
-    isCollectorOverflow(error, delivery)
-    ? error as MontyError
-    : recordError(RaisedRecord.fromHost(raisedFrom(error)));
+MontyError _printFailure(Object error, Object delivery) => switch (error) {
+  MontyError overflow when isCollectorOverflow(overflow, delivery) => overflow,
+  _ => recordError(RaisedRecord.fromHost(raisedFrom(error))),
+};
 
-/// Whether [event] ends a turn in a suspension that waits for the host's
-/// answer (upstream's `left_suspended`).
+/// Whether [event] is a suspension event that waits for the host's answer.
 bool isSuspension(pb.ChildEvent event) => switch (event.whichKind()) {
   pb.ChildEvent_Kind.functionCall ||
   pb.ChildEvent_Kind.osCall ||
@@ -587,6 +594,35 @@ bool isSuspension(pb.ChildEvent event) => switch (event.whichKind()) {
   pb.ChildEvent_Kind.resolveFutures => true,
   _ => false,
 };
+
+/// Whether [event] carries `feed_suspended = true`.
+bool _eventSuspended(pb.ChildEvent event) =>
+    event.hasFeedSuspended() && event.feedSuspended;
+
+/// Whether [event] left the worker suspended and awaiting a host answer
+/// (upstream's `left_suspended`), including `Error` and `TypingError` replies
+/// stamped with `feed_suspended = true`.
+bool leftSuspended(pb.ChildEvent event) => switch (event.whichKind()) {
+  pb.ChildEvent_Kind.functionCall ||
+  pb.ChildEvent_Kind.osCall ||
+  pb.ChildEvent_Kind.nameLookup ||
+  pb.ChildEvent_Kind.resolveFutures => true,
+  pb.ChildEvent_Kind.error ||
+  pb.ChildEvent_Kind.typingError => _eventSuspended(event),
+  _ => false,
+};
+
+extension on ProtoSession {
+  Never _throwFeedError(pb.ChildEvent event) {
+    lastErrorSuspended = _eventSuspended(event);
+    _throwRaised(event.error);
+  }
+
+  Never _throwFeedTypingError(pb.ChildEvent event) {
+    lastErrorSuspended = _eventSuspended(event);
+    throw typingError(event.typingError.diagnostics);
+  }
+}
 
 /// How one [ProtoSession.feed] runs.
 final class FeedOptions {
@@ -619,7 +655,7 @@ final class SessionConfig {
     this.assertMessageAnnotations,
     this.printFlushInterval,
     OsPolicy? osPolicy,
-    Map<String, Object?>? externalModules,
+    Map<String, ModuleRegistration>? externalModules,
   }) : _osPolicy = osPolicy,
        _externalModules = externalModules;
 
@@ -658,16 +694,13 @@ final class SessionConfig {
   /// upstream's default policy.
   final OsPolicy? _osPolicy;
 
-  /// The host modules the session offers, by name: the modules an `import`
-  /// asks for.
+  /// The host modules the session offers, by name, as typed registrations.
   ///
   /// The map is kept as it is and read live, as upstream reads
   /// `external_modules`: an entry added, replaced or removed after the
-  /// session opened is seen by the next import. An entry is a module
-  /// itself, or a factory: a zero-argument function returning one, either
-  /// synchronously or through a future. A name is checked when it is
-  /// looked up, not here.
-  final Map<String, Object?>? _externalModules;
+  /// session opened is seen by the next import. Valid entries are
+  /// [ModuleRegistration] values. A name is checked when it is looked up.
+  final Map<String, ModuleRegistration>? _externalModules;
 
   /// The longest one `time.sleep` the parent waits for this session: the
   /// policy's system-sleep maximum, else upstream's 10 s.
@@ -683,7 +716,7 @@ final class SessionConfig {
   OsPolicy? get osPolicy => _osPolicy;
 
   /// The live module map retained by the checkout configuration.
-  Map<String, Object?>? get externalModules => _externalModules;
+  Map<String, ModuleRegistration>? get externalModules => _externalModules;
 
   /// Throws [ArgumentError] for a setting upstream refuses, with upstream's
   /// message, before any frame is sent.
@@ -712,6 +745,7 @@ final class SessionConfig {
       typeCheckFormat: format == null ? null : parseTypeCheckFormat(format),
       typeCheckColor: typeCheckColor ? true : null,
       osPolicy: _osPolicy?.toProto(),
+      executionClock: pb.ExecutionClock.WALL,
     );
   }
 }

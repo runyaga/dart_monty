@@ -57,7 +57,7 @@ final class _Bindings implements InProcessBindings {
   int dispatchResult = 0;
 
   @override
-  int get protocolVersion => 6;
+  int get protocolVersion => 7;
 
   @override
   int open(int nativePort) {
@@ -326,11 +326,14 @@ void main() {
     final (bindings, channel) = _channel();
     final pool = await WorkerPool.start(
       const PoolOptions(
+        // The single-channel fixture has no replacement worker.
+        minProcesses: 0,
         maxProcesses: 1,
         maxCheckoutsPerWorker: 1,
       ),
       () => PendingSpawn((_) async => channel),
     );
+    addTearDown(pool.close);
     final lease = await pool.acquire();
     Future<void>? released;
     lease.observeDisposal((future) => released = future);
@@ -345,7 +348,6 @@ void main() {
     await released!;
     expect(pool.liveWorkers, 0);
     expect(bindings.stops, ['cancel']);
-    await pool.close();
   });
 
   test('idle close permits one cancel escalation before destruction', () async {

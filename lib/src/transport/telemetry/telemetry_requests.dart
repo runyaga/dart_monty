@@ -9,6 +9,8 @@ extension TelemetryRequests on TelemetryRecorder {
   void _beginTurn(pb.ParentRequest request) {
     if (_sealed) return;
     final kind = request.whichKind();
+    // Liveness answer, not a turn (upstream tracing.rs:275).
+    if (kind == pb.ParentRequest_Kind.pong) return;
     _prepareRequestTurn(this, kind);
     switch (kind) {
       case pb.ParentRequest_Kind.configure:

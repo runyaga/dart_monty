@@ -11,8 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core_root import core_root
 
 # Release provenance is recorded here because hosted core omits tool/.
-RELEASE = {'version': '0.140.0', 'upstream': '1.4.0',
-           'upstreamCommit': '4b015dc4a1e08394b0a98e0255ed8c81de1fbbf6'}
+RELEASE = {'version': '0.150.0-rc.1', 'upstream': '1.5.0',
+           'upstreamCommit': 'c707204276f017ce683061e9b8f5ee2b05243359'}
 UPSTREAM_PIN = Path('tool/upstream-version.json')
 
 
@@ -37,6 +37,8 @@ def site_metadata(version, core_version, release, pin):
         return dict(runtime=version, coreVersion=core_version, coreRef='dev',
                     upstream=pin['version'], upstreamCommit=pin['commit'])
     assert core_version == release['version'], f'Update release provenance for core {core_version}'
+    assert release['upstream'] == pin['version'], 'Update release upstream version provenance'
+    assert release['upstreamCommit'] == pin['commit'], 'Update release upstream commit provenance'
     return dict(runtime=version, coreVersion=core_version, coreRef='hosted',
                 upstream=release['upstream'], upstreamCommit=release['upstreamCommit'])
 
@@ -78,6 +80,14 @@ def metadata(upstream_pin_path=None):
 
 
 
+def check_documentation(docs, banner):
+    """Check the version source link and the metadata-backed demo banner."""
+    assert re.search(r'\[?`?pubspec\.yaml`?\]?\([^)]*/pubspec\.yaml\)', docs), 'docs/README.md: missing pubspec.yaml link'
+    assert 'build-meta.json' in banner, 'site.js: missing metadata source'
+    for field in ('runtime', 'coreVersion', 'coreRef', 'upstream'):
+        assert '${meta.' + field + '}' in banner, f'site.js: missing {field} in version banner'
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
@@ -99,8 +109,8 @@ def main():
         assert json.loads(target.read_text()) == expected, 'Stale build-meta.json'
     else:
         target.write_text(json.dumps(expected, indent=2) + '\n')
-    docs = Path('docs/README.md').read_text().replace('`', '')
-    assert expected['runtime'] in docs and 'dart_monty ' + expected['coreVersion'] in docs
+    check_documentation(Path('docs/README.md').read_text(),
+                        Path('example/web/web/site.js').read_text())
     examples = json.loads(Path('example/web/web/examples.json').read_text())
     ids = [e['id'] for e in examples]
     assert len(ids) == len(set(ids)) and ids

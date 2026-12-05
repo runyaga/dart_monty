@@ -19,7 +19,10 @@ final class MontyEllipsis extends MontyValue {
 
   /// There is no Dart equivalent of `...`, so the sentinel represents itself.
   @override
-  Object? get dartValue => this;
+  MontyEllipsis toDart() => dartValue;
+
+  @override
+  MontyEllipsis get dartValue => this;
 
   @override
   bool operator ==(Object other) =>
@@ -51,6 +54,9 @@ final class MontyPath extends MontyValue {
 
   /// The normalised path string.
   final String value;
+
+  @override
+  String toDart() => dartValue;
 
   @override
   String get dartValue => value;
@@ -116,10 +122,13 @@ final class MontyFileHandle extends MontyValue {
   bool get writable => !readable;
 
   @override
+  Map<String, Object?> toDart() => dartValue;
+
+  @override
   Map<String, Object?> get dartValue => _markDartValue(_toJson(), 'filehandle');
 
   @override
-  // Divergence: C-11: File handles compare and hash by fields because detached copies have no Python identity (upstream crates/monty-proto/src/python/convert.rs:413 at 1.3.0)
+  // Divergence: C-11: File handles compare and hash by fields because detached copies have no Python identity (upstream crates/monty-proto/src/python/convert.rs:421 at 1.5.0)
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is MontyFileHandle &&
@@ -198,6 +207,9 @@ final class MontyNamedTuple extends MontyValue {
   int get _graphKind => _kNamedTuple;
 
   @override
+  Map<String, Object?> toDart() => dartValue;
+
+  @override
   Map<String, Object?> get dartValue =>
       _MontyValueGraph.nodeDartValue(this) as Map<String, Object?>;
 
@@ -231,7 +243,10 @@ final class MontyNotImplemented extends MontyValue {
 
   /// No Dart equivalent, so the sentinel represents itself.
   @override
-  Object? get dartValue => this;
+  MontyNotImplemented toDart() => dartValue;
+
+  @override
+  MontyNotImplemented get dartValue => this;
 
   @override
   String toString() => 'MontyNotImplemented()';
@@ -291,6 +306,9 @@ final class MontyClassTypeProxy extends MontyValue {
 
   @override
   int get _graphKind => _kClassType;
+
+  @override
+  Map<String, Object?> toDart() => dartValue;
 
   @override
   Map<String, Object?> get dartValue =>
@@ -359,6 +377,9 @@ final class MontyClassProxy extends MontyValue {
   int get _graphKind => _kInstance;
 
   @override
+  Map<String, Object?> toDart() => dartValue;
+
+  @override
   Map<String, Object?> get dartValue =>
       _MontyValueGraph.nodeDartValue(this) as Map<String, Object?>;
 
@@ -389,23 +410,49 @@ MontyClassProxy montyClassProxy({
   attrs: attrs,
 );
 
+/// Identifies whether a builtin proxy represents a function or type.
+enum BuiltinKind {
+  /// A builtin function.
+  function._('function'),
+
+  /// A builtin type object.
+  type._('type');
+
+  const BuiltinKind._(this._wireName);
+
+  final String _wireName;
+}
+
+BuiltinKind _builtinKindFromWire(String kind) => switch (kind) {
+  'function' => .function,
+  'type' => .type,
+  _ => throw ArgumentError.value(
+    kind,
+    'kind',
+    "kind is 'function' or 'type'",
+  ),
+};
+
 /// A builtin function or type the host can see: upstream's
 /// `MontyStdTypeProxy`.
 ///
-/// [kind] is `'function'` for a builtin function, such as `abs`, and
-/// `'type'` for a type object, such as `int`. [name] is the name the sandbox
-/// renders it as. Passing one back produces the builtin it names.
+/// [kind] is [BuiltinKind.function] for a builtin function, such as `abs`, and
+/// [BuiltinKind.type] for a type object, such as `int`. [name] is the name the
+/// sandbox renders it as. Passing one back produces the builtin it names.
 ///
 /// Built only by the package ([montyStdTypeProxy]).
 @immutable
 final class MontyStdTypeProxy extends MontyValue {
   const MontyStdTypeProxy._(this.kind, this.name);
 
-  /// `'function'` for a builtin function, `'type'` for a type object.
-  final String kind;
+  /// The builtin function or type represented by this value.
+  final BuiltinKind kind;
 
   /// The builtin's name, such as `'open'` or `'int'`.
   final String name;
+
+  @override
+  String toDart() => dartValue;
 
   @override
   String get dartValue => name;
@@ -422,12 +469,13 @@ final class MontyStdTypeProxy extends MontyValue {
   /// Upstream's repr: `MontyStdTypeProxy(kind='function', name='open')`.
   @override
   String toString() =>
-      'MontyStdTypeProxy(kind=${_pyRepr(kind)}, name=${_pyRepr(name)})';
+      'MontyStdTypeProxy(kind=${_pyRepr(kind._wireName)}, '
+      'name=${_pyRepr(name)})';
 
   @override
   Map<String, Object?> _toJson() => {
     '__type': 'std_type_proxy',
-    'kind': kind,
+    'kind': kind._wireName,
     'name': name,
   };
 }
@@ -435,7 +483,7 @@ final class MontyStdTypeProxy extends MontyValue {
 /// A [MontyStdTypeProxy] of [kind] named [name]. Internal (the constructor
 /// is not public), left out of the public `show` lists.
 MontyStdTypeProxy montyStdTypeProxy(String kind, String name) =>
-    MontyStdTypeProxy._(kind, name);
+    MontyStdTypeProxy._(_builtinKindFromWire(kind), name);
 
 /// [text] as Python's `repr` of a `str` renders it: single-quoted unless it
 /// holds a single quote and no double quote, backslashes and the quote
@@ -471,7 +519,7 @@ String _pyReprRune(int rune, String quote) {
 // ExternalModule
 // ---------------------------------------------------------------------------
 
-// Divergence: E-9: ExternalModule is a MontyValue subtype to support the Dart value API (upstream crates/monty-proto/src/python/external_module.rs:18 at 1.3.0)
+// Divergence: E-9: ExternalModule is a MontyValue subtype to support the Dart value API (upstream crates/monty-proto/src/python/external_module.rs:18 at 1.5.0)
 /// A host module available to Python through imports.
 ///
 /// The host builds one and gives it to a session through the
@@ -482,27 +530,36 @@ String _pyReprRune(int rune, String quote) {
 /// ```dart
 /// final tools = ExternalModule({
 ///   'VERSION': 3,
-///   'add': MontyHostFunction('add', (arguments, keywords) {
-///     final left = arguments[0] as MontyInt;
-///     final right = arguments[1] as MontyInt;
+///   'add': ExternalFunction('add', (arguments, keywords) {
+///     final left = switch (arguments[0]) {
+///       MontyInt(:final value) => value,
+///       _ => throw ArgumentError('Expected an integer'),
+///     };
+///     final right = switch (arguments[1]) {
+///       MontyInt(:final value) => value,
+///       _ => throw ArgumentError('Expected an integer'),
+///     };
 ///
-///     return MontyInt(left.value + right.value);
+///     return MontyInt(left + right);
 ///   }),
 ///   'sub': ExternalModule({'TAG': 'nested'}),
 /// });
 ///
 /// await Monty.withPool(
 ///   (monty) => monty.withSession(
-///     (session) => session.feedRun('import tools\ntools.add(2, 3)'),
-///     externalModules: {'tools': tools},
+///     (session) => session.feedRun(r'''
+/// import tools
+/// tools.add(2, 3)
+/// '''),
+///     externalModules: {'tools': .module(tools)},
 ///   ),
 /// );
 /// ```
 ///
 /// The attributes are the module's public surface, and the sandbox sees the
 /// public ones only, in insertion order: [publicAttrs] holds them, and a
-/// name that starts with `_` is protected and reaches no host code. A
-/// [MontyHostFunction] attribute is a function the sandbox calls by its
+/// name that starts with `_` is protected and reaches no host code. An
+/// [ExternalFunction] attribute is a function the sandbox calls by its
 /// name (`tools.add(2, 3)`), and a nested [ExternalModule] is a submodule of
 /// its own, imported by its dotted path (`import tools.sub`). [stubs] is the
 /// module's `.pyi` source, `null` when it has none. The type checker reads
@@ -533,7 +590,7 @@ String _pyReprRune(int rune, String quote) {
 /// the sandbox through the session's `externalModules` mapping, and the
 /// arena writer refuses one that arrives as an ordinary value.
 ///
-/// The module API is documented in `docs/reference/host-modules.md`.
+/// The module API is documented in `docs/api/host-modules.md`.
 final class ExternalModule extends MontyValue {
   /// Creates a module from a shallow copy of [attrs].
   ///
@@ -547,8 +604,8 @@ final class ExternalModule extends MontyValue {
   ///
   /// The id is checked before the attributes, so an invalid id is reported
   /// even when the attributes are invalid too.
-  // Divergence: E-4: Attribute keys, stubs and ids use String types instead of Python str and uuid.UUID because the constructor is statically typed (upstream crates/monty-proto/src/python/external_module.rs:31 at 1.3.0)
-  // Divergence: E-5: Construction uses ArgumentError to validate Dart arguments (upstream crates/monty-proto/src/python/external_module.rs:31 at 1.3.0)
+  // Divergence: E-4: Attribute keys, stubs and ids use String types instead of Python str and uuid.UUID because the constructor is statically typed (upstream crates/monty-proto/src/python/external_module.rs:31 at 1.5.0)
+  // Divergence: E-5: Construction uses ArgumentError to validate Dart arguments (upstream crates/monty-proto/src/python/external_module.rs:31 at 1.5.0)
   ExternalModule(
     Map<String, Object?> attrs, {
     this.stubs,
@@ -559,7 +616,7 @@ final class ExternalModule extends MontyValue {
   /// The module's `.pyi` source, `null` when it has none.
   final String? stubs;
 
-  // Divergence: E-3: Module identity is a canonical uuid string because Dart has no Python uuid.UUID object (upstream crates/monty-proto/src/python/external_module.rs:54 at 1.3.0)
+  // Divergence: E-3: Module identity is a canonical uuid string because Dart has no Python uuid.UUID object (upstream crates/monty-proto/src/python/external_module.rs:54 at 1.5.0)
   /// Identity of the module, a canonical lowercase uuid string. Every import
   /// of the module carries it.
   final String id;
@@ -569,16 +626,21 @@ final class ExternalModule extends MontyValue {
   /// and a mutable value among them is shared with the module.
   final Map<String, Object?> _attrs;
 
+  /// Returns all attributes, including protected names, in a shallow mutable
+  /// copy. Editing the copy or the map given at construction changes neither
+  /// the module nor the next copy. The values remain shared references.
+  Map<String, Object?> copyAttrs() => Map.of(_attrs);
+
   /// A copy of the module's attributes, protected ones included. Editing it,
   /// or the map given at construction, changes neither the module nor the
   /// next copy read. The values are the very objects given, so a mutable
   /// value among them is shared, not copied.
-  Map<String, Object?> get attrs => Map.of(_attrs);
+  Map<String, Object?> get attrs => copyAttrs();
 
   /// The public attributes, in insertion order: every attribute whose name
   /// does not start with `_`. A nested [ExternalModule] is one of them, and
   /// the sandbox imports it as a submodule of its own.
-  Map<String, Object?> get publicAttrs {
+  Map<String, Object?> copyPublicAttrs() {
     final public = <String, Object?>{};
     for (final entry in _attrs.entries) {
       if (!entry.key.startsWith('_')) public[entry.key] = entry.value;
@@ -587,13 +649,21 @@ final class ExternalModule extends MontyValue {
     return public;
   }
 
+  /// The public attributes, in insertion order: every attribute whose name
+  /// does not start with `_`. A nested [ExternalModule] is one of them, and
+  /// the sandbox imports it as a submodule of its own.
+  Map<String, Object?> get publicAttrs => copyPublicAttrs();
+
   /// The module itself: a module has no Dart projection of its own, so it
   /// represents itself.
   @override
-  // Divergence: E-10: The Dart projection returns the module itself to retain its opaque host identity (upstream crates/monty-proto/src/python/decode.rs:181 at 1.3.0)
-  Object? get dartValue => this;
+  // Divergence: E-10: The Dart projection returns the module itself to retain its opaque host identity (upstream crates/monty-proto/src/python/decode.rs:181 at 1.5.0)
+  ExternalModule toDart() => dartValue;
 
-  // Divergence: E-1: Module attributes use structural list and map equality with Dart scalar and key equality and StateError on cycles because values are Dart objects (upstream crates/monty-proto/src/python/external_module.rs:74 at 1.3.0)
+  @override
+  ExternalModule get dartValue => this;
+
+  // Divergence: E-1: Module attributes use structural list and map equality with Dart scalar and key equality and StateError on cycles because values are Dart objects (upstream crates/monty-proto/src/python/external_module.rs:74 at 1.5.0)
   /// Equal to another [ExternalModule] when the ids, the stubs and the
   /// attributes match: the same attribute names, protected ones included,
   /// and for each of them values that are equal as Python compares them.
@@ -618,7 +688,7 @@ final class ExternalModule extends MontyValue {
     return _ModuleEquality().equals(this, other);
   }
 
-  // Divergence: E-2: Modules are hashable by id, stubs and attribute names because Dart objects require hashCode (upstream crates/monty-proto/src/python/external_module.rs:72 at 1.3.0)
+  // Divergence: E-2: Modules are hashable by id, stubs and attribute names because Dart objects require hashCode (upstream crates/monty-proto/src/python/external_module.rs:72 at 1.5.0)
   /// A hash over the id, the stubs and the attribute names, never over the
   /// attribute values: two equal modules have the same hash, but two
   /// modules that differ only in a value may share one.
@@ -632,7 +702,7 @@ final class ExternalModule extends MontyValue {
   /// Upstream's `__repr__`:
   /// `ExternalModule(<attrs>, stubs=<stubs or None>, id=UUID('<id>'))`.
   @override
-  // Divergence: E-8: Module text shows the attribute count to avoid rendering arbitrary Dart attribute objects (upstream crates/monty-proto/src/python/external_module.rs:59 at 1.3.0)
+  // Divergence: E-8: Module text shows the attribute count to avoid rendering arbitrary Dart attribute objects (upstream crates/monty-proto/src/python/external_module.rs:59 at 1.5.0)
   String toString() {
     final stubsText = switch (stubs) {
       null => 'None',
@@ -646,7 +716,7 @@ final class ExternalModule extends MontyValue {
   /// A module has no tagged JSON representation, so the projection refuses
   /// one.
   @override
-  // Divergence: E-11: Tagged JSON projection raises UnsupportedError because modules have no Monty value node (upstream crates/monty-proto/src/python/external_module.rs:18 at 1.3.0)
+  // Divergence: E-11: Tagged JSON projection raises UnsupportedError because modules have no Monty value node (upstream crates/monty-proto/src/python/external_module.rs:18 at 1.5.0)
   Object? _toJson() => throw UnsupportedError(
     'ExternalModule has no tagged JSON representation',
   );

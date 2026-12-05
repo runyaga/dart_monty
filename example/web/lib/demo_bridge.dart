@@ -112,8 +112,8 @@ Map<String, Object?> _classProxyJson(MontyClassProxy proxy) => {
 Future<Map<String, Object?>> runFeedWithPrints(
   MontySession session,
   String code, {
-  Map<String, MontyValue>? inputs,
-  Map<String, MontyValue>? externalLookup,
+  Map<String, MontyValue> inputs = const {},
+  Map<String, MontyValue> externalLookup = const {},
   OsHandler? os,
 }) async {
   final prints = <String>[];

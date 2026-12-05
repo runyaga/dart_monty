@@ -1,7 +1,8 @@
+import 'package:dart_monty/src/core/mount/file_content.dart';
+
 /// A host file in OSAccess's in-memory namespace.
 ///
-/// Implementations may live outside this library. Content is a [String] or
-/// `Uint8List`. Callbacks can provide a different backing store.
+/// Implementations may live outside this library and use typed content.
 abstract interface class AbstractFile {
   /// The current POSIX path, mutable when a directory is renamed.
   String get path;
@@ -17,10 +18,10 @@ abstract interface class AbstractFile {
   bool get deleted;
 
   /// Reads the current text or bytes.
-  Object readContent();
+  FileContent readContent();
 
-  /// Replaces the text or bytes.
-  void writeContent(Object content);
+  /// Replaces content with the supplied text or shared byte buffer.
+  void writeContent(FileContent content);
 
   /// Marks this file deleted.
   void delete();

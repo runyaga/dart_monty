@@ -1,42 +1,27 @@
 # Suspend and restore execution
 
-Use `feedRun` when Dart callbacks can answer host requests during the call.
-Use `feedStart` to inspect or persist a suspension before answering it.
-A dump records interpreter state as opaque bytes. A fresh session can restore
-that state in another worker or process.
+If a manual `resume` raises `MontyRuntimeError` or `MontyTypingError` and the
+protocol 7 error reply carries `feed_suspended = true`, the session keeps the
+feed's host state and outstanding suspension. The attempted snapshot is spent.
+Call `dump()` on the session and restore the dump with `loadSnapshot()` in a
+fresh session to resume from that suspension again. If the reply carries
+`feed_suspended = false`, the feed ends instead.
 
-| Snapshot | Meaning | Next action |
-|---|---|---|
-| `MontyComplete` | Execution finished | Read `output` |
-| `FunctionSnapshot` | A host function or OS call needs an answer | `resume` with `ExternalReturnValue` or `ExternalException`, or `resumeAuto` |
-| `NameLookupSnapshot` | Python needs a host-provided name | `resume` with a value or null, or `resumeAuto` |
-| `FutureSnapshot` | Python waits for pending asynchronous calls | `resume` with results keyed by call ID, or `resumeAuto` for live host coroutines |
+Use `feedRun` when Dart callbacks can answer host requests during the call.
+Use `feedStart` to inspect or persist a suspension before answering it. See
+[snapshots](../concepts/snapshots.md) for snapshot kinds, resume rules, and
+persistence boundaries.
 
 In these examples, the final Python expression of a feed becomes its output,
 represented by a `MontyValue`. Python `42` becomes `MontyInt(42)` and its
 `dartValue` is the Dart integer `42`. The assignment-only feed `counter = 41`
 returns `MontyNone()`, representing Python `None`. See the
-[conversion and printing table](values.md#conversion-and-printing-table).
-
-A suspension resumes once. Each resume returns the next snapshot. A name
-lookup and a function call can be separate suspensions. A general driver must
-handle every snapshot kind that its program can produce.
-
-## Host calls without registration
-
-A direct call to an undefined global name suspends under `feedStart` as a
-`FunctionSnapshot` named after that call, without registering it in
-`externalLookup`. The host supplies the return value or raises an exception
-through `resume`. Under `feedRun`, the same call raises `NameError` unless a
-host function is registered. A bare reference or an assignment of an undefined
-name suspends as a `NameLookupSnapshot` instead. See
-[host functions](../tutorials/host-functions-intro.md) for registering Dart
-callbacks through `externalLookup` and `MontyHostFunction`.
+[conversion and printing table](../concepts/values.md#conversion-and-printing-table).
 
 ## Drive a suspended feed
 
-Follows [`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/04_session.dart), with lookup
-handling from [`06_futures_and_lookups.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/06_futures_and_lookups.dart).
+Follows [`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/04_session.dart), with lookup
+handling from [`06_futures_and_lookups.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/06_futures_and_lookups.dart).
 
 Try it live: [resumable sorting visualizer](https://runyaga.github.io/dart_monty/demos/index.html).
 
@@ -72,16 +57,16 @@ function or OS handler. With configured host modules and type checking, module
 imports and stub requests can arrive as OS `FunctionSnapshot`s named `import`
 and `import_stubs`. `resumeAuto()` supplies the configured module values and
 stubs, as shown in
-[`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/18_durable_agent.dart).
+[`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/18_durable_agent.dart).
 A manual `resume(ExternalException(...))` raises
 that Python exception at the suspension. See the
-[`ExternalException` contract](../deep-dives/error-hierarchy.md#separate-host-failures-from-python-failures)
-for unknown types. For OS calls,
+[`ExternalException` contract](../api/errors.md#externalexception).
+For OS calls,
 `resumeNotHandled` supplies the sandbox's default refusal.
 
 ## Save an idle session
 
-Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/02_stateful.dart).
+Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/02_stateful.dart).
 
 Try it live: [portable snapshots](https://runyaga.github.io/dart_monty/demos/index.html).
 
@@ -103,14 +88,16 @@ Future<void> main() => Monty.withPool((pool) async {
 Output: `42`. `dump` leaves the original session unchanged. `withSession`
 closes it here before the next checkout. `loadSession` accepts a between-feed
 dump and replaces globals, script name, type-check settings, and working
-directory. The receiving session must be fresh.
+directory. The receiving session must be fresh. See
+[snapshot persistence](../concepts/snapshots.md#persist-and-restore-state) for
+dump compatibility and omitted state.
 
 ## Release the worker while a workflow waits
 
-Follows [`05_suspend_and_restore.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/05_suspend_and_restore.dart).
+Follows [`05_suspend_and_restore.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/05_suspend_and_restore.dart).
 `approve` has no definition, so the direct call suspends as a
 `FunctionSnapshot` for the host to answer
-([host calls without registration](#host-calls-without-registration)).
+([host calls without registration](../concepts/host-functions.md#undefined-names)).
 
 Try it live: [AI agent sandbox](https://runyaga.github.io/dart_monty/demos/index.html).
 
@@ -173,31 +160,19 @@ for an idle dump. A wrong-kind load finishes the receiving session.
 ## Restore host bindings
 
 Rebinding modules across a restore appears in
-[`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/18_durable_agent.dart).
-See [values and host objects](values.md#expose-a-dart-object) for `ClassInstance`
+[`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/18_durable_agent.dart).
+See [values and host objects](../concepts/host-objects.md#expose-a-dart-object) for `ClassInstance`
 and `HostClass` registration.
 
-Dumps omit mounts, overlay state, host-object registrations, and host
-coroutines. Supply `mount`, `externalLookup`, `printCallback`, and `os` to
+Supply `mount`, `externalLookup`, `printCallback`, and `os` to
 `loadSnapshot` as needed. Supply host modules at checkout. Supply named host
-wrappers through the lookup when resumed code requests those names again.
-The lookup map does not automatically rebind object identifiers already in
-the dump. An unregistered object identifier
-decodes to a proxy, and its method call raises Python `RuntimeError`.
-
-A restored `FutureSnapshot` requires manual settlement through `resume`.
-Use `pendingCallIds` to associate results with saved calls. The original Dart
-futures are absent, so `resumeAuto` cannot recover them. See
-[asynchronous host calls](../deep-dives/async-matrix.md) for settlement rules.
-
-Dump bytes are trusted input. Store them unchanged and restore only from a
-compatible producer. A corrupt payload raises `MontyRuntimeError` and leaves
-a fresh receiving session usable. Compatibility depends on the payload as
-well as the dump version. See [versioning](../reference/versioning.md).
+wrappers through the lookup when resumed code requests those names again. See
+[snapshot persistence](../concepts/snapshots.md#persist-and-restore-state) for
+the state omitted from dumps and restored future settlement.
 
 ## Inspect suspension positions
 
-Follows [`16_step_debugger.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/16_step_debugger.dart).
+Follows [`16_step_debugger.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/16_step_debugger.dart).
 
 ```dart
 import 'dart:convert';
@@ -227,7 +202,7 @@ positions need an application fallback.
 
 ## Restore under destination limits
 
-Follows [`17_restore_limits.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/17_restore_limits.dart).
+Follows [`17_restore_limits.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/17_restore_limits.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -236,7 +211,10 @@ Future<void> main() => Monty.withPool((pool) async {
   final bytes = await pool.withSession(
     (session) async {
       await session.feedRun(
-        'def depth(n):\n    return 0 if n == 0 else depth(n - 1)',
+        '''
+def depth(n):
+    return 0 if n == 0 else depth(n - 1)
+''',
       );
       return session.dump();
     },
@@ -270,7 +248,7 @@ interval, recursion depth, and suspensions. For optional limits, an absent
 value on one side keeps the other side's value. Absence on both sides means
 unlimited memory, duration, or total sleep. Omitted recursion and
 suspension limits use defaults of `1000` each before combination with the
-dump's limits. See [default limits](api-reference.md#default-limits). Garbage collection uses its default interval
+dump's limits. See [default limits](../concepts/resource-limits.md#defaults). Garbage collection uses its default interval
 on each side before taking the smaller interval.
 
 Suspension and sleep counters restart at load. The re-announced suspension
@@ -279,7 +257,7 @@ consumes the receiving suspension budget. A zero suspension ceiling aborts
 
 ## Persist a workflow across process restarts
 
-Follows [`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/18_durable_agent.dart).
+Follows [`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/18_durable_agent.dart).
 
 Persist the dump together with application workflow identity, pending-call
 identity, and external results. The example journals these records and uses

@@ -22,8 +22,8 @@
 // Covers: the four MontyError subtypes, exception, traceback, Frame,
 //         display formats, timedOut, exitStatus, an exhaustive switch.
 //
-// Docs: https://runyaga.github.io/dart_monty/deep-dives/error-hierarchy.html#catch-and-format-python-errors
-// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
+// Docs: https://runyaga.github.io/dart_monty/api/errors.html#catch-and-format-python-errors
+// Setup: https://runyaga.github.io/dart_monty/getting-started/dart.html
 // Run: dart run example/core/08_all_errors.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -44,11 +44,16 @@ Future<void> main() async {
 Future<void> _syntaxError(MontySession session) async {
   print('\n── MontySyntaxError ──');
   try {
-    await session.feedRun('def f(:\n    pass');
+    await session.feedRun(
+      '''
+def f(:
+    pass
+''',
+    );
     throw StateError('expected MontySyntaxError');
   } on MontySyntaxError catch (error) {
     print(_describe(error));
-    print(error.display('type-msg'));
+    print(error.display(.typeMsg));
     _check(
       await session.feedRun('1 + 1') == const MontyInt(2),
       'survives syntax',
@@ -83,7 +88,7 @@ def load(rows):
     }
     _check(runtime.exception.excType == 'ValueError', 'excType');
     _check(runtime.traceback.length >= 3, 'traceback depth');
-    print('msg: ${runtime.display('msg')}');
+    print('msg: ${runtime.display(.msg)}');
     print('--- display() ---\n${runtime.display()}');
   }
 
@@ -104,7 +109,13 @@ Future<void> _typingError(MontySession session) async {
     print(_describe(typing));
     _check(typing.display() == typing.toString(), 'typing display');
     _check(
-      await session.feedRun('x: int = 1\nx') == const MontyInt(1),
+      await session.feedRun(
+            '''
+x: int = 1
+x
+''',
+          ) ==
+          const MontyInt(1),
       'survives typing',
     );
   }
@@ -118,7 +129,12 @@ Future<void> _crashedError() async {
   await Monty.withPool(
     (pool) => pool.withSession((session) async {
       try {
-        await session.feedRun('while True:\n    pass');
+        await session.feedRun(
+          '''
+while True:
+    pass
+''',
+        );
         throw StateError('expected MontyCrashedError');
       } on MontyCrashedError catch (crashed) {
         print(_describe(crashed));

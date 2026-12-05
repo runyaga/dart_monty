@@ -19,7 +19,7 @@ DirectorySource _source() {
 MountDir _mount(
   DirectorySource source, {
   required String virtualPath,
-  String mode = 'overlay',
+  MountMode mode = MountMode.overlay,
   int? writeBytesLimit,
 }) {
   final mount = MountDir.fromSource(
@@ -129,7 +129,11 @@ void sourceMountAcceptance(SourceMountPool withPool) {
   test('source mounts persist read-write files', () async {
     await withPool((pool) async {
       final source = _source();
-      final mount = _mount(source, virtualPath: '/data', mode: 'read-write');
+      final mount = _mount(
+        source,
+        virtualPath: '/data',
+        mode: MountMode.readWrite,
+      );
       final session = await pool();
       try {
         expect(
@@ -160,7 +164,11 @@ void sourceMountAcceptance(SourceMountPool withPool) {
   test('source mounts reject read-only mutations', () async {
     await withPool((pool) async {
       final source = _source();
-      final mount = _mount(source, virtualPath: '/data', mode: 'read-only');
+      final mount = _mount(
+        source,
+        virtualPath: '/data',
+        mode: MountMode.readOnly,
+      );
       final session = await pool();
       try {
         await expectLater(

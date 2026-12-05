@@ -65,7 +65,7 @@ void main() {
           final snapshot = await session.feedStart(
             'f()',
             externalLookup: {
-              'f': MontyHostFunction('f', (_, _) => const MontyInt(1)),
+              'f': ExternalFunction('f', (_, _) => const MontyInt(1)),
             },
           );
           expect(snapshot, isA<FunctionSnapshot>());
@@ -142,7 +142,7 @@ void main() {
             session.feedRun(
               'f()',
               externalLookup: {
-                'f': MontyHostFunction('f', (_, _) {
+                'f': ExternalFunction('f', (_, _) {
                   entered.complete();
                   return answer.future;
                 }),

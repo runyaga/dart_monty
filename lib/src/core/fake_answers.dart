@@ -8,7 +8,10 @@ library;
 import 'package:dart_monty/src/protocol/arena_reader.dart';
 import 'package:dart_monty/src/protocol/monty_snapshot.dart';
 import 'package:dart_monty/src/protocol/proto/monty/v1/monty.pb.dart' as pb;
+import 'package:dart_monty/src/protocol/python_exception.g.dart'
+    show PythonException;
 import 'package:dart_monty/src/protocol/raised_record.dart';
+import 'package:dart_monty/src/protocol/values/monty_value.dart';
 
 /// One host answer recorded by a fake session.
 ///
@@ -64,6 +67,7 @@ final class FakeAnswers {
           pb.ParentRequest_Kind.reset ||
           pb.ParentRequest_Kind.shutdown ||
           pb.ParentRequest_Kind.abortFeed ||
+          pb.ParentRequest_Kind.pong ||
           pb.ParentRequest_Kind.notSet:
         return;
     }
@@ -78,6 +82,7 @@ ExternalResult? _resultOf(pb.ExtFunctionResult result, pb.Arena values) =>
       ),
       pb.ExtFunctionResult_Kind.error => exceptionOf(result.error),
       pb.ExtFunctionResult_Kind.future => const ExternalFuture(),
+      pb.ExtFunctionResult_Kind.moduleFile ||
       pb.ExtFunctionResult_Kind.notFound ||
       pb.ExtFunctionResult_Kind.notHandled ||
       pb.ExtFunctionResult_Kind.notSet => null,
@@ -98,13 +103,33 @@ ExternalResult? _lookupOf(pb.ResumeNameLookup lookup) => switch (lookup
 // exception_attributes_test.dart reads replayed exception attributes.
 // ignore: unnecessarily-public-code
 ExternalException exceptionOf(pb.RaisedException raised) => ExternalException(
+  _pythonException(raised.excType),
+  _exceptionMessage(raised),
+  attributes: _exceptionAttributes(raised),
+);
+
+String? _exceptionMessage(pb.RaisedException raised) => _messageFor(
   raised.excType,
   raised.hasMessage() ? raised.message : null,
-  raised.hasData()
-      ? payloadOf(
-              raised.data,
-              raised.hasMessage() ? raised.message : null,
-            )?.attributes ??
-            const {}
-      : const {},
 );
+
+Map<String, MontyValue> _exceptionAttributes(pb.RaisedException raised) =>
+    raised.hasData()
+    ? payloadOf(
+            raised.data,
+            raised.hasMessage() ? raised.message : null,
+          )?.attributes ??
+          const {}
+    : const {};
+
+PythonException _pythonException(String name) {
+  for (final value in PythonException.values) {
+    if (value.name == name) return value;
+  }
+  return PythonException.exception;
+}
+
+String? _messageFor(String name, String? message) {
+  if (PythonException.values.any((value) => value.name == name)) return message;
+  return message == null || message.isEmpty ? name : '$name: $message';
+}

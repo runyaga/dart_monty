@@ -470,7 +470,7 @@ void main() {
       addTearDown(pool.close);
       final session = await pool.checkout();
       final externalLookup = {
-        'f': MontyHostFunction('f', (_, _) {
+        'f': ExternalFunction('f', (_, _) {
           entered.complete();
           return answer.future;
         }),
@@ -494,7 +494,11 @@ void main() {
       await feeding;
       final attributes = _ThrowingAttributes();
       answer.completeError(
-        ExternalException('json.JSONDecodeError', 'late', attributes),
+        ExternalException(
+          PythonException.jsonJsonDecodeError,
+          'late',
+          attributes: attributes,
+        ),
       );
       await attributes.accessed.future;
       await pumpEventQueue();

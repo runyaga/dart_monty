@@ -12,20 +12,21 @@
 // assigned to, and a private name reaches no host code at all. A host
 // function raises a Python exception the script catches by its own name.
 //
-// ExternalException('ValueError', message) becomes a Python ValueError.
+// ExternalException(PythonException.valueError, message) becomes a Python
+// ValueError.
 // Uncaught Python errors reach Dart as MontyRuntimeError, and
 // exception.excType names the Python exception type. See
-// https://runyaga.github.io/dart_monty/deep-dives/error-hierarchy.html
+// https://runyaga.github.io/dart_monty/api/errors.html
 //
 // feedRun returns the value of the last expression as a MontyValue, or
 // MontyNone() when the code ends in a statement. Here the first feed returns a
 // MontyList, the second an ExternalModule and the last a MontyString.
-// Setup: see https://runyaga.github.io/dart_monty/user/getting-started.html
+// Setup: see https://runyaga.github.io/dart_monty/getting-started/dart.html
 //
 // Covers: ExternalModule, externalModules on withSession, submodules, the
 //         module boundary.
 //
-// Docs: https://runyaga.github.io/dart_monty/reference/host-modules.html#import-a-module
+// Docs: https://runyaga.github.io/dart_monty/api/host-modules.html#import-a-module
 // Run: dart run example/core/15_host_module.dart
 
 import 'dart:io';
@@ -35,7 +36,7 @@ import 'package:dart_monty/dart_monty.dart';
 /// The id the module carries: a uuid, as every module's is.
 const _toolsId = '0f6f1f5c-2f0a-4a3e-9c1b-8d2e5a7b4c11';
 
-/// A MontyHostFunction in inputs encodes its name without registering its
+/// A ExternalFunction in inputs encodes its name without registering its
 /// Dart callback. Calling probe() dispatches this dotted name through the
 /// session module map. Resolution stops at the missing deep submodule and
 /// raises NameError without invoking either callback.
@@ -62,7 +63,7 @@ Future<void> main() async {
       _checkNames(failures, outcomes);
       _checkException(failures, outcomes);
       _checkHidden(failures, hiddenCalls);
-    }, externalModules: {'tools': tools}),
+    }, externalModules: {'tools': .module(tools)}),
   );
 
   if (failures.isNotEmpty) {
@@ -78,45 +79,45 @@ Future<void> main() async {
 /// module, and one private host function the sandbox never sees.
 ExternalModule _toolsModule(int Function() countHiddenCall) => ExternalModule({
   'VERSION': 3,
-  'add': MontyHostFunction(
+  'add': ExternalFunction(
     'add',
     (arguments, _) => switch (arguments) {
       [MontyInt(value: final left), MontyInt(value: final right)] => MontyInt(
         left + right,
       ),
       _ => throw const ExternalException(
-        'TypeError',
+        PythonException.typeError,
         'add() takes two integers',
       ),
     },
   ),
-  'explode': MontyHostFunction(
+  'explode': ExternalFunction(
     'explode',
     (arguments, _) => switch (arguments) {
       [MontyString(:final value)] => throw ExternalException(
-        'ValueError',
+        PythonException.valueError,
         value,
       ),
       _ => throw const ExternalException(
-        'TypeError',
+        PythonException.typeError,
         'explode() takes a string',
       ),
     },
   ),
   'sub': ExternalModule({
     'TAG': 'nested',
-    'double': MontyHostFunction(
+    'double': ExternalFunction(
       'double',
       (arguments, _) => switch (arguments) {
         [MontyInt(:final value)] => MontyInt(value * 2),
         _ => throw const ExternalException(
-          'TypeError',
+          PythonException.typeError,
           'double() takes an integer',
         ),
       },
     ),
   }),
-  '_hidden': MontyHostFunction(
+  '_hidden': ExternalFunction(
     '_hidden',
     (_, _) => MontyInt(countHiddenCall()),
   ),
@@ -134,18 +135,48 @@ from tools.sub import double
 [VERSION, add(2, 3), tools.sub.double(21), double(50), s.TAG, tools.VERSION]
 ''',
   ),
-  _feed('module-id-round-trip', 'import tools\ntools'),
-  _feed('module-assignment-refused', 'import tools\ntools.VERSION = 4'),
-  _feed('module-not-callable', 'import tools\ntools()'),
-  _feed('missing-attribute', 'import tools\ntools.nope()'),
-  _feed('private-attribute-refused', 'import tools\ntools._hidden()'),
+  _feed(
+    'module-id-round-trip',
+    '''
+import tools
+tools
+''',
+  ),
+  _feed(
+    'module-assignment-refused',
+    '''
+import tools
+tools.VERSION = 4
+''',
+  ),
+  _feed(
+    'module-not-callable',
+    '''
+import tools
+tools()
+''',
+  ),
+  _feed(
+    'missing-attribute',
+    '''
+import tools
+tools.nope()
+''',
+  ),
+  _feed(
+    'private-attribute-refused',
+    '''
+import tools
+tools._hidden()
+''',
+  ),
   _feed('unknown-module', 'import nope'),
   _feed('unknown-submodule', 'import tools.nope'),
   _feed(
     'forged-name-reaches-nothing',
     'probe()',
     inputs: {
-      'probe': MontyHostFunction(
+      'probe': ExternalFunction(
         _forgedName,
         (_, _) => MontyInt(countHiddenCall()),
       ),
@@ -274,14 +305,14 @@ void _checkModule(
 
   // This check also checks the public attribute order of this module.
   const expected = ['VERSION', 'add', 'explode', 'sub'];
-  final keys = module.publicAttrs.keys.toList();
+  final keys = module.copyPublicAttrs().keys.toList();
   if (!_sameNames(keys, expected)) {
     _fail(failures, 'public-attrs-exclude-private', 'the keys were $keys');
 
     return;
   }
 
-  final own = tools.publicAttrs.keys.toList();
+  final own = tools.copyPublicAttrs().keys.toList();
   if (!_sameNames(own, expected)) {
     _fail(failures, 'public-attrs-exclude-private', 'the keys were $own');
 

@@ -19,7 +19,7 @@
 // Covers: loadSession, loadSnapshot, ResourceLimits on restore,
 //         FunctionSnapshot.resume, MontyRuntimeError.
 //
-// Docs: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#restore-under-destination-limits
+// Docs: https://runyaga.github.io/dart_monty/api/suspend-and-resume.html#restore-under-destination-limits
 // Run: dart run example/core/17_restore_limits.dart
 
 import 'dart:io';
@@ -427,7 +427,7 @@ Future<_DriveOutcome> _drive(
   FunctionSnapshot? gate,
   _Probe probe,
 ) async {
-  final expression = '${probe.expression}\n';
+  final expression = probe.expression;
   var returned = 0;
   var sleeps = 0;
   try {
@@ -537,7 +537,9 @@ void _expectMessage(_FailProbe probe, String message) {
 }
 
 Future<void> _healthCheck(MontySession session) async {
-  final value = await session.feedRun('1 + 1\n');
+  final value = await session.feedRun('''
+1 + 1
+''');
   if (value != const MontyInt(2)) {
     _fail('the session is not healthy after the error');
   }

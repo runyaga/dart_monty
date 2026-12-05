@@ -6,26 +6,23 @@ Use Dart `^3.10.0`. Install from pub.dev:
 dart pub add dart_monty
 ```
 
-Or add to `pubspec.yaml`:
+The command selects a package version and writes its constraint to
+`pubspec.yaml`. See the package
+[`pubspec.yaml`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/pubspec.yaml)
+for the package version and the generated documentation banner for the upstream
+pin. [Package versioning](../reference/versioning.md) defines the mapping.
 
-```yaml
-dependencies:
-  dart_monty: ^0.140.0
-```
-
-`dart_monty` 0.140.0 targets upstream pydantic/monty 1.4.0.
-
-Run `dart pub get` after editing `pubspec.yaml`.
+Run `dart pub get` after a manual edit to `pubspec.yaml`.
 
 Import `package:dart_monty/dart_monty.dart` for the supported API. The
-[export list](https://github.com/runyaga/dart_monty/blob/v0.140.0/lib/dart_monty.dart)
+[export list](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/dart_monty.dart)
 contains the application declarations.
 
-Continue with [Run Python from Dart](getting-started.md).
+Continue with [Run Python from Dart](dart.md).
 
 ## Platform Requirements
 
-See [Deployment](deployment.md) for supported platforms, backend selection and
+See [Deployment](../reference/deployment.md) for supported platforms, backend selection and
 platform requirements. Release checks cover desktop and server VM on Linux x64 and arm64,
 macOS arm64 and Windows x64, Chrome and Firefox under dart2js and dart2wasm,
 iOS with the in-process FFI backend, and Safari under dart2js.
@@ -36,13 +33,15 @@ iOS release checks run on the simulator. Android is outside the release checks.
 The build hook installs a verified prebuilt worker when the bundled manifest
 lists the target. For another target, supply a worker executable with
 `Monty.withPool(workerLocation: ...)` or `Monty.start(workerLocation: ...)`.
-See [native worker provisioning](../native-worker.md#worker-selection) for
+See [native worker provisioning](../reference/native-worker.md#worker-selection) for
 an explicit-location example and repository build instructions.
+[`example/native/bin/main.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/native/bin/main.dart)
+is a minimal native package entry point.
 
 Published packages omit the repository worker-build script. Native mounts
 also need the mount library. Set `build_worker: true` under
 `hooks.user_defines.dart_monty` in the root `pubspec.yaml` to install the
-verified prebuilt library. See [Deployment](deployment.md#native-assets).
+verified prebuilt library. See [Deployment](../reference/deployment.md#native-assets).
 
 ### iOS
 
@@ -53,7 +52,7 @@ source on the Mac that builds the app, so depend on the repository through
 git or a path and install the pinned Rust toolchain. Other platforms use the
 pub.dev package.
 Supply a feed or turn duration limit at checkout. See
-[iOS deployment](deployment.md#ffi-on-ios).
+[iOS deployment](../reference/deployment.md#ffi-on-ios).
 
 ### Browser assets
 
@@ -67,7 +66,7 @@ them as below.
 Flutter bundles the assets declared in the package’s `pubspec.yaml`
 automatically. The application needs no additional asset stanza.
 
-The worker loads when a pool starts. [Deployment](deployment.md) describes
+The worker loads when a pool starts. [Deployment](../reference/deployment.md) describes
 browser worker messaging.
 
 ### Plain Dart web
