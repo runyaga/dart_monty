@@ -168,19 +168,19 @@ void main() {
       HostTypes.map(HostTypes.string, HostTypes.intValue),
       HostTypes.tuple([HostTypes.intValue]),
       HostTypes.union([HostTypes.intValue]),
-      HostTypes.nullable(HostTypes.intValue),
+      HostTypes.nullable<int>(HostTypes.intValue),
       HostTypes.omittable(HostTypes.intValue),
       HostTypes.callable(
         HostCallableShape(parameters: [], result: HostTypes.none),
       ),
-      HostTypes.nominal(
+      HostTypes.nominal<Uri, String>(
         'Label',
         payload: HostTypes.string,
         codec: const _StringCodec(),
         codecId: 'label',
         codecVersion: 0,
       ),
-      HostTypes.literal(HostTypes.intValue, [1]),
+      HostTypes.literal<int>(HostTypes.intValue, [1]),
     ]) {
       expect(() => HostTypes.literal<Object?>(base, [1]), throwsArgumentError);
     }

@@ -68,7 +68,7 @@ final class HostType<T> {
     this.qualifiedName,
     this.codecId,
     this.codecVersion,
-  });
+  }) : _validation = (kind: kind, acceptsValue: _isHostValue<T>);
 
   /// The descriptor category.
   final HostTypeKind kind;
@@ -96,6 +96,8 @@ final class HostType<T> {
 
   /// The canonical Dart representation, independent of covariant widening.
   Type get representation => T;
+
+  final ({HostTypeKind kind, bool Function(Object?) acceptsValue}) _validation;
 }
 
 /// Descriptor metadata for hand-written host declarations.
@@ -130,40 +132,60 @@ final class HostTypes {
   static const none = HostType<()>._(HostTypeKind.none, 'None');
 
   /// A nullable representation with explicit Python None.
-  static HostType<T?> nullable<T>(HostType<T> type) => HostType._(
-    HostTypeKind.nullable,
-    '${type.annotation} | None',
-    arguments: List.unmodifiable([type]),
-  );
+  static HostType<T?> nullable<T>(HostType<T> type) {
+    _checkType<T>(type, 'nullable');
+
+    return HostType._(
+      HostTypeKind.nullable,
+      '${type.annotation} | None',
+      arguments: List.unmodifiable([type]),
+    );
+  }
 
   /// A Python list with a typed element descriptor.
-  static HostType<List<T>> list<T>(HostType<T> type) => HostType._(
-    HostTypeKind.list,
-    'list[${type.annotation}]',
-    arguments: List.unmodifiable([type]),
-  );
+  static HostType<List<T>> list<T>(HostType<T> type) {
+    _checkType<T>(type, 'list');
+
+    return HostType._(
+      HostTypeKind.list,
+      'list[${type.annotation}]',
+      arguments: List.unmodifiable([type]),
+    );
+  }
 
   /// A Python set with a typed element descriptor.
-  static HostType<Set<T>> set<T>(HostType<T> type) => HostType._(
-    HostTypeKind.set,
-    'set[${type.annotation}]',
-    arguments: List.unmodifiable([type]),
-  );
+  static HostType<Set<T>> set<T>(HostType<T> type) {
+    _checkType<T>(type, 'set');
+
+    return HostType._(
+      HostTypeKind.set,
+      'set[${type.annotation}]',
+      arguments: List.unmodifiable([type]),
+    );
+  }
 
   /// A Python dictionary with typed keys and values.
-  static HostType<Map<K, V>> map<K, V>(HostType<K> key, HostType<V> value) =>
-      HostType._(
-        HostTypeKind.map,
-        'dict[${key.annotation}, ${value.annotation}]',
-        arguments: List.unmodifiable([key, value]),
-      );
+  static HostType<Map<K, V>> map<K, V>(HostType<K> key, HostType<V> value) {
+    _checkType<K>(key, 'map.key');
+    _checkType<V>(value, 'map.value');
+
+    return HostType._(
+      HostTypeKind.map,
+      'dict[${key.annotation}, ${value.annotation}]',
+      arguments: List.unmodifiable([key, value]),
+    );
+  }
 
   /// An optional value whose absence differs from None.
-  static HostType<HostOptional<T>> omittable<T>(HostType<T> type) => HostType._(
-    HostTypeKind.omittable,
-    type.annotation,
-    arguments: List.unmodifiable([type]),
-  );
+  static HostType<HostOptional<T>> omittable<T>(HostType<T> type) {
+    _checkType<T>(type, 'omittable');
+
+    return HostType._(
+      HostTypeKind.omittable,
+      type.annotation,
+      arguments: List.unmodifiable([type]),
+    );
+  }
 
   /// A fixed sequence of ordered element descriptors.
   static HostType<List<Object?>> tuple(List<HostType<Object?>> elements) =>
@@ -176,12 +198,17 @@ final class HostTypes {
       );
 
   /// Explicitly tagged alternatives in declaration order.
-  static HostType<HostUnion> union(List<HostType<Object?>> alternatives) =>
-      HostType._(
-        HostTypeKind.union,
-        alternatives.map((e) => e.annotation).join(' | '),
-        arguments: List.unmodifiable(alternatives),
-      );
+  static HostType<HostUnion> union(List<HostType<Object?>> alternatives) {
+    if (alternatives.isEmpty) {
+      throw const InvalidHostDeclaration._('union', 'Must be nonempty');
+    }
+
+    return HostType._(
+      HostTypeKind.union,
+      alternatives.map((e) => e.annotation).join(' | '),
+      arguments: List.unmodifiable(alternatives),
+    );
+  }
 
   /// A scalar descriptor constrained to an ordered set of literal values.
   static HostType<T> literal<T>(HostType<T> base, List<T> values) {
@@ -200,6 +227,7 @@ final class HostTypes {
     if (values.isEmpty) {
       throw ArgumentError.value(values, 'values', 'Must be nonempty');
     }
+    _checkType<T>(base, 'literal');
     final literals = List<MontyValue>.unmodifiable(
       values.map(
         (value) => switch (base.kind) {
@@ -241,7 +269,11 @@ final class HostTypes {
     required HostCodec<T, P> codec,
     required String codecId,
     required int codecVersion,
-  }) => _NominalType(name, payload, codec, codecId, codecVersion);
+  }) {
+    _validateNominal(name, payload, codec, codecId, codecVersion);
+
+    return _NominalType(name, payload, codec, codecId, codecVersion);
+  }
 }
 
 String _literalAnnotation(Object value, HostTypeKind kind) => switch (value) {

@@ -42,11 +42,14 @@ HostDefault
 HostOptional
 HostParameter
 HostParameterKind
+HostParameters
+HostSignature
 HostType
 HostTypeKind
 HostTypes
 HostUnion
 InterpreterCloseReceipt
+InvalidHostDeclaration
 Isolation
 MemoryFile
 ModuleRegistration
@@ -440,6 +443,18 @@ enum HostParameterKind
   HostParameterKind.values: static const field List<HostParameterKind>
   HostParameterKind.varArgs: static const enum value #3 HostParameterKind
   HostParameterKind.varKeywords: static const enum value #4 HostParameterKind
+final class HostParameters<A>
+  HostParameters.and: method<B>(HostParameter<B> parameter) -> HostParameters<(A, B)>
+  HostParameters.returns: method<R>(HostType<R> type) -> HostSignature<A, R>
+  HostParameters.varArgs: method<T>(String name, HostType<T> type) -> HostParameters<(A, List<T>)>
+  HostParameters.varKeywords: method<T>(String name, HostType<T> type) -> HostParameters<(A, Map<String, T>)>
+final class HostSignature<A, R>
+  HostSignature.empty: static method() -> HostParameters<()>
+  HostSignature.parameter: static method<T>(HostParameter<T> parameter) -> HostParameters<T>
+  HostSignature.shape: final field HostCallableShape
+  HostSignature.varArgs: static method<T>(String name, HostType<T> type) -> HostParameters<List<T>>
+  HostSignature.varKeywords: static method<T>(String name, HostType<T> type) -> HostParameters<Map<String, T>>
+  HostSignature.withOverloads: method(List<HostCallableShape> alternatives) -> HostSignature<A, R>
 final class HostType<T>
   HostType.annotation: final field String
   HostType.arguments: final field List<HostType<Object?>>
@@ -493,6 +508,15 @@ final class HostUnion
   HostUnion.alternative: final field int
   HostUnion.new: const constructor(int alternative, Object? value)
   HostUnion.value: final field Object?
+final class InvalidHostDeclaration implements Exception
+  InvalidHostDeclaration.actual: getter -> String?
+  InvalidHostDeclaration.expected: getter -> String?
+  InvalidHostDeclaration.identities: getter -> List<String>
+  InvalidHostDeclaration.parameterPath: final field String?
+  InvalidHostDeclaration.path: getter -> String
+  InvalidHostDeclaration.reason: final field String
+  InvalidHostDeclaration.sourceLocations: getter -> List<String>
+  InvalidHostDeclaration.toString: method() -> String
 
 [members: src/protocol/declarations/host_optional.dart]
 sealed class HostOptional<T>

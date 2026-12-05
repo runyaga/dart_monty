@@ -64,10 +64,13 @@ export 'src/protocol/declarations/host_default.dart'
         HostDefault,
         HostParameter,
         HostParameterKind,
+        HostParameters,
+        HostSignature,
         HostType,
         HostTypeKind,
         HostTypes,
-        HostUnion;
+        HostUnion,
+        InvalidHostDeclaration;
 export 'src/protocol/declarations/host_optional.dart' show HostOptional;
 export 'src/protocol/duration_conversion_exception.dart'
     show DurationConversionException;

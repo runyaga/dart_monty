@@ -2,15 +2,21 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dart_monty/src/protocol/declarations/host_optional.dart';
+import 'package:dart_monty/src/protocol/python_rules.dart';
 import 'package:dart_monty/src/protocol/values/double_text.dart';
 import 'package:dart_monty/src/protocol/values/monty_value.dart';
 
+part 'host_declaration_validation.dart';
+part 'host_default_validation.dart';
+part 'host_parameters.dart';
+part 'host_signature.dart';
 part 'host_type_kind.dart';
+part 'invalid_host_declaration.dart';
 
 /// A value default or recipe marker, distinct from a required parameter.
 final class HostDefault<T> {
   /// Records a default without executing code.
-  const HostDefault.value(T value) : _value = value;
+  const HostDefault.value(T value) : _value = (value: value, representation: T);
 
   /// Retains a default recipe without evaluating its creator.
   factory HostDefault.recipe({
@@ -26,17 +32,15 @@ final class HostDefault<T> {
     return _RecipeDefault(id, version, create);
   }
 
-  const HostDefault._() : _value = null;
+  const HostDefault._(T? value) : _value = (value: value, representation: T);
 
   /// The explicit default, including null or () for Python None.
-  T get value {
-    final stored = _value;
-    if (stored is T) return stored;
+  T get value => switch (_value.value) {
+    final T stored when !isRecipe => stored,
+    _ => throw StateError('Recipe default has no declaration value'),
+  };
 
-    throw StateError('Recipe default has no declaration value');
-  }
-
-  final T? _value;
+  final ({T? value, Type representation}) _value;
 
   /// Value defaults have no recipe identity.
   String? get id => null;
@@ -49,7 +53,7 @@ final class HostDefault<T> {
 }
 
 final class _RecipeDefault<T> extends HostDefault<T> {
-  const _RecipeDefault(this.id, this.version, this.create) : super._();
+  const _RecipeDefault(this.id, this.version, this.create) : super._(null);
   @override
   final String id;
   @override
@@ -57,8 +61,6 @@ final class _RecipeDefault<T> extends HostDefault<T> {
   final T Function() create;
   @override
   bool get isRecipe => true;
-  @override
-  T get value => throw StateError('Recipe default has no declaration value');
 }
 
 /// The five Python signature parameter kinds.
@@ -83,28 +85,33 @@ enum HostParameterKind {
 final class HostParameter<T> {
   /// A parameter before the positional-only separator.
   const HostParameter.positionalOnly(this.name, this.type, {this.defaultValue})
-    : kind = HostParameterKind.positionalOnly;
+    : kind = HostParameterKind.positionalOnly,
+      _validation = (representation: T, type: type);
 
   /// A parameter accepted by position or keyword.
   const HostParameter.positionalOrKeyword(
     this.name,
     this.type, {
     this.defaultValue,
-  }) : kind = HostParameterKind.positionalOrKeyword;
+  }) : kind = HostParameterKind.positionalOrKeyword,
+       _validation = (representation: T, type: type);
 
   /// A parameter accepted only by keyword.
   const HostParameter.keywordOnly(this.name, this.type, {this.defaultValue})
-    : kind = HostParameterKind.keywordOnly;
+    : kind = HostParameterKind.keywordOnly,
+      _validation = (representation: T, type: type);
 
   /// A variadic positional element descriptor.
   const HostParameter.varArgs(this.name, this.type)
     : kind = HostParameterKind.varArgs,
-      defaultValue = null;
+      defaultValue = null,
+      _validation = (representation: T, type: type);
 
   /// A variadic keyword element descriptor.
   const HostParameter.varKeywords(this.name, this.type)
     : kind = HostParameterKind.varKeywords,
-      defaultValue = null;
+      defaultValue = null,
+      _validation = (representation: T, type: type);
 
   /// The Python spelling, independent of Dart identifiers.
   final String name;
@@ -117,6 +124,8 @@ final class HostParameter<T> {
 
   /// Null means required unless the descriptor is omittable.
   final HostDefault<T>? defaultValue;
+
+  final ({Type representation, HostType<T> type}) _validation;
 }
 
 /// Immutable, handler-free signature data for declaration consumers.
@@ -128,7 +137,9 @@ final class HostCallableShape {
     List<HostCallableShape> overloads = const [],
     this.isAsync = false,
   }) : parameters = List.unmodifiable(parameters),
-       overloads = List.unmodifiable(overloads);
+       overloads = List.unmodifiable(overloads) {
+    _validateParameters(this.parameters);
+  }
 
   /// Parameters in Python signature order.
   final List<HostParameter<Object?>> parameters;
