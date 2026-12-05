@@ -63,9 +63,8 @@ final class _LeasedSession implements MontySession {
   /// The feed or resume running now, if any.
   Future<Object?>? _active;
 
-  /// The running call's outcome, which a close may fail before its drive
-  /// ends.
-  Completer<Object?>? _outcome;
+  /// Fails the running call if close interrupts a host callback.
+  void Function()? _failTurn;
 
   /// The running `feedRun`'s host side, whose sleeps a close ends.
   HostAnswers? _feedHost;
@@ -294,16 +293,16 @@ final class _LeasedSession implements MontySession {
     // callback runs fails it first (the body then ends unwatched). It is in
     // place before the body starts, so host code that closes the session
     // before its first await fails it too.
-    final outcome = _outcome = Completer<Object?>();
+    final outcome = _turnOutcome<T>(this);
     _active = outcome.future;
     // A body that throws before its first await (an input the writer
     // refuses) still releases the turn below.
     unawaited(_settle(outcome, Future.sync(body)));
     try {
-      return await outcome.future as T;
+      return await outcome.future;
     } finally {
       _active = null;
-      _outcome = null;
+      _failTurn = null;
       _handOff();
     }
   }
@@ -667,14 +666,23 @@ StateError _finishedError() => StateError('the session is finished');
 /// turns they run inside: every enclosing one, so nesting keeps them all.
 final Object _printZone = Object();
 
-Set<Object> _printingSessions() =>
-    (Zone.current[_printZone] as Set<Object>?) ?? const {};
+final class _PrintZone {
+  const _PrintZone(this.sessions);
 
-bool _inPrintCallback(Object session) => _printingSessions().contains(session);
+  final Set<_LeasedSession> sessions;
+}
+
+Set<_LeasedSession> _printingSessions() => switch (Zone.current[_printZone]) {
+  _PrintZone(:final sessions) => sessions,
+  _ => const {},
+};
+
+bool _inPrintCallback(_LeasedSession session) =>
+    _printingSessions().contains(session);
 
 /// Throws [StateError] inside one of [session]'s print callbacks: they run
 /// inside the turn, so a call back into it would wait on itself.
-void _refuseInPrint(Object session) {
+void _refuseInPrint(_LeasedSession session) {
   if (_inPrintCallback(session)) {
     throw StateError(
       'a print callback cannot call its own session: it runs inside the '
@@ -685,11 +693,11 @@ void _refuseInPrint(Object session) {
 
 /// [print] marked as [session]'s, so a call back into that session from
 /// inside it is refused rather than left waiting on the turn it is part of.
-PrintCallback _printingIn(Object session, PrintCallback print) =>
+PrintCallback _printingIn(_LeasedSession session, PrintCallback print) =>
     (stream, text) => runZoned(
       () => print(stream, text),
       zoneValues: {
-        _printZone: {..._printingSessions(), session},
+        _printZone: _PrintZone({..._printingSessions(), session}),
       },
     );
 

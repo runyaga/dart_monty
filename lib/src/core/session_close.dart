@@ -111,11 +111,9 @@ extension on _LeasedSession {
     // A host callback is running (no turn of its own in flight: none, or a
     // dump's): its call fails now, and the callback's result, when it
     // comes, is dropped.
-    final pending = _outcome;
+    final pending = _failTurn;
     final ownTurn = _channel.inTurn && !_channel.dumping;
-    if (!ownTurn && pending != null && !pending.isCompleted) {
-      pending.completeError(_finishedError(), StackTrace.current);
-    }
+    if (!ownTurn) pending?.call();
     final lease = _hold.lease;
     if (lease.isReleased) return;
     if (_channel.inTurn) return _hold.abandon();
@@ -125,6 +123,17 @@ extension on _LeasedSession {
       _closeState.fail(error);
     }
   }
+}
+
+Completer<T> _turnOutcome<T>(_LeasedSession session) {
+  final outcome = Completer<T>();
+  session._failTurn = () {
+    if (!outcome.isCompleted) {
+      outcome.completeError(_finishedError(), StackTrace.current);
+    }
+  };
+
+  return outcome;
 }
 
 abstract interface class _InterpreterClose {
