@@ -6,7 +6,7 @@ explicitly. Native host access requires a `MountDir` capability.
 
 ## A mount reads a host directory
 
-This follows [12_mount_dir.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/12_mount_dir.dart).
+This follows [12_mount_dir.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/12_mount_dir.dart).
 The example mounts a host directory and reads it through the sandbox. An OS
 handler answers calls outside the mount. Native mount setup is described in
 [Platforms and discovery](../api/filesystem-and-os.md#platforms-and-discovery).
@@ -105,7 +105,7 @@ Mixed native/source mount lists raise
 `browser-directory-mounts` before acquisition or execution. Two source
 mounts that share one `DirectorySource` cannot appear in one feed's `mount:`
 list, so mount them in separate feeds, as Example 13 does. Native-only
-mounts use [`MountDir`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/core/mount/mount_dir.dart) with its
+mounts use [`MountDir`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/core/mount/mount_dir.dart) with its
 `hostPath`. The refusal names the resolved transport, including `ffi` for
 an FFI session. OPFS and user directory selection are separate capabilities.
 
@@ -120,8 +120,8 @@ working directory persist within the session, and mount lists and overlay
 state are feed-specific. Source storage and OS callbacks run
 in the isolate that owns the session. Python runs in the selected interpreter.
 
-[19_browser_directory_source.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/19_browser_directory_source.dart) builds a source, reads its
-tree and closes it. [13_browser_mounts.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/13_browser_mounts.dart) shows a read-only read, overlay
+[19_browser_directory_source.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/19_browser_directory_source.dart) builds a source, reads its
+tree and closes it. [13_browser_mounts.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/13_browser_mounts.dart) shows a read-only read, overlay
 disposal and retained read-write writes on the default backend. It does not
 test read-only write refusal. Both `browser` filenames name browser-compatible
 source APIs, and the `dart run` commands execute on the native VM. Example 19
@@ -129,17 +129,17 @@ starts no interpreter.
 
 ## Routing, snapshots and cwd
 
-[`MontySession.feedRun`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/core/monty_session.dart),
-[`OsHandler`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/core/host_answers.dart), and
-[`FunctionSnapshot.resumeAuto`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/protocol/monty_snapshot.dart)
+[`MontySession.feedRun`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/core/monty_session.dart),
+[`OsHandler`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/core/host_answers.dart), and
+[`FunctionSnapshot.resumeAuto`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/protocol/monty_snapshot.dart)
 define routing and suspension behavior.
 
-[`MontySession.loadSnapshot`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/core/monty_session.dart) defines
+[`MontySession.loadSnapshot`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/core/monty_session.dart) defines
 how restored feeds receive new mount capabilities and preserve session state.
 See [Suspend and restore](../api/suspend-and-resume.md).
 
 The
-[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/core/monty_session.dart)
+[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/core/monty_session.dart)
 class documentation defines working-directory establishment and validation.
 Until a directory is established, the first mount's virtual path supplies it,
 and later feeds keep the established directory. Example 12 starts at `/data`.

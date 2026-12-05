@@ -193,7 +193,8 @@ def main():
 
     manifest = []
     problems = []
-    for source, mappings in FRAGMENT_TARGETS.items():
+    # A demos-only site holds no documentation pages to route.
+    for source, mappings in ({} if demos_only else FRAGMENT_TARGETS).items():
         for fragment, target in mappings.items():
             path, _, anchor = target.partition('#')
             destination = parsed.get(root / path)

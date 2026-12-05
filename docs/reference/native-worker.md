@@ -5,7 +5,7 @@ worker library. The [build hook](#build-hook) installs verified prebuilt
 workers when the manifest lists the target. Supported target keys cover macOS
 arm64, Linux x64 and arm64, and Windows x64.
 The bundled release manifest is defined in
-[`worker_manifest_data.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/transport/worker/worker_manifest_data.dart).
+[`worker_manifest_data.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/transport/worker/worker_manifest_data.dart).
 Supported target keys do not imply that this release publishes an archive
 for every key.
 For iOS, enabling [`build_worker: true`](#build-hook) under
@@ -31,7 +31,7 @@ requirements, start with [Install](../getting-started/install.md). For supported
 features, execution settings and errors, see
 [Run Python from Dart](../getting-started/dart.md).
 
-This adapts the pool and session setup from [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/01_one_shot.dart). Save it as
+This adapts the pool and session setup from [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/01_one_shot.dart). Save it as
 `bin/main.dart` and pass the worker executable path as its only argument.
 
 ```dart
@@ -106,11 +106,11 @@ The FFI and process backends resolve no host symbol, and a consumer that does no
 
 On macOS the host loads under `dart test` and in AOT executables. It does not load under `dart run`. The standalone Dart VM's code-signing entitlements grant `allow-jit` but not `allow-unsigned-executable-memory`, and Wasmtime's generated code is not in MAP_JIT memory, so the kernel kills the process when that code runs.
 
-Source: [`hook/build.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/hook/build.dart), [`lib/src/transport/worker/worker_manifest.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/transport/worker/worker_manifest.dart), [`lib/src/transport/worker/worker_install.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/transport/worker/worker_install.dart).
+Source: [`hook/build.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/hook/build.dart), [`lib/src/transport/worker/worker_manifest.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/transport/worker/worker_manifest.dart), [`lib/src/transport/worker/worker_install.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/transport/worker/worker_install.dart).
 
 ## Self-relaunch
 
-Follows the `runMontyWorkerIfChild` entrypoint pattern in [`example.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/example.dart). Call
+Follows the `runMontyWorkerIfChild` entrypoint pattern in [`example.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/example.dart). Call
 `runMontyWorkerIfChild(args)` as the first application operation.
 Save this complete entrypoint as `bin/main.dart`:
 
@@ -191,8 +191,8 @@ with a valid signature.
 
 The hook installs a manifest-selected archive into a per-user cache. A
 manifest with an empty targets map installs no prebuilt worker.
-[`workerCacheRoot`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/transport/worker/worker_cache.dart) defines
-cache placement, and [`WorkerFingerprint`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/transport/worker/worker_fingerprint.dart)
+[`workerCacheRoot`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/transport/worker/worker_cache.dart) defines
+cache placement, and [`WorkerFingerprint`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/lib/src/transport/worker/worker_fingerprint.dart)
 defines its fingerprint.
 
 ## Downloaded workers

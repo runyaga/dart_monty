@@ -8,7 +8,7 @@ Try it live: [AI agent sandbox](https://runyaga.github.io/dart_monty/demos/index
 
 ## Read Python class instances
 
-Follows [`10_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/10_dataclasses.dart).
+Follows [`10_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/10_dataclasses.dart).
 This page uses Ada and two fields. Example 10 uses Alice, adds a default
 `active` field, and builds objects through a registry of several classes.
 
@@ -58,7 +58,7 @@ register Dart methods with Python.
 
 ## Expose a Dart object
 
-Follows [`20_host_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/20_host_dataclasses.dart).
+Follows [`20_host_dataclasses.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/20_host_dataclasses.dart).
 `HostClass` declares fields, properties, methods, and construction.
 `ClassType` and `ClassInstance` expose only the members allowed by their
 policies. These wrappers grant access to live Dart objects.
