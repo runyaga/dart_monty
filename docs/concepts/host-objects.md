@@ -65,7 +65,10 @@ policies. These wrappers grant access to live Dart objects.
 
 Policies default to exposing nothing. `ExposurePolicy.allPublic()` exposes
 public members. `ExposurePolicy.named(names)` exposes only the supplied names,
-and `ExposurePolicy.none()` exposes nothing. In the snippet,
+and `ExposurePolicy.none()` exposes nothing. Python never calls a host method
+or reads a lazy attribute whose name starts with `_`, under any policy, as
+upstream does. `__call__` is the exception, because it constructs. A lazy read
+of a public method name returns the method even when `allowedMethods` denies it. In the snippet,
 `eagerAttrs: ExposurePolicy.allPublic()` copies the descriptor's fields,
 including `name`, and `lazyAttrs: ExposurePolicy.named(['age'])` reads the
 `age` property through its Dart getter on access. `allowedMethods` permits

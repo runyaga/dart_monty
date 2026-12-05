@@ -219,7 +219,9 @@ final class ExposurePolicies {
   /// The attributes sent when the class or instance crosses the boundary.
   final ExposurePolicy eagerAttrs;
 
-  /// The attributes read from the host on demand.
+  /// The attributes read from the host on demand. A lazy read of a method
+  /// name returns the method even when [allowedMethods] denies it, as
+  /// upstream's `getattr` does.
   final ExposurePolicy lazyAttrs;
 
   /// The methods Python may call.
