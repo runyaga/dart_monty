@@ -25,7 +25,7 @@ final class _Bindings implements InProcessBindings {
   int status = 0;
   int closes = 0;
   @override
-  int get protocolVersion => 6;
+  int get protocolVersion => 7;
   @override
   int open(int nativePort) {
     expect(nativePort, port!.nativePort);
@@ -386,4 +386,29 @@ void _recordingTests() {
       });
     });
   }
+
+  test('withPort accepts only protocol 7', () {
+    for (final unsupported in [5, 6, 8]) {
+      final port = ReceivePort();
+      expect(
+        () => InProcessChannel.withPort(_VersionedBindings(unsupported), port),
+        throwsA(
+          isA<MontyCrashedError>().having(
+            (e) => e.cause,
+            'cause',
+            CrashCause.spawn,
+          ),
+        ),
+      );
+    }
+  });
+}
+
+final class _VersionedBindings extends _Bindings {
+  _VersionedBindings(this._version);
+
+  final int _version;
+
+  @override
+  int get protocolVersion => _version;
 }

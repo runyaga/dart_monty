@@ -92,6 +92,7 @@ String _extOutcome(pb.ExtFunctionResult result) => switch (result.whichKind()) {
   pb.ExtFunctionResult_Kind.future => 'future',
   pb.ExtFunctionResult_Kind.notFound => 'not_found',
   pb.ExtFunctionResult_Kind.notHandled => 'not_handled',
+  pb.ExtFunctionResult_Kind.moduleFile => 'module_file',
   pb.ExtFunctionResult_Kind.notSet => 'missing',
 };
 

@@ -2,18 +2,18 @@
 // ignore_for_file: avoid_print, file_names
 // Read 19_browser_directory_source.dart first for DirectorySource.memory
 // and tree().
-// Docs: https://runyaga.github.io/dart_monty/reference/host-directory-mounts.html#in-memory-directory-sources
+// Docs: https://runyaga.github.io/dart_monty/api/filesystem-and-os.html#in-memory-directory-sources
 // Run: dart run example/core/13_browser_mounts.dart
 // Output:
 //   source: true
 //   virtual path: /readonly
-//   mode: read-only
+//   mode: MountMode.readOnly
 //   read-only read: MontyString(read me)
 //   overlay write: MontyBool(false)
 //   read-write write: MontyString(kept)
 //   source files: [data.bin, notes/answer.txt, notes/readme.txt]
 //   answer.txt: kept
-// The pool and session lifecycle is in docs/user/getting-started.md. Monty
+// The pool and session lifecycle is in docs/getting-started/dart.md. Monty
 // supplies the built-in pathlib module, so no host module is registered.
 // Printed values include their wrapper type, for example MontyString(...).
 
@@ -38,10 +38,10 @@ Future<void> main() async {
       final readOnly = MountDir.fromSource(
         source: source,
         virtualPath: '/readonly',
-        mode: 'read-only',
+        mode: MountMode.readOnly,
       );
       mounts.add(readOnly);
-      // Omitting mode selects 'overlay'.
+      // Omitting mode selects MountMode.overlay.
       final overlay = MountDir.fromSource(
         source: source,
         virtualPath: '/overlay',
@@ -50,7 +50,7 @@ Future<void> main() async {
       final readWrite = MountDir.fromSource(
         source: source,
         virtualPath: '/data',
-        mode: 'read-write',
+        mode: MountMode.readWrite,
       );
       mounts.add(readWrite);
 
@@ -68,8 +68,10 @@ Future<void> main() async {
           // expression as a MontyValue: a Python str is a MontyString and a
           // bool is a MontyBool.
           final text = await session.feedRun(
-            'from pathlib import Path\n'
-            "Path('/readonly/notes/readme.txt').read_text()",
+            '''
+from pathlib import Path
+Path('/readonly/notes/readme.txt').read_text()
+''',
             mount: [readOnly],
           );
           print('read-only read: $text');
@@ -79,12 +81,17 @@ Future<void> main() async {
           // redundant. Each feed still receives its mount list explicitly.
           // An overlay write lives with the feed that wrote it.
           await session.feedRun(
-            'from pathlib import Path\n'
-            "Path('/overlay/scratch.txt').write_text('overlay')",
+            '''
+from pathlib import Path
+Path('/overlay/scratch.txt').write_text('overlay')
+''',
             mount: [overlay],
           );
           final gone = await session.feedRun(
-            "from pathlib import Path\nPath('/overlay/scratch.txt').exists()",
+            '''
+from pathlib import Path
+Path('/overlay/scratch.txt').exists()
+''',
             mount: [overlay],
           );
           print('overlay write: $gone');
@@ -96,12 +103,17 @@ Future<void> main() async {
           // A read-write write reaches the source. For an in-memory source,
           // persistence means retention in that source, not a save to disk.
           await session.feedRun(
-            'from pathlib import Path\n'
-            "Path('/data/notes/answer.txt').write_text('kept')",
+            '''
+from pathlib import Path
+Path('/data/notes/answer.txt').write_text('kept')
+''',
             mount: [readWrite],
           );
           final kept = await session.feedRun(
-            "from pathlib import Path\nPath('/data/notes/answer.txt').read_text()",
+            '''
+from pathlib import Path
+Path('/data/notes/answer.txt').read_text()
+''',
             mount: [readWrite],
           );
           print('read-write write: $kept');

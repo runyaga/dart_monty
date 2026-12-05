@@ -1,5 +1,27 @@
 part of 'os_access.dart';
 
+const _randomSizeTypeError = ExternalException(
+  .typeError,
+  'size must be an integer',
+);
+const _randomSizeError = ExternalException(
+  .valueError,
+  'negative argument not allowed',
+);
+const _sleepTypeError = ExternalException(.typeError, 'sleep expects a number');
+const _sleepNaNError = ExternalException(
+  .valueError,
+  'Invalid value NaN (not a number)',
+);
+const _sleepOverflowError = ExternalException(
+  .overflowError,
+  'timestamp out of range for platform time_t',
+);
+const _negativeSleepError = ExternalException(
+  .valueError,
+  'sleep length must be non-negative',
+);
+
 final class _OsAccessDefaults {
   _OsAccessDefaults(this.maxUrandomBytes, this.maxSleep) {
     if (maxUrandomBytes < 0) {
@@ -27,20 +49,17 @@ final class _OsAccessDefaults {
       };
   MontyBytes _random(MontyValue? arg) {
     if (arg is! MontyInt) {
-      throw const ExternalException('TypeError', 'size must be an integer');
+      throw _randomSizeTypeError;
     }
     final size = arg.value;
     if (size > maxUrandomBytes) {
       throw ExternalException(
-        'MemoryError',
+        .memoryError,
         'os.urandom() size exceeds max_urandom_bytes ($maxUrandomBytes)',
       );
     }
     if (size < 0) {
-      throw const ExternalException(
-        'ValueError',
-        'negative argument not allowed',
-      );
+      throw _randomSizeError;
     }
     final random = Random.secure();
 
@@ -51,7 +70,7 @@ final class _OsAccessDefaults {
     final seconds = switch (arg) {
       MontyInt(:final value) => value.toDouble(),
       MontyFloat(:final value) => value,
-      _ => throw const ExternalException('TypeError', 'sleep expects a number'),
+      _ => throw _sleepTypeError,
     };
     final cap = maxSleep?.inMicroseconds;
     final capSeconds = cap == null ? null : cap / 1000000;
@@ -59,24 +78,15 @@ final class _OsAccessDefaults {
         ? seconds
         : capSeconds;
     if (capped.isNaN) {
-      throw const ExternalException(
-        'ValueError',
-        'Invalid value NaN (not a number)',
-      );
+      throw _sleepNaNError;
     }
     // As CPython's time.sleep: a non-finite value fails conversion
     // (OverflowError) before the sign check, so -inf is OverflowError.
     if (!capped.isFinite) {
-      throw const ExternalException(
-        'OverflowError',
-        'timestamp out of range for platform time_t',
-      );
+      throw _sleepOverflowError;
     }
     if (capped < 0) {
-      throw const ExternalException(
-        'ValueError',
-        'sleep length must be non-negative',
-      );
+      throw _negativeSleepError;
     }
     await Future<void>.delayed(
       Duration(microseconds: (capped * 1000000).round()),

@@ -7,7 +7,7 @@ Future<OSAccess> createDemoVfs(Map<String, String> stagedFiles) async {
   final vfs = OSAccess(
     files: [
       for (final MapEntry(:key, :value) in stagedFiles.entries)
-        MemoryFile(key, value),
+        MemoryFile(key, TextFileContent(value)),
     ],
   );
   // OSAccess creates parents of seeded files, but an empty seed has only /.

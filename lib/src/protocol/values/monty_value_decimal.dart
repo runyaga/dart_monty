@@ -19,12 +19,15 @@ final class MontyDecimal extends MontyValue {
   final _DecimalNumber _number;
 
   @override
+  MontyDecimal toDart() => dartValue;
+
+  @override
   MontyDecimal get dartValue => this;
 
   @override
   Object _toJson() => {'__type': 'decimal', 'value': value};
 
-  // Divergence: NaN identity is equal and sNaN comparisons return false to preserve Dart equality (upstream crates/monty/src/types/decimal/py.rs:553 at 1.4.0)
+  // Divergence: NaN identity is equal and sNaN comparisons return false to preserve Dart equality (upstream crates/monty/src/types/decimal/py.rs:553 at 1.5.0)
   @override
   bool operator ==(Object other) => identical(this, other) || _equals(other);
 
@@ -105,7 +108,7 @@ final class _DecimalNumber {
   }
 
   factory _DecimalNumber.parse(String text) {
-    // Upstream crates/monty/src/types/decimal/parse.rs:24 at 1.4.0.
+    // Upstream crates/monty/src/types/decimal/parse.rs:24 at 1.5.0.
     final normalized = decimalLiteral(text);
     final match = _decimalPattern.firstMatch(normalized);
     if (match == null || match.end != normalized.length) {

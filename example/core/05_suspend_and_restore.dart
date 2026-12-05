@@ -12,7 +12,7 @@
 // Covers: feedStart, FunctionSnapshot.dump, MontySession.dump while
 //         suspended, loadSnapshot, resume.
 //
-// Docs: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#release-the-worker-while-a-workflow-waits
+// Docs: https://runyaga.github.io/dart_monty/api/suspend-and-resume.html#release-the-worker-while-a-workflow-waits
 // Run: dart run example/core/05_suspend_and_restore.dart
 //
 // Observed output:

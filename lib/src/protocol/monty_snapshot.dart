@@ -4,6 +4,8 @@ library;
 import 'dart:typed_data';
 
 import 'package:dart_monty/src/protocol/arena_nodes.dart';
+import 'package:dart_monty/src/protocol/python_exception.g.dart'
+    show PythonException;
 import 'package:dart_monty/src/protocol/values/monty_value.dart';
 import 'package:meta/meta.dart';
 
@@ -112,11 +114,6 @@ final class ExternalReturnValue extends ExternalSettledResult {
 
 /// A Python exception returned by the host for one call.
 ///
-/// Manual resume accepts only exception type names known upstream. An unknown
-/// type throws [ArgumentError] before spending the snapshot. The same value
-/// thrown by live host code becomes plain Python `Exception` with that
-/// validation error as its text.
-///
 /// Only `json.JSONDecodeError` sends structured attributes. It requires
 /// string `msg` and `doc` values plus non-negative integer `pos`, `lineno`,
 /// and `colno` values. A missing or mistyped value drops the payload while
@@ -128,12 +125,12 @@ final class ExternalException extends ExternalSettledResult
   /// The call raised [excType] with [message] and [attributes].
   const ExternalException(
     this.excType,
-    this.message, [
+    this.message, {
     this.attributes = const {},
-  ]);
+  });
 
-  /// The Python exception type, such as `ValueError`.
-  final String excType;
+  /// The Python exception type.
+  final PythonException excType;
 
   /// The exception's message, or none.
   final String? message;
@@ -186,8 +183,8 @@ final class ExternalFuture extends ExternalResult {
 void checkExternalResult(ExternalResult result) {
   if (result case ExternalException(
     :final excType,
-  ) when !exceptionTypeNames.contains(excType)) {
-    throw unknownExcType(excType);
+  ) when !exceptionTypeNames.contains(excType.name)) {
+    throw unknownExcType(excType.name);
   }
 }
 
@@ -217,6 +214,12 @@ final class MontyComplete extends MontySnapshot {
   /// getter rather than from the completed turn.
   MontyValue get output => _decode();
 
+  /// Decodes the last expression on every call.
+  ///
+  /// An arena value that cannot be built throws [FormatException] on this
+  /// call.
+  MontyValue decodeOutput() => output;
+
   /// Upstream's repr, with the value's own [toString] for its repr.
   @override
   String toString() => 'MontyComplete(output=$output)';
@@ -235,6 +238,8 @@ abstract interface class SnapshotDriver {
   Future<MontySnapshot> resumeNotHandled(FunctionSnapshot snapshot);
 
   /// Answers a call snapshot through the feed's host side.
+  ///
+  /// A spent snapshot throws [StateError].
   Future<MontySnapshot> resumeCallAuto(FunctionSnapshot snapshot);
 
   /// Answers [snapshot]'s lookup with [value], or as undefined when null.
@@ -244,6 +249,8 @@ abstract interface class SnapshotDriver {
   );
 
   /// Answers a lookup snapshot through the feed's host side.
+  ///
+  /// A spent snapshot throws [StateError].
   Future<MontySnapshot> resumeLookupAuto(NameLookupSnapshot snapshot);
 
   /// Settles some or all of [snapshot]'s pending futures with [results].
@@ -253,7 +260,7 @@ abstract interface class SnapshotDriver {
   );
 
   /// Settles [snapshot]'s pending futures as the feed's host coroutines
-  /// finish.
+  /// finish. A spent snapshot throws [StateError].
   Future<MontySnapshot> resumeFuturesAuto(FutureSnapshot snapshot);
 
   /// The session suspended at [snapshot], as the worker's opaque bytes.
@@ -261,6 +268,8 @@ abstract interface class SnapshotDriver {
 }
 
 /// The exported parent of the suspension kinds.
+///
+/// A suspended computation that can be resumed through its snapshot kind.
 sealed class SuspendedSnapshot extends MontySnapshot {
   SuspendedSnapshot._(SnapshotDriver driver, this._position, this._scriptName)
     : _driver = driver;
@@ -390,14 +399,14 @@ final class FunctionSnapshot extends SuspendedSnapshot {
 
   /// Answers the call with [result] and runs to the next suspension or the
   /// end. An [ExternalFuture] leaves the call pending, to be settled
-  /// through a [FutureSnapshot].
+  /// through a [FutureSnapshot]. A spent snapshot throws [StateError].
   Future<MontySnapshot> resume(ExternalResult result) =>
       _driver.resumeCall(this, result);
 
   /// Answers an OS call with upstream's unhandled-call default.
   ///
   /// A host-function or method-call snapshot throws [StateError] and remains
-  /// unused.
+  /// available for a later valid resume. A spent snapshot throws [StateError].
   Future<MontySnapshot> resumeNotHandled() => _driver.resumeNotHandled(this);
 
   /// Answers the call through the feed's host side and resumes the feed.

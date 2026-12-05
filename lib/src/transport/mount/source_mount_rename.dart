@@ -123,7 +123,7 @@ Uint8List? _renameSource(
 ///
 /// A refusal of the source names the source, and a refusal of the
 /// destination names the destination.
-// Divergence: C-14: A refusal of the destination names the destination, as the pinned overlay backend does, where the pinned direct backend names the source (upstream crates/monty-fs/src/direct.rs:208 at 1.3.0)
+// Divergence: C-14: A refusal of the destination names the destination, as the pinned overlay backend does, where the pinned direct backend names the source (upstream crates/monty-fs/src/direct.rs:237 at 1.5.0)
 MountFailure _renameFailure(
   DirectoryMutationFailure failure,
   _SourceRequest request,

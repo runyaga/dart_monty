@@ -17,8 +17,8 @@
 // definitions below. The interpreter provides the dataclasses module, so no
 // host function registration is needed.
 //
-// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
-// Docs: https://runyaga.github.io/dart_monty/user/values.html#read-python-class-instances
+// Setup: https://runyaga.github.io/dart_monty/getting-started/dart.html
+// Docs: https://runyaga.github.io/dart_monty/concepts/host-objects.html#read-python-class-instances
 // Run: dart run example/core/10_dataclasses.dart
 
 import 'package:dart_monty/dart_monty.dart';

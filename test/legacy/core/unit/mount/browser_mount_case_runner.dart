@@ -123,7 +123,7 @@ Object? _openMounts(
 /// Opens one mount over [source], with the arguments the record names.
 MountDir _mount(DirectorySource source, Map<String, Object?> spec) {
   final virtualPath = spec['virtualPath']! as String;
-  final mode = spec['mode'] as String? ?? 'overlay';
+  final mode = browserMountMode(spec['mode'] as String? ?? 'overlay');
   final writeBytesLimit = spec['writeBytesLimit'] as int?;
   final memoryUsageLimit = spec['memoryUsageLimit'] as int?;
   if (writeBytesLimit == null && memoryUsageLimit == null) {
@@ -212,8 +212,10 @@ List<String> _configurationDifferences(
         '$label: virtual path ${mount.virtualPath} != ${fields['virtualPath']}',
       );
     }
-    if (fields['mode'] != mount.mode) {
-      differences.add('$label: mode ${mount.mode} != ${fields['mode']}');
+    if (fields['mode'] != mount.mode.wireValue) {
+      differences.add(
+        '$label: mode ${mount.mode.wireValue} != ${fields['mode']}',
+      );
     }
   }
 
@@ -276,8 +278,8 @@ Future<Map<String, Object?>> _runObservation(
   try {
     final value = await session.feedRun(
       feed['code']! as String,
-      inputs: _inputs(feed),
-      mount: mounts.isEmpty ? null : mounts,
+      inputs: _inputs(feed) ?? const {},
+      mount: mounts,
       os: recorder.call,
       cwd: feed['cwd'] as String?,
     );
@@ -297,8 +299,8 @@ Future<MontySnapshot> _startFeed(
 ) {
   return session.feedStart(
     feed['code']! as String,
-    inputs: _inputs(feed),
-    mount: mounts.isEmpty ? null : mounts,
+    inputs: _inputs(feed) ?? const {},
+    mount: mounts,
     os: recorder.call,
     cwd: feed['cwd'] as String?,
   );
@@ -598,7 +600,8 @@ List<String> _extraDifferences(
   final actual = <String, Object?>{
     if (wanted.contains('mountVirtualPath') && mount != null)
       'mountVirtualPath': mount.virtualPath,
-    if (wanted.contains('mountMode') && mount != null) 'mountMode': mount.mode,
+    if (wanted.contains('mountMode') && mount != null)
+      'mountMode': mount.mode.wireValue,
     if (wanted.contains('sourceContents'))
       'sourceContents': _sourceContents(sources),
   };

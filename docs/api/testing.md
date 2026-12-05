@@ -6,8 +6,8 @@ OS handlers, output capture and session cleanup.
 
 ## Queue results and inspect answers
 
-This adapts the feed from [01_one_shot.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/01_one_shot.dart)
-and the callback from [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.140.0/example/core/03_externals_and_os.dart).
+This adapts the feed from [01_one_shot.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/01_one_shot.dart)
+and the callback from [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/example/core/03_externals_and_os.dart).
 Save the snippet as `test/host_callback_test.dart` in an application with
 `package:test` as a dev dependency, then run `dart test test/host_callback_test.dart`.
 
@@ -28,11 +28,11 @@ void main() {
       final result = await session.feedRun(
         'double_value(21)',
         externalLookup: {
-          'double_value': MontyHostFunction('double_value', (args, kwargs) {
+          'double_value': ExternalFunction('double_value', (args, kwargs) {
             if (args case [MontyInt(:final value)] when kwargs.isEmpty) {
               return MontyInt(value * 2);
             }
-            throw const ExternalException('TypeError', 'expected one integer');
+            throw const ExternalException(PythonException.typeError, 'expected one integer');
           }),
         },
       );
@@ -61,5 +61,5 @@ of the queued final result. `feeds` records submitted source in order.
 The fake does not execute or type-check source. A queued result cannot prove
 that a Python expression computes that result. Use a worker-backed session
 for Python semantics, resource limits, serialization and host-object behavior.
-See the [fake contract](https://github.com/runyaga/dart_monty/blob/v0.140.0/lib/src/core/fake_monty_session.dart) for supported
+See the [fake contract](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/lib/src/core/fake_monty_session.dart) for supported
 script events. Use a worker-backed session for transport checks.

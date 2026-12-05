@@ -27,8 +27,8 @@
 // The interpreter provides the builtins and the datetime, pathlib and
 // collections modules used here. No host function registration is needed.
 //
-// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
-// Docs: https://runyaga.github.io/dart_monty/user/values.html#convert-data-and-inspect-results
+// Setup: https://runyaga.github.io/dart_monty/getting-started/dart.html
+// Docs: https://runyaga.github.io/dart_monty/concepts/values.html#convert-data-and-inspect-results
 // Run: dart run example/core/07_all_values.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -202,7 +202,10 @@ Future<void> _structured(MontySession session) async {
 
   // This constructs a path value. It does not open or read /usr/bin.
   final path = await session.feedRun(
-    'import pathlib\npathlib.Path("/usr/bin")',
+    '''
+import pathlib
+pathlib.Path("/usr/bin")
+''',
   );
   print('path: $path');
   _check(path == MontyPath('/usr/bin'), 'path');
@@ -239,11 +242,11 @@ Point(3, 4)
     final other => throw StateError('expected MontyStdTypeProxy, got $other'),
   };
   print(
-    'len: ${functionProxy.kind} ${functionProxy.name}; '
-    'int: ${typeProxy.kind} ${typeProxy.name}',
+    'len: ${functionProxy.kind.name} ${functionProxy.name}; '
+    'int: ${typeProxy.kind.name} ${typeProxy.name}',
   );
   _check(
-    functionProxy.kind == 'function' && typeProxy.kind == 'type',
+    functionProxy.kind == .function && typeProxy.kind == .type,
     'proxies',
   );
 }

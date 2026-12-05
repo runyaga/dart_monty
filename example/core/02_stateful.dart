@@ -11,7 +11,7 @@
 // Covers: Monty.start, checkout, feedRun, inputs, dump, loadSession,
 //         session isolation, close.
 //
-// Docs: https://runyaga.github.io/dart_monty/user/getting-started.html#keep-state-across-feeds
+// Docs: https://runyaga.github.io/dart_monty/getting-started/dart.html#keep-state-across-feeds
 // Run: dart run example/core/02_stateful.dart
 
 import 'package:dart_monty/dart_monty.dart';

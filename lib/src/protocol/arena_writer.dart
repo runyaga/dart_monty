@@ -22,7 +22,7 @@
 /// It walks an explicit stack, so nesting depth is bounded by memory, not by
 /// the Dart call stack.
 ///
-/// It sends every kind the worker accepts as input. A [MontyHostFunction]
+/// It sends every kind the worker accepts as input. An [ExternalFunction]
 /// is a function node with its own name ([functionNode]); a call from the
 /// sandbox dispatches by that name.
 ///
@@ -57,9 +57,6 @@
 /// and `ClassInstance` are dataclasses, so Python cannot hash them, though
 /// the Dart wrappers are hashable by identity).
 ///
-/// A [MontyStdTypeProxy] whose kind is neither `'function'` nor `'type'`
-/// throws [ArgumentError].
-///
 /// Internal to the package; nothing here is exported.
 library;
 
@@ -67,7 +64,7 @@ import 'package:collection/collection.dart';
 import 'package:dart_monty/src/protocol/arena_nodes.dart';
 import 'package:dart_monty/src/protocol/host_objects.dart';
 import 'package:dart_monty/src/protocol/monty_snapshot.dart'
-    show ExternalException, unknownExcType;
+    show ExternalException;
 import 'package:dart_monty/src/protocol/proto/monty/v1/monty.pb.dart' as pb;
 import 'package:dart_monty/src/protocol/python_rules.dart';
 import 'package:dart_monty/src/protocol/raised_record.dart'
@@ -255,7 +252,7 @@ final class ArenaWriter {
         identity: true,
       ),
       final ClassInstance<Object> w => _enterInstance(w, open, stack),
-      MontyHostFunction(:final name, :final docstring) => _emit(
+      ExternalFunction(:final name, :final docstring) => _emit(
         functionNode(name, docstring: docstring),
       ),
       _ => _enterContainer(child, open, stack),
@@ -574,8 +571,8 @@ T _raising<T>(Object holder, T Function() read) {
   } on ExternalException catch (e) {
     throw PythonRefusal(
       holder,
-      'its host code raised ${e.excType}',
-      e.excType,
+      'its host code raised ${e.excType.name}',
+      e.excType.name,
       e.message ?? '',
     );
   }
@@ -583,7 +580,7 @@ T _raising<T>(Object holder, T Function() read) {
 
 /// Python's `TypeError` for a host object that is neither a value nor a
 /// wrapper (upstream: "Cannot convert ... to Monty value").
-// Divergence: C-5: Low-level arena calls without callback conversion use Dart types and the unqualified ClassInstance name (upstream crates/monty-proto/src/python/encode.rs:286 at 1.3.0)
+// Divergence: C-5: Low-level arena calls without callback conversion use Dart types and the unqualified ClassInstance name (upstream crates/monty-proto/src/python/encode.rs:289 at 1.5.0)
 PythonRefusal _unconvertible(Object value, {required bool parity}) =>
     PythonRefusal(
       value,
@@ -596,7 +593,7 @@ PythonRefusal _unconvertible(Object value, {required bool parity}) =>
                 'instances in ClassInstance(...)',
     );
 
-// Divergence: C-4: Conversion errors name Dart runtime types because Python qualified type names are unavailable (upstream crates/monty-proto/src/python/encode.rs:286 at 1.3.0)
+// Divergence: C-4: Conversion errors name Dart runtime types because Python qualified type names are unavailable (upstream crates/monty-proto/src/python/encode.rs:289 at 1.5.0)
 String _parityTypeName(Object value) =>
     value.runtimeType == Object ? 'builtins.object' : '${value.runtimeType}';
 
@@ -817,13 +814,13 @@ int? _enterImportModule(
 /// the value it is, converted as an ordinary value is.
 List<Object> _moduleChildren(String path, ExternalModule module) {
   final children = <Object>[];
-  for (final MapEntry(:key, :value) in module.publicAttrs.entries) {
+  for (final MapEntry(:key, :value) in module.copyPublicAttrs().entries) {
     children
       ..add(MontyString(key))
       ..add(
         switch (value) {
           final ExternalModule nested => _ImportModule('$path.$key', nested),
-          final MontyHostFunction function => _ImportFunction(
+          final ExternalFunction function => _ImportFunction(
             '$path.$key',
             function.docstring,
           ),
@@ -1037,23 +1034,17 @@ String _exceptionArg(String excType, String message) {
 
 /// A builtin type or function crosses back as the builtin it names.
 pb.MontyNode _opaque(MontyStdTypeProxy o) => switch (o.kind) {
-  'type' when builtinTypeNames.contains(o.name) => pb.MontyNode(
+  .type when builtinTypeNames.contains(o.name) => pb.MontyNode(
     type: pb.Type(name: o.name, origin: originBuiltin),
   ),
-  'function' when builtinFunctionNames.contains(o.name) => pb.MontyNode(
+  .function when builtinFunctionNames.contains(o.name) => pb.MontyNode(
     builtinFunction: o.name,
   ),
-  'type' || 'function' => throw ArgumentError.value(
+  .type || .function => throw ArgumentError.value(
     o,
     'value',
-    'unknown ${o.kind == 'type' ? 'type name' : 'builtin function'} '
+    'unknown ${o.kind == .type ? 'type name' : 'builtin function'} '
         '${rustDebug(o.name)}',
-  ),
-  _ => throw ArgumentError.value(
-    o,
-    'value',
-    "a std type proxy's kind is 'function' or 'type', not "
-        '${rustDebug(o.kind)}',
   ),
 };
 
@@ -1219,7 +1210,7 @@ Int64? _u64(BigInt n) => !n.isNegative && n.bitLength <= 64
 /// Upstream declines only a synchronous `NOT_HANDLED`. One a coroutine
 /// returns is a value it cannot convert, raised in the sandbox as
 /// `TypeError`, for every call, `asyncio.sleep` and `time.sleep` included
-/// (monty-python 1.3.0 `pool.rs:2211-2215`: only the synchronous result is
+/// (monty-python 1.3.0 `pool.rs:2291-2295`: only the synchronous result is
 /// compared with `NOT_HANDLED`). [encodeHostException] raises this as that
 /// `TypeError`.
 // host_answers_test.dart asserts the decline's exception text.
@@ -1246,19 +1237,19 @@ final class AsyncDecline implements Exception {
 
 /// Converts a host throw into the Python exception sent to the worker.
 ///
-/// [PythonRefusal] retains its Python error. A recognized [ExternalException]
-/// retains its requested type. An unknown requested type from live host code
-/// becomes plain `Exception` with the validation error text. Any other throw
-/// becomes `Exception` with its own text.
+/// [PythonRefusal] retains its Python error. An [ExternalException] retains
+/// its requested type. Any other throw becomes `Exception` with its own text.
 pb.RaisedException encodeHostException(Object error) => switch (error) {
   PythonRefusal(:final excType, :final text) => pb.RaisedException(
     excType: excType,
     message: text,
   ),
-  ExternalException(:final excType, :final message, :final attributes)
-      when exceptionTypeNames.contains(excType) =>
-    raisedException(excType, message ?? _noArgText(excType), attributes),
-  ExternalException(:final excType) => _fallback(unknownExcType(excType)),
+  ExternalException(:final excType, :final message, :final attributes) =>
+    raisedException(
+      excType.name,
+      message ?? _noArgText(excType.name),
+      attributes,
+    ),
   AsyncDecline() => pb.RaisedException(
     excType: 'TypeError',
     message: AsyncDecline.message,

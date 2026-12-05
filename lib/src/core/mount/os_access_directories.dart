@@ -1,39 +1,31 @@
 part of 'os_access.dart';
 
 final class _OsAccessDirectories {
-  const _OsAccessDirectories(this.tree);
+  const _OsAccessDirectories(this.tree, this.storage);
   final _OsAccessTree tree;
+  final _OsAccessStorage storage;
   MontyNone mkdir(String path, {required bool parents, required bool existOk}) {
     final entry = tree.lookup(path);
     if (entry is AbstractFile || entry is _Directory && !existOk) {
-      throw _fsError('FileExistsError', path);
+      throw _fsError(.fileExistsError, path);
     }
     if (entry is _Directory) return const MontyNone();
     final parent = tree.parent(path);
     if (parent is _Directory) {
       parent.children[fileName(path)] = _Directory();
     } else if (parent is AbstractFile) {
-      throw _fsError('NotADirectoryError', path);
+      throw _fsError(.notADirectoryError, path);
     } else if (parents) {
-      var dir = tree.entries;
-      for (final part in _parts(path)) {
-        final next = dir.children.putIfAbsent(part, _Directory.new);
-        if (next is! _Directory) throw _fsError('NotADirectoryError', path);
-        dir = next;
-      }
+      _mkdirParents(tree, path);
     } else {
-      throw _fsError('FileNotFoundError', path);
+      throw _fsError(.fileNotFoundError, path);
     }
 
     return const MontyNone();
   }
 
   MontyNone rmdir(String path) {
-    final dir = tree.directory(path);
-    if (dir.children.isNotEmpty) throw _fsError('OSError', path);
-    final parent = tree.parent(path);
-    if (parent is! _Directory) throw StateError('Expected parent directory');
-    _remove(parent, fileName(path));
+    _removeEmptyDirectory(tree, path);
 
     return const MontyNone();
   }
@@ -44,26 +36,46 @@ final class _OsAccessDirectories {
   ]);
   MontyNone rename(String path, String target) {
     final source = tree.lookup(path);
-    if (source == null) throw _fsError('FileNotFoundError', path, target);
+    if (source == null) throw _fsError(.fileNotFoundError, path, target);
     if (path == target) return const MontyNone();
     final parent = tree.parent(path);
     if (parent is! _Directory) throw StateError('Expected parent directory');
-    final targetParent = tree.parent(target);
-    if (targetParent is! _Directory) {
-      throw _fsError('FileNotFoundError', path, target);
-    }
     final dest = tree.lookup(target);
+    final targetParent = tree.parent(target);
+    if (targetParent is! _Directory) _missingRenameTarget(path, target);
     _checkRenameTarget(source, dest, path, target);
-    if (source is AbstractFile && dest is AbstractFile) dest.delete();
-    _remove(
-      parent,
-      source is AbstractFile ? fileName(source.path) : fileName(path),
-    );
+    _remove(parent, fileName(path));
     targetParent.children[fileName(target)] = source;
+    if (source is AbstractFile && dest is AbstractFile) storage.release(dest);
     if (source is _Directory) _rewritePaths(source, path, target);
 
     return const MontyNone();
   }
+}
+
+Never _missingRenameTarget(String path, String target) =>
+    throw _fsError(.fileNotFoundError, path, target);
+
+void _removeEmptyDirectory(_OsAccessTree tree, String path) {
+  final dir = tree.directory(path);
+  _checkRemovablePath(path);
+  _checkEmptyDirectory(dir, path);
+  final parent = tree.parent(path);
+  if (parent is! _Directory) throw StateError('Expected parent directory');
+  _remove(parent, fileName(path));
+}
+
+void _checkRemovablePath(String path) {
+  if (fileName(path).isEmpty) {
+    throw ExternalException(
+      PythonException.osError,
+      '[Errno 16] Device or resource busy: ${pythonRepr(path)}',
+    );
+  }
+}
+
+void _checkEmptyDirectory(_Directory dir, String path) {
+  if (dir.children.isNotEmpty) throw _fsError(.osError, path);
 }
 
 void _rewritePaths(_Directory tree, String from, String to) {
@@ -78,16 +90,16 @@ void _rewritePaths(_Directory tree, String from, String to) {
     if (entry is AbstractFile) {
       if (!entry.path.startsWith(prefix)) {
         throw ExternalException(
-          'ValueError',
+          PythonException.valueError,
           '${pythonRepr(entry.path)} is not in the subpath of '
-              '${pythonRepr(from)}',
+          '${pythonRepr(from)}',
         );
       }
       entry.path = _joinPath(to, entry.path.substring(prefix.length));
     } else if (entry is _Directory) {
       if (!visited.add(entry)) {
         throw const ExternalException(
-          'RecursionError',
+          PythonException.recursionError,
           'maximum recursion depth exceeded',
         );
       }
@@ -103,24 +115,26 @@ void _checkRenameTarget(
   String dest,
 ) {
   if (source is AbstractFile) {
-    if (target is _Directory) throw _fsError('IsADirectoryError', path, dest);
+    if (target is _Directory) throw _fsError(.isADirectoryError, path, dest);
   } else {
-    if (target is AbstractFile) {
-      throw _fsError('NotADirectoryError', path, dest);
-    }
-    _checkRenameDescendant(path, dest);
-    if (target is _Directory && target.children.isNotEmpty) {
-      throw _fsError('OSError', path, dest);
-    }
+    _checkDirectoryRenameTarget(target, path, dest);
+  }
+}
+
+void _checkDirectoryRenameTarget(Object? target, String path, String dest) {
+  if (target is AbstractFile) throw _fsError(.notADirectoryError, path, dest);
+  _checkRenameDescendant(path, dest);
+  if (target is _Directory && target.children.isNotEmpty) {
+    throw _fsError(.osError, path, dest);
   }
 }
 
 void _checkRenameDescendant(String path, String target) {
   if (_isDescendant(path, target)) {
     throw ExternalException(
-      'OSError',
+      PythonException.osError,
       '[Errno 22] Invalid argument: '
-          '${pythonRepr(path)} -> ${pythonRepr(target)}',
+      '${pythonRepr(path)} -> ${pythonRepr(target)}',
     );
   }
 }
@@ -173,7 +187,7 @@ MontyValue _scan(
 /// The root of a scan, as the request spelled it: the error names it so.
 String _scanRoot(MontyValue? arg) => switch (arg) {
   MontyPath(:final value) || MontyString(:final value) => value,
-  _ => throw const ExternalException('TypeError', 'expected a path'),
+  _ => throw const ExternalException(.typeError, 'expected a path'),
 };
 
 /// The depth a scan is bounded by. None for the whole tree.
@@ -214,7 +228,7 @@ final class _OsAccessScan {
     required bool followSymlinks,
   }) {
     final entry = tree.lookup(root);
-    if (entry == null) throw _fsError('FileNotFoundError', root);
+    if (entry == null) throw _fsError(.fileNotFoundError, root);
     final entries = <MontyValue>[_scanEntry('', entry)];
     final rootPath = purePosixPath(root);
     if (_characters(rootPath) * 4 > _maxScanPathBytes) {
@@ -315,13 +329,13 @@ int _characters(String text) => text.runes.length;
 
 /// The error a scan that reports too many entries raises.
 ExternalException _scanEntriesError() => const ExternalException(
-  'RuntimeError',
+  PythonException.runtimeError,
   'directory scan exceeded $_maxScanEntries entries',
 );
 
 /// The error a scan that estimates too much path data raises.
 ExternalException _scanBytesError() => const ExternalException(
-  'RuntimeError',
+  PythonException.runtimeError,
   'directory scan exceeded $_maxScanPathBytes bytes of path data',
 );
 
@@ -348,4 +362,13 @@ final class _ScanFrame {
 
   /// The directory itself.
   final _Directory directory;
+}
+
+void _mkdirParents(_OsAccessTree root, String path) {
+  var dir = root.entries;
+  for (final part in _parts(path)) {
+    final next = dir.children.putIfAbsent(part, _Directory.new);
+    if (next is! _Directory) throw _fsError(.notADirectoryError, path);
+    dir = next;
+  }
 }

@@ -446,7 +446,7 @@ final Map<pb.MontyNode_Kind, Object Function(_Builder, pb.MontyNode)> _kinds = {
       _builtinFunction(n.builtinFunction),
   pb.MontyNode_Kind.function: (b, n) => MontyString(n.function.name),
   pb.MontyNode_Kind.repr: (b, n) => MontyString(n.repr),
-  // Divergence: Corpus cycle markers decode as strings instead of bare repr markers to match the Python host wire decoder (upstream crates/monty-datatest/src/main.rs:1475 at 1.3.0)
+  // Divergence: Corpus cycle markers decode as strings instead of bare repr markers to match the Python host wire decoder (upstream crates/monty-datatest/src/main.rs:1526 at 1.5.0)
   pb.MontyNode_Kind.cycle: (b, n) => MontyString(n.cycle),
   pb.MontyNode_Kind.path: (b, n) => MontyPath(purePosixPath(n.path)),
   pb.MontyNode_Kind.fileHandle: (b, n) => _fileHandle(n.fileHandle),
@@ -479,7 +479,7 @@ MontyValue _timedelta(pb.TimeDelta td) {
 /// its own name.
 MontyValue _exception(pb.Exception e) => MontyExceptionValue(
   exceptionParentsWithoutPayload[e.excType] ?? e.excType,
-  e.hasArg() ? e.arg : '',
+  message: e.hasArg() ? e.arg : '',
 );
 
 /// A file handle; stage 1 checked its mode, and its position is a `u64`.
@@ -492,6 +492,6 @@ MontyValue _fileHandle(pb.FileHandle handle) => MontyFileHandle(
 Object _registeredValue(MontyValue host) => switch (host) {
   ClassInstance() => host.dartValue,
   ClassType() => host.dartValue,
-  MontyHostFunction() => host.dartValue,
+  ExternalFunction() => host.dartValue,
   _ => host,
 };

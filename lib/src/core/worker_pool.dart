@@ -22,6 +22,8 @@ import 'package:dart_monty/src/transport/telemetry/telemetry.dart';
 import 'package:dart_monty/src/transport/telemetry/telemetry_metrics.dart';
 import 'package:meta/meta.dart';
 
+part 'worker_pool_refill.dart';
+
 /// Starts one worker.
 typedef OpenChannel = SpawnHandle Function();
 
@@ -68,6 +70,7 @@ final class WorkerPool {
   bool _closed = false;
   Future<void>? _closing;
   final _releaseBarrier = _ReleaseBarrier();
+  final _refill = _WorkerPoolRefill();
 
   /// Idle workers now. Diagnostics and tests: stale once returned.
   int get idleWorkers => _idleWorkers.length;
@@ -109,7 +112,7 @@ final class WorkerPool {
     );
     final channels = await pool._startAll(options._initialWorkers);
     for (final channel in channels) {
-      pool._idleWorkers.add(_Worker(pool._nextId++, channel));
+      pool._idleWorkers.add(_newWorker(pool, channel));
     }
     pool._liveWorkers = channels.length;
     workerDelta(channels.length, channels.length);
@@ -158,6 +161,7 @@ final class WorkerPool {
   Future<void> _close() async {
     final clock = Stopwatch()..start();
     _closed = true;
+    _refill.stop();
     _releaseBarrier.check(this);
     final idle = [..._idleWorkers];
     _idleWorkers.clear();
@@ -244,6 +248,7 @@ final class WorkerPool {
     workerDelta(-1, 0);
     _releaseBarrier.check(this);
     if (_waiters.isNotEmpty) _waiters.removeFirst().complete();
+    _refill.replenish(this);
   }
 
   /// Takes back a worker whose `Reset` succeeded: idle again, or retired
@@ -251,10 +256,11 @@ final class WorkerPool {
   /// no [acquire] waits for it.
   void _takeBack(
     _Worker worker,
-    _LeaseDisposal disposal,
-  ) {
+    _LeaseDisposal disposal, {
+    bool forceRetire = false,
+  }) {
     final max = options.maxCheckoutsPerWorker;
-    final unwanted = _closed && _waiters.isEmpty;
+    final unwanted = forceRetire || (_closed && _waiters.isEmpty);
     if (unwanted || (max != null && worker.served >= max)) {
       _retireChannel(worker.channel, disposal.retired);
       TelemetryMetrics.terminated.attribute(
@@ -321,7 +327,7 @@ final class PoolOptions {
     this.maxProcesses,
     this.checkoutTimeout,
     this.requestTimeout,
-    this.maxCheckoutsPerWorker,
+    this.maxCheckoutsPerWorker = _defaultMaxCheckoutsPerWorker,
     this.feedDurationLimitGrace = defaultDurationLimitGrace,
     this.turnDurationLimitGrace = defaultDurationLimitGrace,
     this.workerLocation,
@@ -359,7 +365,8 @@ final class PoolOptions {
 
   /// Checkouts served before retirement, from 0 through 2^32 - 1.
   ///
-  /// Zero retires a worker on its first release. Null never retires by count.
+  /// The default is 1,000. Zero retires on first release.
+  /// Null disables recycling.
   final int? maxCheckoutsPerWorker;
 
   /// Parent-side grace for the remaining feed duration.
@@ -423,6 +430,8 @@ final class PoolOptions {
   }
 }
 
+const int _defaultMaxCheckoutsPerWorker = 1000;
+
 /// `u32::MAX`.
 const int _maxU32 = 0xFFFFFFFF;
 
@@ -483,7 +492,9 @@ Future<void> _closeSafely(MontyChannel channel) async {
 
 /// Owns a reserved slot until startup succeeds or release is confirmed.
 final class _PoolSpawn {
-  _PoolSpawn(this._pool);
+  _PoolSpawn(this._pool, [this._onFailure]);
+
+  final void Function()? _onFailure;
 
   final WorkerPool _pool;
   bool _released = true;
@@ -500,6 +511,7 @@ final class _PoolSpawn {
       return await _pool._ready(handle);
     } on Object {
       _failed = true;
+      _onFailure?.call();
       if (_released) _pool._releaseSlot();
       rethrow;
     }
@@ -517,6 +529,9 @@ final class _Worker {
 
   final int id;
   final MontyChannel channel;
+
+  /// A refill remains provisional through its first event-loop turn.
+  bool startingRefill = false;
 
   /// Checkouts whose `Reset` succeeded (upstream `checkouts_served`).
   int served = 0;
@@ -684,10 +699,7 @@ extension on WorkerLease {
 void _returnWorker(WorkerLease lease, _Worker worker) {
   lease._isReleased = true;
   worker.served++;
-  lease._pool._takeBack(
-    worker,
-    lease._disposal,
-  );
+  lease._pool._takeBack(worker, lease._disposal);
   lease._metrics?.finish('ok');
 }
 
@@ -759,7 +771,7 @@ extension on WorkerPool {
       workerDelta(spawn ? 1 : 0, -removed);
       if (reused != null) return (reused, waited ? 'waited' : 'idle');
       if (spawn) {
-        final worker = _Worker(_nextId++, await _PoolSpawn(this).start());
+        final worker = _newWorker(this, await _PoolSpawn(this).start());
 
         return (worker, waited ? 'waited' : 'spawned');
       }
@@ -873,8 +885,6 @@ void _checkPoolOpen(WorkerPool pool) {
   throw error;
 }
 
-void _recordCheckoutFailure(Stopwatch waited, Object error) =>
-    TelemetryMetrics.checkout.duration(
-      waited,
-      error is _CheckoutTimeout ? 'exhausted' : 'error',
-    );
+void _recordCheckoutFailure(Stopwatch waited, Object error) => TelemetryMetrics
+    .checkout
+    .duration(waited, error is _CheckoutTimeout ? 'exhausted' : 'error');

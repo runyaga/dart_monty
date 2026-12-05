@@ -9,7 +9,7 @@ import re
 import sys
 import posixpath
 
-from docs_site_hook import REDIRECTS, site_identity
+from docs_site_hook import FRAGMENT_TARGETS, REDIRECTS, site_identity
 
 BASE_FORBIDDEN_ROOT_DEMO_FILES = (
     'nav.inc',
@@ -193,6 +193,15 @@ def main():
 
     manifest = []
     problems = []
+    for source, mappings in FRAGMENT_TARGETS.items():
+        for fragment, target in mappings.items():
+            path, _, anchor = target.partition('#')
+            destination = parsed.get(root / path)
+            if destination is None or destination.redirect or anchor not in destination.ids:
+                problems.append(f'{source}#{fragment}: invalid fragment destination {target}')
+        script = (root / source).read_text()
+        if 'const destinations = ' not in script:
+            problems.append(f'{source}: missing fragment routing')
     site_prefix = site_identity()[2]
     for p, doc in parsed.items():
         relative = p.relative_to(root).as_posix()
@@ -248,7 +257,8 @@ def main():
             source = Path('docs/README.md').read_text()
             expected = re.findall(r'^- \[.*?\]\(([^)]+)\)', source, re.M)
             for page in expected:
-                if page.removesuffix('.md') + '.html' not in parsed[index].article_links:
+                route = page.removesuffix('README.md') + 'index.md' if page.endswith('/README.md') else page
+                if route.removesuffix('.md') + '.html' not in parsed[index].article_links:
                     problems.append(f'documentation.html: missing index entry {page}')
     if (root / 'history').exists():
         problems.append('history/: archive appears in site')

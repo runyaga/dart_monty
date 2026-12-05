@@ -174,12 +174,12 @@ void main() {
       for (final limits in [null, const ResourceLimits(maxMemory: 1024)]) {
         await expectLater(
           pool.checkout(limits: limits),
-          throwsA(isA<MontyBackendException>()),
+          throwsArgumentError,
         );
       }
       await expectLater(
         pool.withSession((_) async {}, limits: const ResourceLimits()),
-        throwsA(isA<MontyBackendException>()),
+        throwsArgumentError,
       );
       // Subject: guard ordering and failed-open capacity.
       for (final limits in [

@@ -116,7 +116,7 @@ final class RaisedRecord {
   ///
   /// Any other [format] throws an [ArgumentError] with upstream's text
   /// (upstream raises `ValueError`).
-  // Divergence: C-12: Invalid display formats throw ArgumentError instead of Python ValueError for Dart callers (upstream crates/monty-python/src/exceptions.rs:232 at 1.3.0)
+  // Divergence: C-12: The private RaisedRecord display adapter throws ArgumentError for invalid formats (upstream crates/monty-python/src/exceptions.rs:234 at 1.5.0)
   String display(String format) => switch (format) {
     'traceback' => _traceback(),
     'type-msg' => _summary(),

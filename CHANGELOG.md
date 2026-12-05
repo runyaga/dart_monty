@@ -1,3 +1,71 @@
+## 0.150.0-rc.1
+
+### Breaking
+
+- `MontySession.feedRun()` and `FakeMontySession.feedRun()` now accept `Map<String, MontyValue> inputs = const {}`, `Map<String, MontyValue> externalLookup = const {}`, and `List<MountDir> mount = const []`.
+- `MontySession.feedStart()` and `FakeMontySession.feedStart()` now accept `Map<String, MontyValue> inputs = const {}`, `Map<String, MontyValue> externalLookup = const {}`, and `List<MountDir> mount = const []`.
+- `MontySession.loadSnapshot()` and `FakeMontySession.loadSnapshot()` now accept `List<MountDir> mount = const []` and `Map<String, MontyValue> externalLookup = const {}`.
+- `OSAccess()` now accepts `List<AbstractFile> files = const []` and `Map<String, String> environ = const {}`. Explicit null is no longer accepted for these parameters. Collection ownership and live lookup behavior are unchanged.
+- `ExternalFunction` replaces `MontyHostFunction` in constructors, annotations, and patterns. No compatibility alias ships. Function nodes, dispatch names, callback conversion and docstrings retain their wire behaviour. Dart diagnostic representations use `ExternalFunction`.
+- `externalModules` map values are `ModuleRegistration`. Wrap a module in
+  `ModuleRegistration.module(...)` and a factory in
+  `ModuleRegistration.factory(...)`. A bare module or factory as a map value
+  is a compile error.
+- Pass `MontyExceptionValue` messages and attributes with `message:` and `attributes:`. Pass `StatResult.fileStat` and `StatResult.dirStat` permissions and timestamps with `mode:` and `mtime:`. Defaults and absent-message behaviour are unchanged.
+- Native mount availability failures throw `NativeMountUnavailableException`.
+- `ReentrantPoolExhaustedError` implements `Exception`.
+- Missing mandatory FFI duration limits throw `ArgumentError`. Update catches that depend on the former superclass or exception type.
+- `OsPolicy.sleep` takes a `SleepMode` and `OsPolicy.processTime` takes a
+  `ProcessTimeMode` instead of strings. Null keeps upstream's defaults. Sleep
+  caps and `uncappedSleep` keep their meanings.
+- `ExposurePolicies` is a class with named, non-nullable policy fields.
+  Replace policy record literals with `ExposurePolicies(...)`. Replace `'all'`
+  with `const ExposurePolicy.allPublic()`, name collections with
+  `ExposurePolicy.named(names)`, and null with
+  `const ExposurePolicy.none()`. Omitted fields default to `none()`.
+- `ExternalException` takes a `PythonException` and a named `attributes`
+  argument. Replace string exception names with `PythonException` constants.
+- `ExternalException.excType` is a `PythonException` field. Compare it with a
+  constant, or read `.name` when code needs the upstream string.
+- File operations use `FileContent`. Wrap strings with `TextFileContent` and byte buffers with `BytesFileContent`. Custom `AbstractFile` implementations and callback signatures must return and accept these types. Byte-buffer sharing remains unchanged.
+- `MountDir` and `MountDir.fromSource` take a `MountMode`
+  (`MountMode.readOnly`, `MountMode.readWrite` or `MountMode.overlay`)
+  instead of a mode string. Mount permissions, defaults and wire spellings are
+  unchanged.
+- The host speaks protocol 7 and requires a minimum worker protocol of 7. Protocol 6 workers are refused. In-process bindings must report exactly 7.
+
+### Added
+
+- `CollectStreams.snapshotOutput()`, `CollectString.snapshotOutput()`,
+  `ExternalModule.copyAttrs()` and `copyPublicAttrs()`,
+  `FakeMontySession.snapshotFeeds()` and
+  `FakeMontySession.snapshotAnswers()` name the copies their existing getters
+  return.
+- `PythonException` provides constants for Monty's builtin exception names.
+  Its constructor is private. Custom Python exception types remain unsupported.
+- `ModuleRegistration.module` wraps a direct module and
+  `ModuleRegistration.factory` wraps a synchronous or asynchronous factory.
+  The registration map remains live. Successful factory results remain cached
+  per session. Failed factories remain retryable.
+- Sandbox code can import `.py` modules and packages from mounted directories and the OS handler.
+
+### Changed
+
+- Use `decodeOutput()` for completion decoding, `toDart()` for Dart projection, and `toDuration()` for timedelta conversion. Existing upstream-named getters remain available. An unrepresentable timedelta throws `DurationConversionException` instead of `StateError`.
+- The `dartValue` getters return `Object` for `MontyDict`, and return `ExternalModule`, `MontyEllipsis`, `MontyNotImplemented`, and `MontyTime` for the other narrowed types, respectively.
+- Pools recycle each worker after 1,000 checkouts by default. An explicit null disables recycling. Pools refill toward `minProcesses` in the background after retirement or worker death, with exponential backoff from 100 ms up to 30 seconds after spawn failures or immediate idle deaths of refill workers.
+- `typeCheckFormat` accepts `DiagnosticFormat`. Use `DiagnosticFormat.jsonLines` for either former JSON-lines spelling. Null still selects `full`.
+- `MontySyntaxError.display` and `MontyRuntimeError.display` accept
+  `ExceptionDisplayFormat`. `MontyStdTypeProxy.kind` uses `BuiltinKind`.
+  Rendered error text, representations and encoded strings retain upstream
+  spelling.
+- The worker writes dump format version 15 and accepts versions 13 through 15, including version 14 dumps from the 0.140.0 package. Payload compatibility still determines whether a dump loads.
+- `OSAccess(maxTotalFileBytes: ...)` defaults to the exported `maxTotalFileBytesDefault` constant of 50,000,000 bytes across `MemoryFile` content and refuses growth with `OSError` ENOSPC. Null removes the cap. A negative value throws `ArgumentError`.
+- `OSAccess.files` excludes files removed by `unlink` or replaced by a rename. A file used as a directory in a path raises `NotADirectoryError`. `rmdir` on `/` raises `OSError` EBUSY. A file that holds bytes receives UTF-8 bytes from text appends without a decode of its stored content.
+- An error or typing error with `feed_suspended = true` retains the feed's host state so the outstanding suspension remains resumable.
+- The host routes `typing.get_type_hints` before mounts and the OS handler without inspecting annotations. Class-ID targets and callable host values return `{}`. Function-name targets resolved to `ClassType` or `ClassInstance` raise `NameError` for `Any` or `KW_ONLY`, respectively. Other resolved host values raise `TypeError`. A pending async module factory raises `RuntimeError`. Missing entries return `{}`.
+- Pins upstream monty v1.5.0.
+
 ## 0.140.0
 
 ### Added

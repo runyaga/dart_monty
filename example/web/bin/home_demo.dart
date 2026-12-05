@@ -44,7 +44,7 @@ Future<Map<String, Object?>> _benchmarkSessions(Monty pool) async {
       if (i == sessionCount - 1) {
         // Serializes the idle session state, including `total`. This is not a
         // suspended-call snapshot. `length` counts bytes.
-        // See packages/dart_monty/docs/user/suspend-and-restore.md.
+        // See packages/dart_monty/docs/api/suspend-and-resume.md.
         final dump = await session.dump();
 
         return dump.length;

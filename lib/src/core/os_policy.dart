@@ -178,18 +178,19 @@ final class OsPolicy {
   /// The sandbox's local timezone, checked at checkout.
   final TimeZonePolicy? timezone;
 
-  /// The `time.sleep()` behavior: `'system'` waits on the host by default,
-  /// `'call_host'` makes an OS call, and `'zero'` skips the wait.
-  final String? sleep;
+  /// The `time.sleep()` behavior: [SleepMode.system] (the default) waits on
+  /// the system clock, [SleepMode.callHost] makes an OS call, and
+  /// [SleepMode.zero] skips the wait.
+  final SleepMode? sleep;
 
   /// The longest one system sleep waits. Longer ones are cut to it. Null is
   /// 10 s. [uncappedSleep] disables the cap, upstream's `float('inf')`. Only
-  /// with [sleep] `'system'`.
+  /// with [sleep] [SleepMode.system].
   final Duration? sleepSystemMax;
 
-  /// What `time.process_time()` reports: `'zero'` (the default) or
-  /// `'elapsed'`.
-  final String? processTime;
+  /// What `time.process_time()` reports: [ProcessTimeMode.zero] (the
+  /// default) or [ProcessTimeMode.elapsed].
+  final ProcessTimeMode? processTime;
 
   /// The source of the initial random state.
   final RandomStartPolicy? randomStart;
@@ -217,18 +218,6 @@ final class OsPolicy {
   void _validate() {
     timezone?._validate();
     randomStart?._validate();
-    _oneOf(
-      sleep,
-      'sleep',
-      const {'system', 'call_host', 'zero'},
-      "sleep must be 'system', 'call_host' or 'zero', got '$sleep'",
-    );
-    _oneOf(
-      processTime,
-      'processTime',
-      const {'zero', 'elapsed'},
-      "process_time must be 'zero' or 'elapsed', got '$processTime'",
-    );
     _validateSleepMax();
   }
 
@@ -244,23 +233,23 @@ final class OsPolicy {
   /// The longest one system sleep waits: [sleepSystemMax] under the system
   /// mode, else upstream's 10 s (the parent's ceiling whatever the mode).
   Duration get _systemSleepMax =>
-      (sleep ?? 'system') == 'system' ? sleepSystemMax ?? _sleepMax : _sleepMax;
+      (sleep ?? .system) == .system ? sleepSystemMax ?? _sleepMax : _sleepMax;
 
   /// The wire form, every arm set, as upstream's encoder sends it.
   pb.OsPolicy _toProto() {
     final policy = pb.OsPolicy(
       timezone: _zone(),
-      sleep: switch (sleep ?? 'system') {
-        'call_host' => pb.SleepMode(callHost: pb.Unit()),
-        'zero' => pb.SleepMode(zero: pb.Unit()),
-        _ => pb.SleepMode(
+      sleep: switch (sleep ?? .system) {
+        .callHost => pb.SleepMode(callHost: pb.Unit()),
+        .zero => pb.SleepMode(zero: pb.Unit()),
+        .system => pb.SleepMode(
           system: pb.SystemSleep(maxMicros: _sleepMicros(_systemSleepMax)),
         ),
       },
     );
     (datetime ?? const DateTimePolicy.system())._encode(policy);
     (randomStart ?? const RandomStartPolicy.system())._encode(policy);
-    if (processTime == 'elapsed') {
+    if (processTime == .elapsed) {
       policy.elapsed = pb.Unit();
     } else {
       policy.zero = pb.Unit();
@@ -281,14 +270,14 @@ final class OsPolicy {
         'invalid sleep_system_max: $refusal',
       );
     }
-    final mode = sleep ?? 'system';
-    if (mode != 'system') {
-      throw ArgumentError.value(
-        max,
-        'sleepSystemMax',
-        "sleep_system_max only applies to sleep='system', not '$mode'",
-      );
-    }
+    final mode = sleep ?? .system;
+    if (mode == .system) return;
+    throw ArgumentError.value(
+      max,
+      'sleepSystemMax',
+      "sleep_system_max only applies to sleep='system', not "
+          "'${_sleepModeName(mode)}'",
+    );
   }
 
   /// Uses the explicit zone, the fixed instant's zone, or UTC.
@@ -299,6 +288,33 @@ final class OsPolicy {
     return datetime?._zone() ?? pb.SandboxTimeZone(utc: pb.Unit());
   }
 }
+
+/// Selects how Python sleep calls are handled.
+enum SleepMode {
+  /// Waits on the system clock, up to [OsPolicy.sleepSystemMax].
+  system,
+
+  /// Sends sleep calls to the OS handler.
+  callHost,
+
+  /// Returns from sleep calls without waiting.
+  zero,
+}
+
+/// Selects the value returned by `time.process_time()`.
+enum ProcessTimeMode {
+  /// Returns zero.
+  zero,
+
+  /// Returns elapsed process time.
+  elapsed,
+}
+
+String _sleepModeName(SleepMode mode) => switch (mode) {
+  .system => 'system',
+  .callHost => 'call_host',
+  .zero => 'zero',
+};
 
 /// Throws upstream's refusal of [name] as the `timezone` argument: a string
 /// with no UTF-8 form, then a name that is neither `'utc'` nor one the tz
@@ -501,12 +517,6 @@ List<int> signedBytesLe(BigInt n) {
         (rest == minusOne && !signClear)) {
       return out;
     }
-  }
-}
-
-void _oneOf(String? value, String name, Set<String> accepted, String text) {
-  if (value != null && !accepted.contains(value)) {
-    throw ArgumentError.value(value, name, text);
   }
 }
 

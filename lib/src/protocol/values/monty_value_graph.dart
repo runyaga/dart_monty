@@ -171,7 +171,7 @@ int _textCharge(Object v) => switch (v) {
     ((excType.length + (message?.length ?? 0)) >> 4) +
         _attributesCharge(v.attributes),
   MontyStdTypeProxy(:final kind, :final name) =>
-    (kind.length + name.length) >> 4,
+    (kind.name.length + name.length) >> 4,
   MontyFileHandle(:final path, :final mode) => (path.length + mode.length) >> 4,
   _ => _zoneNameCharge(v),
 };
@@ -1617,12 +1617,32 @@ MontyValue _parityValue(
     return value;
   } on Object catch (error) {
     final raised = encodeHostException(error);
-    throw ExternalException(
+    throw _reraised(
       raised.excType,
       raised.hasMessage() ? raised.message : null,
       error is ExternalException ? error.attributes : const {},
     );
   }
+}
+
+/// The exception for a raised wire name, or Exception naming an unknown one.
+ExternalException _reraised(
+  String name,
+  String? message,
+  Map<String, MontyValue> attributes,
+) {
+  for (final value in PythonException.values) {
+    if (value.name == name) {
+      return ExternalException(value, message, attributes: attributes);
+    }
+  }
+  final text = message == null || message.isEmpty ? name : '$name: $message';
+
+  return ExternalException(
+    PythonException.exception,
+    text,
+    attributes: attributes,
+  );
 }
 
 /// A converter that applies `.parity` rules and shares [converted] if given.
@@ -1643,10 +1663,13 @@ MontyValue? _parityScalar(Object? value) {
 MontyValue? _dartScalar(Object? value, {required bool parity}) =>
     parity ? _parityScalar(value) : _fromDartScalar(value);
 
+const _circularReference = ExternalException(
+  PythonException.valueError,
+  'Circular reference detected',
+);
+
 Never _refuseDartCycle(bool parity) {
-  if (parity) {
-    throw const ExternalException('ValueError', 'Circular reference detected');
-  }
+  if (parity) throw _circularReference;
   throw ArgumentError('Cannot convert a List, Map or Set that contains itself');
 }
 

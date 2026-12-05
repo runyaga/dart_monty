@@ -22,6 +22,8 @@ import 'package:dart_monty/src/protocol/arena_reader.dart'
 import 'package:dart_monty/src/protocol/arena_writer.dart' show PythonRefusal;
 import 'package:dart_monty/src/protocol/monty_snapshot.dart'
     show ExternalException;
+import 'package:dart_monty/src/protocol/python_exception.g.dart'
+    show PythonException;
 import 'package:dart_monty/src/protocol/values/monty_value.dart';
 import 'package:meta/meta.dart';
 
@@ -32,6 +34,8 @@ export 'package:dart_monty/src/protocol/values/monty_value.dart'
         ClassInstanceInternal,
         ClassType,
         ClassTypeInternal,
+        ExposurePolicies,
+        ExposurePolicy,
         HostClass;
 
 /// One session's host objects by id: every [ClassInstance] and [ClassType]
@@ -82,7 +86,7 @@ final class HostObjects {
         _ => null,
       };
     } on ExternalException catch (e) {
-      if (e.excType == 'AttributeError') return null;
+      if (e.excType == .attributeError) return null;
       rethrow;
     }
   }
@@ -99,10 +103,10 @@ final class HostObjects {
     final ClassInstance<Object> w => w.callMethod(name, args, kwargs),
     final ClassType<Object> w => w.callMethod(name, args, kwargs),
     _ => throw ExternalException(
-      'RuntimeError',
+      PythonException.runtimeError,
       "no host object registered for method call '$name' (id "
-          '${id.toLowerCase()}) — the instance store is empty after loading '
-          'a dump into a fresh session',
+      '${id.toLowerCase()}) — the instance store is empty after loading '
+      'a dump into a fresh session',
     ),
   };
 
@@ -129,7 +133,7 @@ final class HostObjects {
 void checkHostMethodName(String name) {
   if (name.startsWith('_') && name != '__call__') {
     throw ExternalException(
-      'AttributeError',
+      PythonException.attributeError,
       "host method '$name' is not exposed",
     );
   }

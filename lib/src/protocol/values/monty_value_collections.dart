@@ -14,6 +14,9 @@ final class MontyBytes extends MontyValue {
   final Uint8List value;
 
   @override
+  Uint8List toDart() => dartValue;
+
+  @override
   Uint8List get dartValue => value;
 
   @override
@@ -68,6 +71,9 @@ final class MontyList extends MontyValue {
   // it equals itself). See monty_value_graph.dart.
 
   @override
+  List<Object?> toDart() => dartValue;
+
+  @override
   List<Object?> get dartValue =>
       _MontyValueGraph.nodeDartValue(this) as List<Object?>;
 
@@ -94,6 +100,9 @@ final class MontyTuple extends MontyValue {
 
   @override
   int get _graphKind => _kTuple;
+
+  @override
+  List<Object?> toDart() => dartValue;
 
   @override
   List<Object?> get dartValue =>
@@ -143,7 +152,10 @@ final class MontyDict extends MontyValue {
   /// `{'1': 'b'}` would collapse into one map entry and silently lose the
   /// other. The pair list preserves both.
   @override
-  Object? get dartValue => _MontyValueGraph.nodeDartValue(this);
+  Object toDart() => dartValue;
+
+  @override
+  Object get dartValue => _MontyValueGraph.nodeDartValue(this);
 
   // Order-insensitive, matching the sandbox: each key with the value it keeps
   // (Python's construction: equal keys collapse to the first, holding the
@@ -172,6 +184,9 @@ final class MontySet extends MontyValue {
 
   @override
   int get _graphKind => _kSet;
+
+  @override
+  List<Object?> toDart() => dartValue;
 
   @override
   List<Object?> get dartValue =>
@@ -217,6 +232,9 @@ final class MontyFrozenSet extends MontyValue {
 
   @override
   int get _graphKind => _kFrozenSet;
+
+  @override
+  List<Object?> toDart() => dartValue;
 
   @override
   List<Object?> get dartValue =>

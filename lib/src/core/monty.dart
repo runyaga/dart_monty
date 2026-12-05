@@ -8,6 +8,8 @@ library;
 
 import 'dart:async';
 
+import 'package:dart_monty/src/core/diagnostic_format.dart';
+import 'package:dart_monty/src/core/host_answers.dart' show ModuleRegistration;
 import 'package:dart_monty/src/core/monty_session.dart';
 import 'package:dart_monty/src/core/os_policy.dart';
 import 'package:dart_monty/src/core/proto_session.dart';
@@ -25,18 +27,19 @@ import 'package:dart_monty/src/protocol/monty_error.dart';
 /// while an idle worker exits at standard-input EOF.
 ///
 /// HOST MODULES. The `externalModules` parameter of [Monty.checkout] and
-/// [Monty.withSession] holds the modules an `import` asks for, by name. The
+/// [Monty.withSession] has type `Map<String, ModuleRegistration>?` and holds
+/// the modules an `import` asks for, by name. The
 /// very map is kept and read live, so an entry added, replaced or removed
-/// after the session opened is seen by the next import or module call. An
-/// entry is an `ExternalModule` or a factory, a zero-argument function
-/// returning one. The factory may return a future, which the driver awaits
-/// before the import or the call that needs the module is answered.
+/// after the session opened is seen by the next import or module call.
+/// Entries use [ModuleRegistration.module] or
+/// [ModuleRegistration.factory]. The driver awaits a factory future before
+/// answering the import or call that needs the module.
 ///
 /// A factory runs once per session: a factory that succeeds is installed and
 /// cached, and it serves every later import, call and resume, whatever the
-/// map holds by then. A factory that fails, or answers anything but a
-/// module, is not installed: the failure is answered where it happened, and
-/// the next request runs the factory again. A direct entry is never cached:
+/// map holds by then. A factory that throws or whose future fails is not
+/// installed: the failure is answered where it happened, and the next
+/// request runs the factory again. A direct entry is never cached:
 /// the map is read live, so a replaced entry is seen by the next request and
 /// a removed one is not found. A session reset, or a session restored from a
 /// dump, starts the factories over: the map is kept, and the next request
@@ -46,15 +49,14 @@ import 'package:dart_monty/src/protocol/monty_error.dart';
 /// converted, so a value the sandbox cannot hold is refused late and the
 /// refusal does not undo the installation.
 ///
-/// Nothing is checked when the map is given: the name and the entry are
-/// checked when a request reaches them. A name that is not an identifier, or
-/// one the sandbox provides itself, is refused with `ValueError`. An entry
-/// that is neither a module nor a factory is refused with `TypeError`. A
-/// missing name raises `ModuleNotFoundError` in the sandbox.
+/// Nothing is checked when the map is given: the name is checked when a
+/// request reaches it. A name that is not an identifier, or
+/// one the sandbox provides itself, is refused with `ValueError`. A missing
+/// name raises `ModuleNotFoundError` in the sandbox.
 ///
 /// The module itself is `ExternalModule`. The rules the sandbox follows for
 /// an import, a module call and a factory are in
-/// `docs/reference/upstream-divergences.md`.
+/// `docs/limitations/upstream-divergences.md`.
 ///
 /// This sample uses `example/core/01_one_shot.dart`.
 ///
@@ -78,7 +80,7 @@ final class Monty {
   /// The value is fixed at startup, including for an empty pool.
   /// With [Isolation.none], [checkout] requires
   /// [ResourceLimits.maxFeedDuration] or [ResourceLimits.maxTurnDuration]
-  /// and throws [MontyBackendException]
+  /// and throws [ArgumentError]
   /// if both are absent. FFI has soft memory checks only. Callers requiring
   /// hard memory bounds must select process or browser workers.
   Isolation get isolation => _pool.isolation;
@@ -97,6 +99,9 @@ final class Monty {
   /// seconds, the pool cancels the other spawns, closes ready workers, and
   /// throws `MontyCrashedError` with the cause.
   ///
+  /// Workers recycle after 1,000 checkouts by default. An explicit null
+  /// disables recycling. An explicit count sets the retirement limit.
+  ///
   /// [checkoutTimeout] bounds the wait for a free worker. Null waits forever.
   ///
   /// A host callback that checks out from this same pool while every worker
@@ -110,7 +115,7 @@ final class Monty {
     String? workerLocation,
     MontyBackend backend = MontyBackend.platformDefault,
     Duration? requestTimeout,
-    int? maxCheckoutsPerWorker,
+    int? maxCheckoutsPerWorker = _defaultMaxCheckoutsPerWorker,
     Duration? feedDurationLimitGrace = const Duration(seconds: 1),
     Duration? turnDurationLimitGrace = const Duration(seconds: 1),
   }) => startMonty(
@@ -144,7 +149,7 @@ final class Monty {
     String? workerLocation,
     MontyBackend backend = MontyBackend.platformDefault,
     Duration? requestTimeout,
-    int? maxCheckoutsPerWorker,
+    int? maxCheckoutsPerWorker = _defaultMaxCheckoutsPerWorker,
     Duration? feedDurationLimitGrace = const Duration(seconds: 1),
     Duration? turnDurationLimitGrace = const Duration(seconds: 1),
   }) => withMonty(
@@ -167,7 +172,7 @@ final class Monty {
   /// A callback on this pool throws [ReentrantPoolExhaustedError] if full.
   ///
   /// An FFI pool requires [limits] with a feed or turn duration. Missing
-  /// durations throw [MontyBackendException] before worker acquisition.
+  /// durations throw [ArgumentError] before worker acquisition.
   ///
   /// `checkoutTimeout` from pool startup bounds only the wait for a slot. A
   /// new worker has a separate 30-second startup deadline, and the Configure
@@ -180,18 +185,18 @@ final class Monty {
   /// its worker error.
   ///
   /// [externalModules] holds the modules an `import` asks for, by name: the
-  /// very map is kept and read live. An entry is an `ExternalModule` or a
-  /// factory, a zero-argument function returning one, which may return a
-  /// future. A factory that succeeds is cached for the session, whatever
+  /// very map is kept and read live. Entries use [ModuleRegistration.module]
+  /// or [ModuleRegistration.factory]. A factory that succeeds is cached for
+  /// the session, whatever
   /// the map holds by then. One that fails is not cached, so it runs again.
   Future<MontySession> checkout({
     String scriptName = 'main.py',
     ResourceLimits? limits,
     OsPolicy? osPolicy,
-    Map<String, Object?>? externalModules,
+    Map<String, ModuleRegistration>? externalModules,
     bool typeCheck = false,
     String? typeCheckStubs,
-    String? typeCheckFormat,
+    DiagnosticFormat? typeCheckFormat,
     bool typeCheckColor = false,
     int? assertMessageAnnotations,
     Duration? printFlushInterval,
@@ -201,7 +206,7 @@ final class Monty {
       limits: limits,
       typeCheck: typeCheck,
       typeCheckStubs: typeCheckStubs,
-      typeCheckFormat: typeCheckFormat,
+      typeCheckFormat: typeCheckFormat?.wireName,
       typeCheckColor: typeCheckColor,
       assertMessageAnnotations: assertMessageAnnotations,
       printFlushInterval: printFlushInterval,
@@ -213,19 +218,19 @@ final class Monty {
   /// Runs a body with a checked-out session and closes the session afterward.
   ///
   /// [externalModules] holds the modules an `import` asks for, by name: the
-  /// very map is kept and read live. An entry is an `ExternalModule` or a
-  /// factory, a zero-argument function returning one, which may return a
-  /// future. A factory that succeeds is cached for the session, whatever
+  /// very map is kept and read live. Entries use [ModuleRegistration.module]
+  /// or [ModuleRegistration.factory]. A factory that succeeds is cached for
+  /// the session, whatever
   /// the map holds by then. One that fails is not cached, so it runs again.
   Future<T> withSession<T>(
     FutureOr<T> Function(MontySession session) body, {
     String scriptName = 'main.py',
     ResourceLimits? limits,
     OsPolicy? osPolicy,
-    Map<String, Object?>? externalModules,
+    Map<String, ModuleRegistration>? externalModules,
     bool typeCheck = false,
     String? typeCheckStubs,
-    String? typeCheckFormat,
+    DiagnosticFormat? typeCheckFormat,
     bool typeCheckColor = false,
     int? assertMessageAnnotations,
     Duration? printFlushInterval,
@@ -236,7 +241,7 @@ final class Monty {
       limits: limits,
       typeCheck: typeCheck,
       typeCheckStubs: typeCheckStubs,
-      typeCheckFormat: typeCheckFormat,
+      typeCheckFormat: typeCheckFormat?.wireName,
       typeCheckColor: typeCheckColor,
       assertMessageAnnotations: assertMessageAnnotations,
       printFlushInterval: printFlushInterval,
@@ -339,6 +344,7 @@ extension MontyInternal on Monty {
     // ignore: unnecessary-optional-parameters
     SessionConfig options = const SessionConfig(),
   ]) async {
+    options.validate();
     final session = await checkout(
       scriptName: options.scriptName,
       limits: options.limits,
@@ -346,7 +352,7 @@ extension MontyInternal on Monty {
       externalModules: options.externalModules,
       typeCheck: options.typeCheck,
       typeCheckStubs: options.typeCheckStubs,
-      typeCheckFormat: options.typeCheckFormat,
+      typeCheckFormat: diagnosticFormatOf(options.typeCheckFormat),
       typeCheckColor: options.typeCheckColor,
       assertMessageAnnotations: options.assertMessageAnnotations,
       printFlushInterval: options.printFlushInterval,
@@ -376,8 +382,7 @@ void _validateCheckoutBackend(MontyBackend backend, SessionConfig options) {
   if (backend == MontyBackend.ffi &&
       limits.maxFeedDuration == null &&
       limits.maxTurnDuration == null) {
-    throw const MontyBackendException(
-      MontyBackend.ffi,
+    throw ArgumentError(
       'FFI requires maxFeedDuration or maxTurnDuration in ResourceLimits.',
     );
   }
@@ -404,3 +409,5 @@ void _trackOpeningLease(Monty monty, WorkerLease lease) {
   }
   monty._opening.add(lease);
 }
+
+const int _defaultMaxCheckoutsPerWorker = 1000;

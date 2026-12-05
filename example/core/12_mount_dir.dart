@@ -4,22 +4,23 @@
 // 12: MountDir: a real host directory in the sandbox
 //
 // MountDir opens a host directory and maps it to a virtual path through
-// upstream monty-fs. Native only: the constructor throws UnsupportedError on
+// upstream monty-fs. Native only: the constructor throws
+// NativeMountUnavailableException on
 // the web and wherever the mount library is missing. The library comes from
 // the build hook's `build_worker: true` code asset or the native library build
 // beside the package worker in lib/src/bin/<os>-<arch>/.
 //
-// Covers: MountDir's default overlay mode, configuring writeBytesLimit,
+// Covers: MountDir's default MountMode.overlay mode, writeBytesLimit,
 //         absolute virtual paths, mounts before os:, overlay discard, close().
 //
-// Docs: https://runyaga.github.io/dart_monty/reference/host-directory-mounts.html#a-mount-reads-a-host-directory
+// Docs: https://runyaga.github.io/dart_monty/concepts/filesystem.html#a-mount-reads-a-host-directory
 // Run: dart run example/core/12_mount_dir.dart
 // Output:
 //   mount read: MontyString(from the host disk)
 //   os answer:  MontyString(test)
 //   next feed:  MontyString(from the host disk)
 //   host file:  from the host disk
-// The pool and session lifecycle is in docs/user/getting-started.md. Monty
+// The pool and session lifecycle is in docs/getting-started/dart.md. Monty
 // supplies Python's built-in open function and os module, so no host module
 // is registered.
 
@@ -36,15 +37,15 @@ Future<void> main() async {
 
     final MountDir mount;
     try {
-      // mode defaults to 'overlay': writes live inside one feed only
+      // mode defaults to MountMode.overlay: writes live inside one feed only
       mount = MountDir(
         hostPath: hostDir.path,
         virtualPath: '/data',
         writeBytesLimit: 1000000,
       );
-      // The constructor throws UnsupportedError where no mount service exists.
-      // ignore: avoid_catching_errors
-    } on UnsupportedError catch (e) {
+      // The constructor throws NativeMountUnavailableException when the
+      // service is unavailable.
+    } on NativeMountUnavailableException catch (e) {
       print('skipping: $e');
       return;
     }
@@ -61,7 +62,10 @@ Future<void> main() async {
           // feedRun returns the value of the last expression as a MontyValue,
           // here a MontyTuple of two MontyString values.
           final result = await session.feedRun(
-            "import os\n(open('/data/note.txt').read(), os.getenv('APP_ENV'))",
+            '''
+import os
+(open('/data/note.txt').read(), os.getenv('APP_ENV'))
+''',
             mount: [mount],
             os: os.call,
           );

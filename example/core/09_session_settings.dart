@@ -19,11 +19,11 @@
 //         maxSuspensions), OsPolicy (datetime, timezone, sleep,
 //         randomStart), withSession(limits:, osPolicy:), MontyRuntimeError.
 //
-// Docs: https://runyaga.github.io/dart_monty/user/api-reference.html#bound-execution-and-set-os-defaults
-// Docs: https://runyaga.github.io/dart_monty/deep-dives/error-hierarchy.html#distinguish-limits-from-worker-death
-// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
+// Docs: https://runyaga.github.io/dart_monty/concepts/resource-limits.html#bound-execution-and-set-os-defaults
+// Docs: https://runyaga.github.io/dart_monty/api/errors.html#distinguish-limits-from-worker-death
+// Setup: https://runyaga.github.io/dart_monty/getting-started/dart.html
 // Limits that are not set take the defaults in the Default limits table:
-// https://runyaga.github.io/dart_monty/user/api-reference.html#default-limits
+// https://runyaga.github.io/dart_monty/concepts/resource-limits.html#defaults
 // Run: dart run example/core/09_session_settings.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -35,7 +35,14 @@ Future<void> main() async {
         print('\n── maxFeedDuration ──');
         // The interpreter stops at about 200 ms. The default 1 s grace gives
         // this feed a 1.2 s backstop, which would kill an unresponsive worker.
-        await _expectLimit(session, 'while True:\n    pass', 'TimeoutError');
+        await _expectLimit(
+          session,
+          '''
+while True:
+    pass
+''',
+          'TimeoutError',
+        );
 
         print('\n── maxMemory ──');
         await _expectLimit(
@@ -81,16 +88,22 @@ down(0)
     await pool.withSession((session) async {
       print('\n── maxSuspensions ──');
       final lookup = {
-        'ping': MontyHostFunction('ping', (_, _) => const MontyNone()),
+        'ping': ExternalFunction('ping', (_, _) => const MontyNone()),
       };
       await session.feedRun(
-        'for i in range(3):\n    ping()',
+        '''
+for i in range(3):
+    ping()
+''',
         externalLookup: lookup,
       );
       // The third call here is the sixth overall and aborts before ping runs.
       await _expectLimit(
         session,
-        'for i in range(3):\n    ping()',
+        '''
+for i in range(3):
+    ping()
+''',
         'RuntimeError',
         externalLookup: lookup,
       );
@@ -107,7 +120,7 @@ down(0)
     final policy = OsPolicy(
       datetime: DateTimePolicy.fixed(DateTime.utc(2030, 1, 2, 3, 4, 5)),
       timezone: const TimeZonePolicy.utc(),
-      sleep: 'zero',
+      sleep: .zero,
       randomStart: RandomStartPolicy.seeded(
         RandomSeed.integer(BigInt.from(42)),
       ),
@@ -144,7 +157,7 @@ Future<void> _expectLimit(
   MontySession session,
   String code,
   String excType, {
-  Map<String, MontyValue>? externalLookup,
+  Map<String, MontyValue> externalLookup = const {},
 }) async {
   try {
     await session.feedRun(code, externalLookup: externalLookup);

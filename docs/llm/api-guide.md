@@ -6,70 +6,59 @@ Import `package:dart_monty/dart_monty.dart`. Two opt-in libraries exist:
 pub.dev lists every signature. This page lists the rules that the signatures
 do not show.
 
+`FileContent` is the sealed base for file data. `TextFileContent` holds a
+string, and `BytesFileContent` holds a `Uint8List`. Both types are exported by
+`dart_monty.dart` and `unsafe_callback_file.dart`.
+
 ## Run code
 
 - `feedRun` answers host calls from the feed's `externalLookup`, `os` and
   `mount` arguments, and returns the final value. `feedStart` returns a
   snapshot for the caller to answer, and `resume` answers it once. See
-  [suspend and restore](../user/suspend-and-restore.md).
+  [suspend and restore](../concepts/snapshots.md#resume-a-snapshot-once).
 - `externalLookup` belongs to one feed. Pass it on every feed that calls its
   functions, because a restored session does not keep it. Inputs bind first
   and win over a lookup name.
-- A direct call to an undefined name suspends under `feedStart` as a
-  `FunctionSnapshot` and needs no registration. The same call under `feedRun`
-  raises Python `NameError` unless the feed registers the function. A bare
-  reference or an assignment of an undefined name suspends as a
-  `NameLookupSnapshot`.
-- A callback returns `FutureOr<Object?>`. Supported Dart values convert,
-  `null` becomes `None`, and a `MontyValue` passes through.
-- Wrap a callback in `coroutine` when Python must `await` it. See [asynchronous host calls](../deep-dives/async-matrix.md).
+- See [undefined names](../concepts/host-functions.md#undefined-names) for direct calls and bare-name lookup.
+- `ExternalFunction` wraps a Dart callback. The callback returns
+  `FutureOr<Object?>`. Supported Dart values convert, `null` becomes `None`,
+  and a `MontyValue` passes through.
+- Wrap a callback in `coroutine` when Python must `await` it. See [asynchronous host calls](../concepts/async-host-calls.md).
 - `checkout` and `withSession` take `scriptName` (default `main.py`),
   `ResourceLimits`, `OsPolicy`, `typeCheck` and `externalModules` for the
   whole session. `feedRun` takes `cwd`.
 
+See [type checking](../concepts/type-checking.md) for `typeCheckStubs`,
+`typeCheckFormat`, `skipTypeCheck` and `MontyTypingError`.
+
 ## Values
 
-A `MontyValue` prints as its wrapper, such as `MontyInt(42)`, and `dartValue`
-returns `42`. The complete conversion and printing table is in
-[values](../user/values.md#conversion-and-printing-table).
-
-- A Python `int` beyond magnitude `2^53` arrives as `MontyBigInt`.
-- On dart2js an integral `double` converts to `MontyInt`. Pass an explicit
-  `MontyFloat` to keep a Python `float`.
-- Tagged-map and wrapper projections of `dartValue` cannot go back through
-  `MontyValue.fromDart`. Pass the original `MontyValue` to Python.
-- Python class instances arrive as `MontyClassProxy`. Expose Dart objects with
-  `HostClass`, `ClassType` and `ClassInstance`. See
-  [host classes](../user/host-classes.md).
+See [values](../concepts/values.md#conversion-and-printing-table) for projections,
+printing, numeric boundaries and round-trip restrictions.
 
 ## Defaults and limits
 
-Recursion depth and suspensions default to `1000` and cannot be disabled.
-Memory, feed duration, turn duration and total sleep are unlimited. See
-[default limits](../user/api-reference.md#default-limits).
+See [resource limits](../concepts/resource-limits.md#defaults) for defaults,
+null semantics, scope and FFI duration requirements.
 
-- `maxFeedDuration` excludes time spent suspended. `maxSuspensions` and
-  `maxTotalSleep` span the whole checkout.
-- `MontyBackend.ffi` needs a feed or turn duration, or checkout throws
-  `MontyBackendException`.
-- A restored dump combines its limits with the destination's and keeps the
-  tighter one.
-- `OsPolicy.sleepSystemMax` caps one system sleep at 10 seconds. `uncappedSleep`
-  removes the cap. `DateTimePolicy`, `TimeZonePolicy` and `RandomStartPolicy`
-  fix the clock, the zone and the random seed.
+| Name | Kind | Description |
+| --- | --- | --- |
+| [`DateTimePolicy`](https://pub.dev/documentation/dart_monty/latest/dart_monty/DateTimePolicy-class.html) | class | Selects the session clock: system, host-delegated or fixed. |
+| [`ProcessTimeMode`](https://pub.dev/documentation/dart_monty/latest/dart_monty/ProcessTimeMode.html) | enum | Selects what `time.process_time()` reports: zero or elapsed. |
+| [`RandomStartPolicy`](https://pub.dev/documentation/dart_monty/latest/dart_monty/RandomStartPolicy-class.html) | class | Selects the session's initial random state. |
+| [`SleepMode`](https://pub.dev/documentation/dart_monty/latest/dart_monty/SleepMode.html) | enum | Selects `time.sleep()` handling: system clock, OS call or no wait. |
+| [`TimeZonePolicy`](https://pub.dev/documentation/dart_monty/latest/dart_monty/TimeZonePolicy-class.html) | class | Selects the session's local timezone. |
+| [`maxTotalFileBytesDefault`](https://pub.dev/documentation/dart_monty/latest/dart_monty/maxTotalFileBytesDefault.html) | constant | Default cap on total `MemoryFile` content in an `OSAccess`: 50,000,000 UTF-8 bytes. |
+| [`uncappedSleep`](https://pub.dev/documentation/dart_monty/latest/dart_monty/uncappedSleep.html) | constant | Disables the system sleep cap in `OsPolicy`. |
 
 ## Errors
 
 The full contract for `ExternalException` is in
-[error handling](../deep-dives/error-hierarchy.md#separate-host-failures-from-python-failures).
+[error handling](../api/errors.md#externalexception).
 
-- `ExternalException(excType, message)` takes a positional `String?` message.
-  An unknown `excType` throws `ArgumentError` from a manual `resume` and raises
-  Python `Exception` from a live callback.
-- Any other Dart throw raises Python `Exception` with its text.
 - A host callback that requests a worker from its own full pool throws
-  `ReentrantPoolExhaustedError` at once. It does not wait for
-  `checkoutTimeout`.
+  `ReentrantPoolExhaustedError` at once. It implements `Exception` and does
+  not wait for `checkoutTimeout`.
 - An interpreter limit raises `MontyRuntimeError` and leaves the session
   usable. `MontyCrashedError` finishes the session.
 

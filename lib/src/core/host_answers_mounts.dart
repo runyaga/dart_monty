@@ -16,7 +16,7 @@ final class _HostAnswersMounts {
 
 /// The mount table for [mount], and the route its calls take: the injected
 /// [route] when there is one, else the table's own call.
-_HostAnswersMounts _mountsFor(List<MountDir>? mount, _MountRoute? route) {
+_HostAnswersMounts _mountsFor(List<MountDir> mount, _MountRoute? route) {
   final table = beginMountFeed(mount);
 
   return _HostAnswersMounts(table, route ?? table?.call);

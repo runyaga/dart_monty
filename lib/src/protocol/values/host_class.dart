@@ -43,7 +43,7 @@ final class HostClass<T extends Object> extends _HostClassMembers<T> {
 /// Input only: a function the sandbox returns decodes to a [MontyString]
 /// with its name, so no decoded result holds one. An exhaustive `switch`
 /// over a result names it in an arm that throws, for example
-/// `StateError('unreachable: MontyHostFunction is input-only')`.
+/// `StateError('unreachable: ExternalFunction is input-only')`.
 ///
 /// `==` and `hashCode` are identity, as a Python function's.
 ///
@@ -51,21 +51,27 @@ final class HostClass<T extends Object> extends _HostClassMembers<T> {
 ///
 /// ```dart
 /// final tools = ExternalModule({
-///   'add': MontyHostFunction('add', (arguments, keywords) {
+///   'add': ExternalFunction('add', (arguments, keywords) {
 ///     if (arguments case [final MontyInt left, final MontyInt right]) {
 ///       return MontyInt(left.value + right.value);
 ///     }
-///     throw const ExternalException('TypeError', 'add() takes two integers');
+///     throw const ExternalException(
+///       PythonException.typeError,
+///       'add() takes two integers',
+///     );
 ///   }),
 /// });
 /// await Monty.withPool((pool) => pool.withSession(
-///   (session) => session.feedRun('import tools\ntools.add(2, 3)'),
-///   externalModules: {'tools': tools},
+///   (session) => session.feedRun(r'''
+/// import tools
+/// tools.add(2, 3)
+/// '''),
+///   externalModules: {'tools': .module(tools)},
 /// ));
 /// ```
-final class MontyHostFunction extends MontyValue {
-  /// Converts Dart results and validates them with the arena encoder.
-  const MontyHostFunction(
+final class ExternalFunction extends MontyValue {
+  /// Stores the callback for conversion and validation during invocation.
+  const ExternalFunction(
     this.name,
     FutureOr<Object?> Function(
       List<MontyValue> args,
@@ -80,7 +86,7 @@ final class MontyHostFunction extends MontyValue {
   /// The name the sandbox calls it by.
   final String name;
 
-  /// Converts Dart values, including null, and preserves MontyValue results.
+  /// Converts callback results, including null, during invocation.
   FutureOr<MontyValue> Function(
     List<MontyValue> args,
     Map<String, MontyValue> kwargs,
@@ -99,10 +105,14 @@ final class MontyHostFunction extends MontyValue {
   /// The function itself.
   @override
   FutureOr<MontyValue> Function(List<MontyValue>, Map<String, MontyValue>)
+  toDart() => dartValue;
+
+  @override
+  FutureOr<MontyValue> Function(List<MontyValue>, Map<String, MontyValue>)
   get dartValue => _wrappedValue(this);
 
   @override
-  String toString() => 'MontyHostFunction($name)';
+  String toString() => 'ExternalFunction($name)';
 
   @override
   Map<String, Object?> _toJson() => {
@@ -155,60 +165,127 @@ typedef _Members<T> = ({
   methods,
 });
 
-/// Upstream's three exposure policies, as the wrappers take them. Each is
-/// `null` (nothing), `'all'` (everything the wrapper deems public), or an
-/// [Iterable] of names (those exactly). Any other `String` is refused, as
-/// upstream refuses a bare `str` with `TypeError`.
+/// Selects which members a host class or instance exposes to Python.
+@immutable
+final class ExposurePolicy {
+  /// Exposes every public member supported by the policy field.
+  const ExposurePolicy.allPublic() : _all = true, _names = null;
+
+  /// Exposes the supplied names, copied at construction.
+  ExposurePolicy.named(Iterable<String> names)
+    : _all = false,
+      _names = List.unmodifiable(names);
+
+  /// Exposes no members.
+  const ExposurePolicy.none() : _all = false, _names = null;
+
+  final bool _all;
+  final List<String>? _names;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExposurePolicy &&
+          _all == other._all &&
+          _sameNames(_names, other._names);
+
+  @override
+  int get hashCode =>
+      Object.hash(_all, _names == null ? null : Object.hashAll(_names));
+
+  @override
+  String toString() => switch ((_all, _names)) {
+    (true, _) => 'ExposurePolicy.allPublic()',
+    (false, null) => 'ExposurePolicy.none()',
+    (false, final names?) => 'ExposurePolicy.named($names)',
+  };
+}
+
+const ListEquality<String> _nameEquality = ListEquality<String>();
+
+bool _sameNames(List<String>? left, List<String>? right) =>
+    _nameEquality.equals(left, right);
+
+/// Exposure policies for class attributes, instance attributes and methods.
+@immutable
+final class ExposurePolicies {
+  /// Exposes only the members named by these policies.
+  const ExposurePolicies({
+    this.eagerAttrs = const ExposurePolicy.none(),
+    this.lazyAttrs = const ExposurePolicy.none(),
+    this.allowedMethods = const ExposurePolicy.none(),
+  });
+
+  /// The attributes sent when the class or instance crosses the boundary.
+  final ExposurePolicy eagerAttrs;
+
+  /// The attributes read from the host on demand.
+  final ExposurePolicy lazyAttrs;
+
+  /// The methods Python may call.
+  final ExposurePolicy allowedMethods;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ExposurePolicies &&
+          eagerAttrs == other.eagerAttrs &&
+          lazyAttrs == other.lazyAttrs &&
+          allowedMethods == other.allowedMethods;
+
+  @override
+  int get hashCode => Object.hash(eagerAttrs, lazyAttrs, allowedMethods);
+
+  @override
+  String toString() =>
+      'ExposurePolicies(eagerAttrs: $eagerAttrs, lazyAttrs: $lazyAttrs, '
+      'allowedMethods: $allowedMethods)';
+}
+
 typedef _Policies = ({
   Object? eagerAttrs,
   Object? lazyAttrs,
   Object? allowedMethods,
 });
 
-/// Nothing exposed: the wrappers' default policies.
-const _Policies _none = (
-  eagerAttrs: null,
-  lazyAttrs: null,
-  allowedMethods: null,
+/// Copies policy names into the wrapper's send order or membership sets.
+_Policies _normalized(ExposurePolicies policies) => (
+  eagerAttrs: _normalize(_rawPolicy(policies.eagerAttrs), List.unmodifiable),
+  lazyAttrs: _normalize(_rawPolicy(policies.lazyAttrs), Set.unmodifiable),
+  allowedMethods: _normalize(
+    _rawPolicy(policies.allowedMethods),
+    Set.unmodifiable,
+  ),
 );
 
-/// `policies` as a wrapper keeps them, copied as upstream's `__post_init__`
-/// normalises them: the eager names a fixed list (the send order), the
-/// others fixed sets, so later changes to the caller's collections expose
-/// nothing. Throws [ArgumentError] for a policy upstream refuses. [prefix]
-/// names the field as upstream does (`instance_` for a class's instance
-/// policies).
-_Policies _normalized(_Policies policies, [String prefix = '']) => (
-  eagerAttrs: _normalize(
-    '${prefix}eager_attrs',
-    policies.eagerAttrs,
-    List.unmodifiable,
-  ),
-  lazyAttrs: _normalize(
-    '${prefix}lazy_attrs',
-    policies.lazyAttrs,
-    Set.unmodifiable,
-  ),
-  allowedMethods: _normalize(
-    '${prefix}allowed_methods',
-    policies.allowedMethods,
-    Set.unmodifiable,
-  ),
+Object? _rawPolicy(ExposurePolicy policy) => switch (policy) {
+  ExposurePolicy(_all: true) => 'all',
+  ExposurePolicy(:final _names) => _names,
+};
+
+ExposurePolicies _typedPolicies(_Policies policies) => ExposurePolicies(
+  eagerAttrs: _typedPolicy(policies.eagerAttrs),
+  lazyAttrs: _typedPolicy(policies.lazyAttrs),
+  allowedMethods: _typedPolicy(policies.allowedMethods),
 );
+
+ExposurePolicy _typedPolicy(Object? policy) => switch (policy) {
+  null => const ExposurePolicy.none(),
+  'all' => const ExposurePolicy.allPublic(),
+  final Iterable<String> names => ExposurePolicy.named(names),
+  _ => throw StateError('Unknown normalized exposure policy: $policy'),
+};
 
 Object? _normalize(
-  String field,
   Object? policy,
   Iterable<String> Function(Iterable<String>) collect,
 ) {
   if (policy == null || policy == 'all') return policy;
-  if (policy is Iterable<String>) return collect(policy);
-  final shown = policy is String ? "'$policy'" : '$policy';
-  throw ArgumentError.value(
-    policy,
-    field,
-    "$field must be 'all', None or a set of names, got $shown",
-  );
+
+  return switch (policy) {
+    final Iterable<String> names => collect(names),
+    _ => throw StateError('Unknown exposure policy: $policy'),
+  };
 }
 
 /// Whether [policy] exposes [name].
@@ -225,7 +302,7 @@ Iterable<String> _eagerNames(Object? policy, Iterable<String> all) =>
 
 /// The `AttributeError` a denied or missing member raises.
 ExternalException _noAttribute(String owner, String name) =>
-    ExternalException('AttributeError', "$owner has no attribute '$name'");
+    ExternalException(.attributeError, "$owner has no attribute '$name'");
 
 /// Process-wide default class ids, never evicted, so a class keeps one
 /// identity across sessions (upstream's `type_id_cache`, keyed there by
@@ -275,29 +352,24 @@ String _checkedId(String id) {
 /// A [MontyValue]: a class the sandbox returns decodes to the [ClassType]
 /// registered under its id, and [dartValue] is [value]. `==` and `hashCode`
 /// are identity (`host-wrapper-identity-eq`).
-// Divergence: C-9: ClassType equality and hashing use identity because Dart wrappers retain host object identity (upstream crates/monty-python/python/pydantic_monty/class_instance.py:214 at 1.3.0)
+// Divergence: C-9: ClassType equality and hashing use identity because Dart wrappers retain host object identity (upstream crates/monty-python/python/pydantic_monty/class_instance.py:214 at 1.5.0)
 final class ClassType<T extends Object> extends MontyValue {
   /// Exposes [value]. Without [id] the class's process-wide id is used,
   /// made on first use.
   ///
-  /// Each policy is upstream's field of the same name: `null` (nothing),
-  /// `'all'` (everything the wrapper deems public) or an [Iterable] of names
-  /// (those exactly), copied here. Any other `String` is an [ArgumentError]
-  /// with upstream's `TypeError` text.
+  /// Each policy uses [ExposurePolicy.allPublic], [ExposurePolicy.named] or
+  /// [ExposurePolicy.none].
   ClassType(
     this.value, {
-    ({Object? eagerAttrs, Object? lazyAttrs, Object? allowedMethods}) policies =
-        _none,
+    ExposurePolicies policies = const ExposurePolicies(),
     bool init = false,
-    ({Object? eagerAttrs, Object? lazyAttrs, Object? allowedMethods})
-        instancePolicies =
-        _none,
+    ExposurePolicies instancePolicies = const ExposurePolicies(),
     Object? Function(String name, Object? value)? convertValue,
     String? id,
   }) : id = id == null ? _typeIds.putIfAbsent(value, _uuid4) : _checkedId(id),
        _policies = _normalized(policies),
        _init = init,
-       _instancePolicies = _normalized(instancePolicies, 'instance_'),
+       _instancePolicies = _normalized(instancePolicies),
        _convert = convertValue;
 
   /// The class.
@@ -307,18 +379,19 @@ final class ClassType<T extends Object> extends MontyValue {
   final String id;
 
   /// What the class itself exposes.
-  final ({Object? eagerAttrs, Object? lazyAttrs, Object? allowedMethods})
-  _policies;
+  final _Policies _policies;
 
   /// Whether sandbox code may instantiate the class. Host-side only: it
   /// never crosses the wire.
   final bool _init;
 
   /// The policies of each instance the sandbox constructs.
-  final ({Object? eagerAttrs, Object? lazyAttrs, Object? allowedMethods})
-  _instancePolicies;
+  final _Policies _instancePolicies;
 
   final Object? Function(String name, Object? value)? _convert;
+
+  @override
+  HostClass<T> toDart() => dartValue;
 
   @override
   HostClass<T> get dartValue => _wrappedValue(this);
@@ -385,7 +458,7 @@ final class ClassType<T extends Object> extends MontyValue {
     final build = value._construct;
     if (!_init || build == null) {
       throw ExternalException(
-        'TypeError',
+        PythonException.typeError,
         "cannot instantiate host class '${value.name}'",
       );
     }
@@ -393,7 +466,7 @@ final class ClassType<T extends Object> extends MontyValue {
     return ClassInstance(
       build(args, kwargs),
       classType: this,
-      policies: _instancePolicies,
+      policies: _typedPolicies(_instancePolicies),
     );
   }
 
@@ -412,7 +485,7 @@ final class ClassType<T extends Object> extends MontyValue {
   /// An instance method read from the class has no receiver. It is never
   /// called through the class, whose method calls are classmethods only.
   ExternalException _unbound(String name) => ExternalException(
-    'TypeError',
+    PythonException.typeError,
     "unbound method '${value.name}.$name' needs an instance",
   );
 
@@ -432,20 +505,17 @@ final class ClassType<T extends Object> extends MontyValue {
 /// [ClassInstance] registered under its id (upstream returns the object
 /// itself, carried by the wrapper as [value]), and [dartValue] is [value].
 /// `==` and `hashCode` are identity (`host-wrapper-identity-eq`).
-// Divergence: C-9: ClassInstance equality and hashing use identity because Dart wrappers retain host object identity (upstream crates/monty-python/python/pydantic_monty/class_instance.py:162 at 1.3.0)
+// Divergence: C-9: ClassInstance equality and hashing use identity because Dart wrappers retain host object identity (upstream crates/monty-python/python/pydantic_monty/class_instance.py:162 at 1.5.0)
 final class ClassInstance<T extends Object> extends MontyValue {
   /// Exposes [value] as an instance of [classType]. Without [id] a random
   /// one is made.
   ///
-  /// Each policy is upstream's field of the same name: `null` (nothing),
-  /// `'all'` (everything the wrapper deems public) or an [Iterable] of names
-  /// (those exactly), copied here. Any other `String` is an [ArgumentError]
-  /// with upstream's `TypeError` text.
+  /// Each policy uses [ExposurePolicy.allPublic], [ExposurePolicy.named] or
+  /// [ExposurePolicy.none].
   ClassInstance(
     this.value, {
     required this.classType,
-    ({Object? eagerAttrs, Object? lazyAttrs, Object? allowedMethods}) policies =
-        _none,
+    ExposurePolicies policies = const ExposurePolicies(),
     // Public callers outside dart_monty/lib pass this parameter.
     // ignore: never-passed-parameters
     String? id,
@@ -462,8 +532,10 @@ final class ClassInstance<T extends Object> extends MontyValue {
   final String id;
 
   /// What the instance exposes.
-  final ({Object? eagerAttrs, Object? lazyAttrs, Object? allowedMethods})
-  _policies;
+  final _Policies _policies;
+
+  @override
+  T toDart() => dartValue;
 
   @override
   T get dartValue => _wrappedValue(this);
@@ -513,7 +585,7 @@ final class ClassInstance<T extends Object> extends MontyValue {
     // method, since whether the object is callable is the host's answer.
     if (name == '__call__') {
       throw ExternalException(
-        'TypeError',
+        PythonException.typeError,
         "'${classType.value.name}' object is not callable",
       );
     }
@@ -542,7 +614,7 @@ final class ClassInstance<T extends Object> extends MontyValue {
     BoundMethod(_function: final function) => function,
     final _HostMethod m => m,
     final other => throw ExternalException(
-      'TypeError',
+      PythonException.typeError,
       "'${_typeName(other)}' object is not callable",
     ),
   };
@@ -645,7 +717,7 @@ T _wrappedValue<T extends Object>(Object wrapper) =>
     (switch (wrapper) {
           ClassInstance(:final value) => value,
           ClassType(:final value) => value,
-          MontyHostFunction(:final fn) => fn,
+          ExternalFunction(:final fn) => fn,
           _ => wrapper,
         })
         as T;
@@ -684,9 +756,9 @@ extension ClassInstanceInternal<T extends Object> on ClassInstance<T> {
   ) => _callMethod(name, args, kwargs);
 }
 
-/// [MontyHostFunction]'s dispatch members, which the session calls. The
+/// [ExternalFunction]'s dispatch members, which the session calls. The
 /// public show list leaves this extension out.
-extension MontyHostFunctionInternal on MontyHostFunction {
+extension ExternalFunctionInternal on ExternalFunction {
   /// The callback before result conversion.
   FutureOr<Object?> Function(
     List<MontyValue> args,
@@ -780,7 +852,7 @@ abstract class _HostClassMembers<T extends Object> {
 
 /// Leaves callback result conversion to the session writer.
 FutureOr<Object?> callHostFunctionForDispatch(
-  MontyHostFunction function,
+  ExternalFunction function,
   List<MontyValue> args,
   Map<String, MontyValue> kwargs,
 ) => function._callback(args, kwargs);

@@ -337,7 +337,7 @@ int ordinalDay(int year, int month, int day) {
 }
 
 /// Canonical mode or refusal message from [mode].
-/// upstream crates/monty-types/src/file_mode.rs:161 at 1.3.0
+/// upstream crates/monty-types/src/file_mode.rs:161 at 1.5.0
 ({String? canonical, String? error}) parseFileMode(String mode) {
   final seen = <String>[];
   for (final c in mode.runes) {

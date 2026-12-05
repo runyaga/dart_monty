@@ -398,10 +398,7 @@ final class _Feed {
   /// a hold); before an await or the end the worker is still blocked on
   /// the rest, and waits again for them (waits.md). Ids it ran on without
   /// stay owed, and are waited for before the feed ends.
-  pb.ChildEvent? _settleWait(
-    FakeAwait wait,
-    pb.ResumeFutures futures,
-  ) {
+  pb.ChildEvent? _settleWait(FakeAwait wait, pb.ResumeFutures futures) {
     if (_unknownId(_advertised, futures) case final refused?) {
       isOver = true;
 
@@ -457,6 +454,7 @@ final class _Feed {
 
         return _resolveFutures();
       case pb.ExtFunctionResult_Kind.error:
+      case pb.ExtFunctionResult_Kind.moduleFile:
       case pb.ExtFunctionResult_Kind.notFound:
       case pb.ExtFunctionResult_Kind.notHandled:
       case pb.ExtFunctionResult_Kind.notSet:
@@ -540,10 +538,7 @@ final class _Feed {
 
 /// The worker's refusal of a batch [futures] naming an id its wait did not
 /// list as [advertised]; null when every id was listed.
-pb.RaisedException? _unknownId(
-  List<int> advertised,
-  pb.ResumeFutures futures,
-) {
+pb.RaisedException? _unknownId(List<int> advertised, pb.ResumeFutures futures) {
   final unknown = futures.results.firstWhereOrNull(
     (r) => !advertised.contains(r.callId),
   );
@@ -614,9 +609,8 @@ Error _refused(pb.ParentRequest_Kind kind) => switch (kind) {
   _ => _unexpected(kind),
 };
 
-StateError _unexpected(pb.ParentRequest_Kind kind) => StateError(
-  'FakeMontySession: ${kind.name} answers no scripted suspension',
-);
+StateError _unexpected(pb.ParentRequest_Kind kind) =>
+    StateError('FakeMontySession: ${kind.name} answers no scripted suspension');
 
 /// The worker's `Print` for [print].
 pb.Print _printOf(FakePrint print) => pb.Print(
@@ -717,21 +711,19 @@ bool _isFilesystem(String name) => name.startsWith('Path.') || name == 'open';
 
 /// The `TypeError` Python raises awaiting the plain [value]
 /// (await-messages.md).
-pb.RaisedException _notAwaitable(
-  MontyValue value, {
-  required bool gathered,
-}) => pb.RaisedException(
-  excType: 'TypeError',
-  message: gathered
-      ? 'An asyncio.Future, a coroutine or an awaitable is required'
-      : "'${_pythonTypeName(value)}' object can't be awaited",
-);
+pb.RaisedException _notAwaitable(MontyValue value, {required bool gathered}) =>
+    pb.RaisedException(
+      excType: 'TypeError',
+      message: gathered
+          ? 'An asyncio.Future, a coroutine or an awaitable is required'
+          : "'${_pythonTypeName(value)}' object can't be awaited",
+    );
 
 /// The Python type name of [value], as a `TypeError` names it.
 String _pythonTypeName(MontyValue value) =>
-    _typeNames[value.runtimeType] ?? 'object';
+    _pythonTypeNames[value.runtimeType] ?? 'object';
 
-const Map<Type, String> _typeNames = {
+const Map<Type, String> _pythonTypeNames = {
   MontyNone: 'NoneType',
   MontyBool: 'bool',
   MontyInt: 'int',
@@ -752,4 +744,13 @@ const Map<Type, String> _typeNames = {
   MontyTimeDelta: 'timedelta',
   MontyTimeZone: 'timezone',
   MontyEllipsis: 'ellipsis',
+  MontyExceptionValue: 'object',
+  MontyClassProxy: 'object',
+  MontyClassTypeProxy: 'object',
+  MontyStdTypeProxy: 'object',
+  MontyFileHandle: 'object',
+  ClassInstance: 'object',
+  ClassType: 'object',
+  ExternalFunction: 'object',
+  ExternalModule: 'object',
 };

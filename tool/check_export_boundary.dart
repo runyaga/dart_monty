@@ -1918,7 +1918,7 @@ final List<_Control> _controls = [
   _Control(
     'unlisted export',
     _Verdict.golden,
-    '+ checkedContent',
+    '+ fileName',
     {
       'lib/dart_monty.dart': (s) =>
           "${s}export 'src/core/mount/file_content.dart';\n",
@@ -1963,7 +1963,7 @@ final List<_Control> _controls = [
     'constructor removed',
     _Verdict.golden,
     '- MemoryFile.new: constructor(String path, '
-        'Object content, {int permissions = 0x1A4})',
+        'FileContent content, {int permissions = 0x1A4})',
     {
       _memoryFile: (s) => _replaceOnce(
         s,
@@ -1977,7 +1977,7 @@ final List<_Control> _controls = [
     'parameter renamed',
     _Verdict.golden,
     '+ MemoryFile.new: constructor(String path, '
-        'Object content, {int mode = 0x1A4})',
+        'FileContent content, {int mode = 0x1A4})',
     {
       _memoryFile: (s) => _replaceOnce(
         s,
@@ -2013,7 +2013,7 @@ final List<_Control> _controls = [
     'default value changed',
     _Verdict.golden,
     '+ MemoryFile.new: constructor(String path, '
-        'Object content, {int permissions = 0x1ED})',
+        'FileContent content, {int permissions = 0x1ED})',
     {
       _memoryFile: (s) => _replaceOnce(
         s,

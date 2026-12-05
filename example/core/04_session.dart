@@ -18,7 +18,7 @@
 //         kwargs, isOsFunction, position), resume with ExternalReturnValue
 //         and ExternalException, resumeNotHandled, resumeAuto.
 //
-// Docs: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#drive-a-suspended-feed
+// Docs: https://runyaga.github.io/dart_monty/api/suspend-and-resume.html#drive-a-suspended-feed
 // Run: dart run example/core/04_session.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -107,7 +107,10 @@ out
   // Raise FileNotFoundError("no such config") at the suspended load call.
   // Python catches it and the final expression becomes the fallback string.
   final done = await call.resume(
-    const ExternalException('FileNotFoundError', 'no such config'),
+    const ExternalException(
+      PythonException.fileNotFoundError,
+      'no such config',
+    ),
   );
   final output = switch (done) {
     MontyComplete(:final output) => output,
@@ -178,12 +181,12 @@ Future<void> _auto(MontySession session) async {
     externalLookup: {
       // args holds the wrapped positional arguments, and _ ignores the keyword
       // arguments.
-      'double': MontyHostFunction(
+      'double': ExternalFunction(
         'double',
         (args, _) => switch (args) {
           [MontyInt(:final value)] => MontyInt(value * 2),
           _ => throw const ExternalException(
-            'TypeError',
+            PythonException.typeError,
             'double takes one integer',
           ),
         },

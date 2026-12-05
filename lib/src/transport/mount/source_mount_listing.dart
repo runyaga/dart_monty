@@ -71,7 +71,7 @@ Uint8List? _answerListing(
 /// The entries of the overlay come first and are paid for twice over, as
 /// the pinned reader pays for the set that holds their names. The children
 /// of the source follow, and the ones the overlay hides are not listed.
-// Upstream: crates/monty-fs/src/overlay.rs:1121 at 9ccbaffd.
+// Upstream: crates/monty-fs/src/overlay.rs:1120 at 9ccbaffd.
 List<String>? _listedPaths(
   _SourceMount mount,
   String relative,

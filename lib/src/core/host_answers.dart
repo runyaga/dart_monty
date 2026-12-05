@@ -20,13 +20,36 @@ import 'package:dart_monty/src/protocol/monty_error.dart'
 import 'package:dart_monty/src/protocol/monty_snapshot.dart'
     show ExternalException;
 import 'package:dart_monty/src/protocol/proto/monty/v1/monty.pb.dart' as pb;
-import 'package:dart_monty/src/protocol/python_rules.dart' show moduleNameError;
+import 'package:dart_monty/src/protocol/python_exception.g.dart'
+    show PythonException;
+import 'package:dart_monty/src/protocol/python_rules.dart'
+    show decimalLiteral, isValidIdentifier, moduleNameError, pythonRepr;
+import 'package:dart_monty/src/protocol/values/double_text.dart';
 import 'package:dart_monty/src/protocol/values/monty_value.dart';
 import 'package:dart_monty/src/protocol/values/os_call_not_handled_exception.dart';
 import 'package:dart_monty/src/transport/mount/mount_feed_table.dart';
 import 'package:dart_monty/src/transport/telemetry/telemetry_recorder.dart';
 
+part 'host_answers_imports.dart';
 part 'host_answers_mounts.dart';
+part 'host_answers_type_hints.dart';
+
+/// A direct module or a lazily invoked module factory.
+final class ModuleRegistration {
+  /// Registers a module that is read from the live map.
+  const ModuleRegistration.module(ExternalModule module)
+    : _module = module,
+      _factory = null;
+
+  /// Registers a factory whose successful result is cached per session.
+  const ModuleRegistration.factory(
+    FutureOr<ExternalModule> Function() factory,
+  ) : _module = null,
+      _factory = factory;
+
+  final ExternalModule? _module;
+  final FutureOr<ExternalModule> Function()? _factory;
+}
 
 /// Converts a host throw with the protocol's Python exception mapping.
 pb.RaisedException raisedFrom(Object error) => encodeHostException(error);
@@ -135,7 +158,7 @@ OsCallParts osCallParts(
 /// reader, or null for any other arm.
 ///
 /// Throws [FormatException] with upstream's message (monty-proto 1.2.0
-/// `convert/os_call.rs:43-52` and `convert/os_call.rs:194-204`) for the
+/// `convert/os_call.rs:43-52` and `convert/os_call.rs:203-216`) for the
 /// first failure.
 ArenaReader? _checkOsCall(
   pb.OsCall call, {
@@ -147,6 +170,11 @@ ArenaReader? _checkOsCall(
   }
   if (kind == pb.OsCall_Call.importStubs) {
     _checkStubModules(call.importStubs.modules);
+
+    return null;
+  }
+  if (kind == pb.OsCall_Call.getTypeHints) {
+    _checkGetTypeHints(call.getTypeHints);
 
     return null;
   }
@@ -185,7 +213,7 @@ const Map<String, MontyValue> _noKwargs = {};
 /// The modules an `import_stubs` arm asks about, each of them once.
 ///
 /// Upstream refuses a module named twice (monty-proto 1.2.0
-/// `convert/os_call.rs:194-204`): a host runs one factory per name, and a
+/// `convert/os_call.rs:203-216`): a host runs one factory per name, and a
 /// compromised child must not multiply that work.
 void _checkStubModules(List<String> modules) {
   final seen = <String>{};
@@ -196,6 +224,23 @@ void _checkStubModules(List<String> modules) {
         'is asked about twice',
       );
     }
+  }
+}
+
+void _checkGetTypeHints(pb.OsCall_GetTypeHints hints) {
+  switch (hints.whichTarget()) {
+    case pb.OsCall_GetTypeHints_Target.function:
+      return;
+    case pb.OsCall_GetTypeHints_Target.classId:
+      final length = hints.classId.data.length;
+      if (length != 16) {
+        throw FormatException(
+          'invalid value for GetTypeHints.class_id: uuid must be 16 bytes, '
+          'got $length',
+        );
+      }
+    case pb.OsCall_GetTypeHints_Target.notSet:
+      throw const FormatException('missing required field GetTypeHints.target');
   }
 }
 
@@ -297,7 +342,10 @@ final Map<pb.OsCall_Call, OsCallParts Function(pb.OsCall)> _osCalls = {
       _sleep('system.async_sleep', c.asyncSystemSleep.delay),
   pb.OsCall_Call.import: (c) => (
     'import',
-    [MontyString(c.import.module)],
+    [
+      MontyString(c.import.module),
+      MontyList([for (final dir in c.import.searchPath) MontyString(dir)]),
+    ],
     _noKwargs,
   ),
   pb.OsCall_Call.importStubs: (c) => (
@@ -309,6 +357,26 @@ final Map<pb.OsCall_Call, OsCallParts Function(pb.OsCall)> _osCalls = {
     ],
     _noKwargs,
   ),
+  pb.OsCall_Call.getTypeHints: (c) => switch (c.getTypeHints.whichTarget()) {
+    pb.OsCall_GetTypeHints_Target.function => (
+      'typing.get_type_hints',
+      [const MontyString('function'), MontyString(c.getTypeHints.function)],
+      _noKwargs,
+    ),
+    pb.OsCall_GetTypeHints_Target.classId => (
+      'typing.get_type_hints',
+      [
+        const MontyString('class'),
+        MontyString(uuidString(c.getTypeHints.classId.data)),
+      ],
+      _noKwargs,
+    ),
+    pb.OsCall_GetTypeHints_Target.notSet => (
+      'typing.get_type_hints',
+      const [],
+      _noKwargs,
+    ),
+  },
   pb.OsCall_Call.scan: (c) => (
     'Path.scan',
     [_path(c.scan.path)],
@@ -425,7 +493,7 @@ final class HostAnswers {
     // host_objects_test.dart supplies objects. host_answers_test.dart omits.
     // ignore: unnecessary-nullable-parameters, unnecessary-optional-parameters
     HostObjects? objects,
-    List<MountDir>? mount,
+    List<MountDir> mount = const [],
     // host_answers_test.dart _stubHost and proto_session_test.dart inject it.
     // ignore: never-passed-parameters
     List<int>? Function(List<int>)? mountRoute,
@@ -450,7 +518,7 @@ final class HostAnswers {
   final R Function<R>(R Function())? _callbackScope;
 
   /// What names the sandbox leaves undefined resolve to: a host function
-  /// ([MontyHostFunction]), or any other value, converted when the name is
+  /// ([ExternalFunction]), or any other value, converted when the name is
   /// read.
   final Map<String, MontyValue> _externalLookup;
 
@@ -533,7 +601,7 @@ final class HostAnswers {
     if (entry == null) {
       return _resume(call.callId, pb.ExtFunctionResult(notFound: name));
     }
-    if (entry is! MontyHostFunction) {
+    if (entry is! ExternalFunction) {
       // Upstream calls the entry, whatever it is.
       return _resume(
         call.callId,
@@ -567,7 +635,7 @@ final class HostAnswers {
         resumeNameLookup: pb.ResumeNameLookup(undefined: pb.Unit()),
       );
     }
-    if (entry is MontyHostFunction) {
+    if (entry is ExternalFunction) {
       // Renamed to its key, as upstream renames the function it converts,
       // so the call comes back to this entry.
       final arena = pb.Arena(
@@ -594,8 +662,7 @@ final class HostAnswers {
   /// waited here, as `feedRun` waits it. Without, it goes to the handler
   /// like any other call, as a resumed snapshot's does upstream.
   ///
-  /// An `import` is answered from the session's host modules, before the
-  /// mounts and the OS handler see it (upstream's `module_call`).
+  /// Imports and host type hints are answered before mounts and the OS handler.
   ///
   /// Throws [MontyCrashedError] ([protocolError], upstream's `invalid OS
   /// call payload`) for a payload [_checkOsCall] rejects, before anything
@@ -613,8 +680,8 @@ final class HostAnswers {
     final slept = parentSleeps && max != null ? _systemSleep(call, max) : null;
     if (slept != null) return slept;
     final kind = call.whichCall();
-    final module = _moduleAnswer(this, call, kind);
-    if (module != null) return module;
+    final intercepted = _interceptedAnswer(this, call, kind);
+    if (intercepted != null) return intercepted;
     final mounted = _mounts.route?.call(call.writeToBuffer());
     if (mounted != null) {
       // The mount's reply holds Rust strings, so a leading U+FEFF is part
@@ -781,14 +848,15 @@ final class HostAnswers {
 ///
 /// The mapping is the host's own and is read live, as upstream reads
 /// `external_modules`: an entry added, replaced or removed after the
-/// session opened is seen by the next import or call. An entry is a module
-/// itself, or a factory: a zero-argument function returning one, either
-/// synchronously or through a future.
+/// session opened is seen by the next import or call. Valid entries are
+/// [ModuleRegistration] values. This raw boundary keeps invalid protocol
+/// entries representable.
 ///
 /// A factory runs once per session: its result is cached and serves every
 /// later import, call and resume. A factory that fails is not cached, so
 /// the next use runs it again. A direct entry is never cached: the mapping
-/// is read live, and a replaced entry is seen by the next request.
+/// is read live, and a replaced direct registration is seen by the next
+/// request.
 final class HostModules {
   /// Creates the modules of [externalModules]: the very map, not a copy.
   HostModules({required this.externalModules});
@@ -819,36 +887,31 @@ final class HostModules {
   ///
   /// The name is checked when it is reached, as upstream's `check_entry`
   /// checks it: a name that is not an identifier, or one the sandbox
-  /// provides itself, cannot name a host module. An entry that is neither
-  /// a module nor a factory is refused when it is reached, too.
+  /// provides itself, cannot name a host module.
   _ModuleResolution _resolve(String name) {
     final cached = _factoryResults[name];
     if (cached != null) return _ResolvedModule(cached);
-    final Object? entry;
-    try {
-      entry = externalModules[name];
-      // A name the mapping does not hold is absent; a name it holds with no
-      // value is an entry the host must fix, not a missing module.
-      if (entry == null && !externalModules.containsKey(name)) {
-        return const _MissingModule();
-      }
-    } on Object catch (error) {
-      return _RefusedModule(raisedFrom(error));
-    }
+    final lookup = _lookupEntry(externalModules, name);
+    if (lookup case final _SettledModule resolution) return resolution;
+    final entry = lookup;
     final nameError = moduleNameError(name);
     if (nameError != null) {
       return _RefusedModule(
         raisedException('ValueError', nameError, const {}),
       );
     }
-    if (entry == null) return _RefusedModule(_invalidEntry(name, entry));
-    if (entry is ExternalModule) return _ResolvedModule(entry);
-    // Divergence: E-14: Module factories require zero-argument functions because callable Dart objects need an explicit call tear-off (upstream crates/monty-python/src/external.rs:670 at 1.3.0)
-    if (entry is! Object? Function()) {
+    if (entry is! ModuleRegistration) {
       return _RefusedModule(_invalidEntry(name, entry));
     }
-
-    return _stage(name, entry);
+    return switch (entry) {
+      ModuleRegistration(_module: final ExternalModule module) =>
+        _ResolvedModule(module),
+      ModuleRegistration(
+        _factory: final FutureOr<ExternalModule> Function() factory,
+      ) =>
+        _stage(name, factory),
+      _ => _RefusedModule(_invalidEntry(name, entry)),
+    };
   }
 
   /// The module [name] names, awaiting a factory's future: the module
@@ -868,20 +931,21 @@ final class HostModules {
     };
   }
 
-  /// The module [name] holds once [result] is installed: the result
-  /// itself, cached for the rest of the session.
+  /// This installs [result] for [name] and caches it for the rest of the
+  /// session.
   ///
   /// A result that is not an [ExternalModule] is refused, with a
   /// `TypeError` naming the factory and the type it returned, as upstream's
   /// `install_module` raises. Nothing is cached then, and the next request
-  /// runs the factory again. The module's attributes are not read here: a
-  /// module the sandbox cannot hold is installed all the same.
+  /// runs the factory again. This check guards raw protocol entries only.
+  /// Typed registrations cannot return another value. The module's attributes
+  /// are not read here, so a module the sandbox cannot hold is installed.
   ExternalModule _installResult(String name, Object? result) {
     if (result is! ExternalModule) {
       throw ExternalException(
-        'TypeError',
+        PythonException.typeError,
         "external_modules['$name']() returned ${_resultTypeName(result)}, "
-            'not an ExternalModule',
+        'not an ExternalModule',
       );
     }
     _factoryResults[name] = result;
@@ -915,7 +979,7 @@ final class HostModules {
     } on Object catch (error) {
       return _RefusedModule(_factoryError(error));
     }
-    // Divergence: E-15: Module factory futures are awaited because the Dart driver is asynchronous (upstream crates/monty-python/src/external.rs:743 at 1.3.0)
+    // Divergence: E-15: Module factory futures are awaited because the Dart driver is asynchronous (upstream crates/monty-python/src/external.rs:770 at 1.5.0)
     if (result is Future<Object?>) return _PendingModule(result);
 
     return _install(name, result);
@@ -978,29 +1042,33 @@ final class _RefusedModule extends _SettledModule {
   final pb.RaisedException _error;
 }
 
-/// The error an entry that is neither a module nor a factory answers with:
-/// a `TypeError`, as upstream's `check_entry` raises.
+/// The error an invalid internal map entry answers with, as upstream's
+/// `check_entry` raises.
 pb.RaisedException _invalidEntry(String name, Object? entry) => raisedException(
   'TypeError',
-  "external_modules['$name'] must be an ExternalModule or a callable "
-      'returning one, not ${_entryTypeName(entry)}',
+  "external_modules['$name'] must be a ModuleRegistration, "
+      'not ${_entryTypeName(entry)}',
   const {},
 );
 
-/// How the entry [entry] is named in the refusal upstream's `check_entry`
-/// makes: a class is named as one, a function that takes arguments as
-/// one, and any other value by its Dart type.
-// Divergence: E-16: Invalid module entries name Dart types because Python type objects are unavailable (upstream crates/monty-python/src/external.rs:672 at 1.3.0)
-String _entryTypeName(Object? entry) => switch (entry) {
-  null => 'Null',
-  final Type type => 'the class $type',
-  final Function _ => 'a function taking arguments',
-  _ => '${entry.runtimeType}',
-};
+/// How an invalid entry is named in the refusal from `check_entry`.
+// Divergence: E-16: Invalid module entries name Dart types because Python type objects are unavailable (upstream crates/monty-python/src/external.rs:699 at 1.5.0)
+String _entryTypeName(Object? entry) {
+  if (entry == null) return 'Null';
+  if (entry is Type) return 'the class $entry';
+  if (entry is Function) return _functionEntryTypeName(entry);
+
+  return '${entry.runtimeType}';
+}
+
+String _functionEntryTypeName(Function function) =>
+    (function is Object? Function())
+    ? 'a zero-argument function'
+    : 'a function taking arguments';
 
 /// The Dart type of the result [result] a factory returned, as the refusal
 /// upstream's `install_module` makes names it.
-// Divergence: E-16: Invalid factory results name Dart types because Python type objects are unavailable (upstream crates/monty-python/src/external.rs:216 at 1.3.0)
+// Divergence: E-16: Invalid factory results name Dart types because Python type objects are unavailable (upstream crates/monty-python/src/external.rs:242 at 1.5.0)
 String _resultTypeName(Object? result) =>
     result == null ? 'Null' : '${result.runtimeType}';
 
@@ -1010,7 +1078,7 @@ String _resultTypeName(Object? result) =>
 /// upstream's constructor raises: a `ValueError` for an attribute key it
 /// refuses, a `TypeError` for a key that is not a string. Any other
 /// failure keeps its own type, as [raisedFrom] converts it.
-// Divergence: E-17: Factory failures use host error conversion because exceptions originate in Dart (upstream crates/monty-python/src/external.rs:202 at 1.3.0)
+// Divergence: E-17: Factory failures use host error conversion because exceptions originate in Dart (upstream crates/monty-python/src/external.rs:228 at 1.5.0)
 pb.RaisedException _factoryError(Object error) {
   try {
     if (error is ArgumentError) {
@@ -1042,7 +1110,7 @@ Future<pb.ParentRequest> _functionCall(
   HostAnswers host,
   pb.FunctionCall call,
   ArenaReader reader,
-  MontyHostFunction entry,
+  ExternalFunction entry,
 ) {
   final rawFn = entry.callback;
   // Building the argument values is inside the guarded body too: a value
@@ -1072,20 +1140,7 @@ Future<pb.ParentRequest> _functionCall(
   );
 }
 
-/// Answers the `import` OS call [call] from the session's host modules, as
-/// upstream's `import_module` does (monty-python 1.2.0 `src/external.rs`).
-///
-/// The name the call carries is looked up in the session's map, read live,
-/// and only a direct entry is resolved: a nested module is part of the
-/// module value the import binds, as upstream's `resolve_module` resolves
-/// the top-level name alone. An entry that is a factory is run, and its
-/// result is cached for the rest of the session.
-///
-/// A name the map does not hold is not found, which raises
-/// `ModuleNotFoundError` in the sandbox. A name that cannot name a host
-/// module raises `ValueError`, and an attribute the sandbox cannot hold
-/// raises `TypeError`. Both are answered as errors, and no failure of the
-/// mapping escapes the answer.
+/// Answers host modules before searching candidate files.
 Future<pb.ParentRequest> _import(HostAnswers host, pb.OsCall call) async {
   final callId = call.callId;
   final name = call.import.module;
@@ -1101,10 +1156,7 @@ Future<pb.ParentRequest> _import(HostAnswers host, pb.OsCall call) async {
       name,
       module,
     ),
-    _MissingModule() => _resume(
-      callId,
-      pb.ExtFunctionResult(notFound: 'import'),
-    ),
+    _MissingModule() => _findImportFile(host, callId, call.import),
     _RefusedModule(_error: final error) => _resume(
       callId,
       pb.ExtFunctionResult(error: error),
@@ -1178,7 +1230,7 @@ _stagedFutures(HostModules modules, List<String> names) {
         // The future is observed, so the failure of one that is abandoned
         // is not an unhandled error; the future itself is kept, for the
         // batch to await.
-        // Divergence: Abandoned module factory futures are observed instead of closed because Dart futures have no close protocol (upstream crates/monty-python/src/external.rs:337 at 1.3.0)
+        // Divergence: Abandoned module factory futures are observed instead of closed because Dart futures have no close protocol (upstream crates/monty-python/src/external.rs:363 at 1.5.0)
         future.ignore();
         staged.add((name, future));
       case _RefusedModule(_error: final error):
@@ -1302,7 +1354,7 @@ void _collectModuleStubs(
     MontyString(path),
     source == null ? const MontyNone() : MontyString(source),
   ));
-  for (final entry in module.publicAttrs.entries) {
+  for (final entry in module.copyPublicAttrs().entries) {
     final value = entry.value;
     if (value is ExternalModule) {
       _collectModuleStubs('$path.${entry.key}', value, pairs);
@@ -1310,18 +1362,15 @@ void _collectModuleStubs(
   }
 }
 
-/// The answer to the module OS call [call], when [kind] names one. Null
-/// when the call is not a module call.
-///
-/// An `import` and an `import_stubs` are answered from the session's host
-/// modules, before the mounts and the OS handler see them.
-Future<pb.ParentRequest>? _moduleAnswer(
+/// Answers imports and host type hints before mounts and the OS handler.
+Future<pb.ParentRequest>? _interceptedAnswer(
   HostAnswers host,
   pb.OsCall call,
   pb.OsCall_Call kind,
 ) => switch (kind) {
   pb.OsCall_Call.import => _import(host, call),
   pb.OsCall_Call.importStubs => _importStubs(host, call),
+  pb.OsCall_Call.getTypeHints => _typeHints(host, call),
   _ => null,
 };
 
@@ -1475,7 +1524,7 @@ Future<pb.ParentRequest> _moduleLeaf(
     return _resume(call.callId, pb.ExtFunctionResult(notFound: name));
   }
   final entry = attrs[leaf];
-  if (entry is! MontyHostFunction) {
+  if (entry is! ExternalFunction) {
     // Upstream calls the attribute, whatever it is.
     return _resume(
       call.callId,
@@ -1783,25 +1832,59 @@ Future<Object?> _undeclined(Future<Object?> answer) async {
 /// calls the entry itself, so the name is the host type's, as upstream's
 /// Python host object would have it (a `datetime.date`, a
 /// `PurePosixPath`, the wrapper classes), not the sandbox's.
-String _typeName(MontyValue entry) => switch (entry) {
-  ClassInstance() => 'ClassInstance',
-  ClassType() => 'ClassType',
+String _typeName(MontyValue entry) {
+  if (entry case ClassInstance()) return 'ClassInstance';
+  if (entry case ClassType()) return 'ClassType';
   // CPython names an exception class without its module; re.PatternError
   // is an alias of the class named `error`.
-  MontyExceptionValue(excType: 're.PatternError') => 'error',
-  MontyExceptionValue(:final excType) => excType.substring(
-    excType.lastIndexOf('.') + 1,
-  ),
-  MontyNamedTuple(:final typeName) => typeName,
-  _ => _hostTypeNames[entry.runtimeType] ?? 'object',
+  if (entry case MontyExceptionValue(excType: 're.PatternError')) {
+    return 'error';
+  }
+  if (entry case MontyExceptionValue(:final excType)) {
+    return excType.substring(excType.lastIndexOf('.') + 1);
+  }
+  if (entry case MontyNamedTuple(:final typeName)) return typeName;
+  return _hostTypeNames[entry.runtimeType] ?? 'object';
+}
+
+/// The host type each plain [MontyValue] stands for, by CPython name.
+const Map<Type, String> _hostTypeNames = {
+  MontyNone: 'NoneType',
+  MontyBool: 'bool',
+  MontyInt: 'int',
+  MontyBigInt: 'int',
+  MontyFloat: 'float',
+  MontyDecimal: 'decimal.Decimal',
+  MontyString: 'str',
+  MontyBytes: 'bytes',
+  MontyList: 'list',
+  MontyTuple: 'tuple',
+  MontyDict: 'dict',
+  MontySet: 'set',
+  MontyFrozenSet: 'frozenset',
+  MontyPath: 'PurePosixPath',
+  MontyDate: 'datetime.date',
+  MontyDateTime: 'datetime.datetime',
+  MontyTime: 'datetime.time',
+  MontyTimeDelta: 'datetime.timedelta',
+  MontyTimeZone: 'datetime.timezone',
+  MontyEllipsis: 'ellipsis',
+  MontyNotImplemented: 'NotImplementedType',
+  MontyComplex: 'complex',
+  MontyFileHandle: 'pydantic_monty.MontyFileHandle',
+  MontyClassProxy: 'pydantic_monty.MontyClassProxy',
+  MontyClassTypeProxy: 'pydantic_monty.MontyClassTypeProxy',
+  MontyStdTypeProxy: 'pydantic_monty.MontyStdTypeProxy',
+  ExternalModule: 'pydantic_monty.ExternalModule',
+  ExternalFunction: 'object',
 };
 
 /// Returns TypeError for a host value that is not callable.
-// Divergence: C-7: A builtin type called by lookup name raises TypeError because Dart cannot execute Python builtins on the host (upstream crates/monty-proto/src/python/decode.rs:138 at 1.3.0)
+// Divergence: C-7: A builtin type called by lookup name raises TypeError because Dart cannot execute Python builtins on the host (upstream crates/monty-proto/src/python/decode.rs:138 at 1.5.0)
 pb.RaisedException _notCallable(MontyValue entry) => raisedException(
   'TypeError',
   switch (entry) {
-    MontyStdTypeProxy(kind: 'type', :final name) =>
+    MontyStdTypeProxy(kind: .type, :final name) =>
       "builtin type '$name' cannot be called from externalLookup by name; "
           'read the name first',
     _ => "'${_typeName(entry)}' object is not callable",
@@ -1815,7 +1898,7 @@ pb.RaisedException _notCallable(MontyValue entry) => raisedException(
 /// The name is the type of the value's Python counterpart, read from the
 /// value's own type and not from a conversion of it, so a value the
 /// conversion refuses still names its type.
-// Divergence: E-13: Non-callable module leaves use counterpart or Dart type names because host values are Dart objects (upstream crates/monty-python/src/external.rs:144 at 1.3.0)
+// Divergence: E-13: Non-callable module leaves use counterpart or Dart type names because host values are Dart objects (upstream crates/monty-python/src/external.rs:149 at 1.5.0)
 pb.RaisedException _notCallableValue(Object? entry) => raisedException(
   'TypeError',
   "'${_rawTypeName(entry)}' object is not callable",
@@ -1850,38 +1933,6 @@ const Map<Type, String> _dartTypeNames = {
   double: 'float',
   String: 'str',
   DateTime: 'datetime.datetime',
-};
-
-/// The host type each plain [MontyValue] stands for, by CPython name.
-const Map<Type, String> _hostTypeNames = {
-  MontyNone: 'NoneType',
-  MontyBool: 'bool',
-  MontyInt: 'int',
-  MontyBigInt: 'int',
-  MontyFloat: 'float',
-  MontyDecimal: 'decimal.Decimal',
-  MontyString: 'str',
-  MontyBytes: 'bytes',
-  MontyList: 'list',
-  MontyTuple: 'tuple',
-  MontyDict: 'dict',
-  MontySet: 'set',
-  MontyFrozenSet: 'frozenset',
-  MontyPath: 'PurePosixPath',
-  MontyDate: 'datetime.date',
-  MontyDateTime: 'datetime.datetime',
-  MontyTime: 'datetime.time',
-  MontyTimeDelta: 'datetime.timedelta',
-  MontyTimeZone: 'datetime.timezone',
-  MontyEllipsis: 'ellipsis',
-  MontyNotImplemented: 'NotImplementedType',
-  MontyComplex: 'complex',
-  // Values that decode upstream to the binding's own proxy classes.
-  MontyFileHandle: 'pydantic_monty.MontyFileHandle',
-  MontyClassProxy: 'pydantic_monty.MontyClassProxy',
-  MontyClassTypeProxy: 'pydantic_monty.MontyClassTypeProxy',
-  MontyStdTypeProxy: 'pydantic_monty.MontyStdTypeProxy',
-  ExternalModule: 'pydantic_monty.ExternalModule',
 };
 
 /// `ResumeCall` declining [callId]'s OS call.
@@ -1961,3 +2012,18 @@ R _invoke4<R, A, B, C, D>(
   C c,
   D d,
 ) => _invoke(host, () => body(a, b, c, d));
+
+/// The entry [modules] holds for [name], [_MissingModule] when it holds
+/// none, or the refusal raised while reading the map.
+Object? _lookupEntry(Map<String, Object?> modules, String name) {
+  try {
+    final entry = modules[name];
+    // A name the mapping does not hold is absent; a name it holds with no
+    // value is an entry the host must fix, not a missing module.
+    return entry == null && !modules.containsKey(name)
+        ? const _MissingModule()
+        : entry;
+  } on Object catch (error) {
+    return _RefusedModule(raisedFrom(error));
+  }
+}

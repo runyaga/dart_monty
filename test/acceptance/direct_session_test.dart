@@ -53,25 +53,26 @@ void main() {
         expect(await sibling.feedRun('42'), const MontyInt(42));
       });
 
-      for (final mode in ['sync', 'async', 'invalid']) {
+      for (final mode in ['sync', 'async']) {
         test(
           'module factories retry failure and cache per session $mode',
           () async {
             var calls = 0;
-            Object? factory() {
+            FutureOr<ExternalModule> factory() {
               calls++;
               if (calls == 1) {
                 if (mode == 'async') {
-                  return Future<Object?>.error(StateError('failure'));
+                  return Future<ExternalModule>.error(StateError('failure'));
                 }
-                if (mode == 'invalid') return 7;
                 throw StateError('failure');
               }
               final module = ExternalModule({'value': calls});
               return mode == 'async' ? Future.value(module) : module;
             }
 
-            final modules = <String, Object?>{'app': factory};
+            final modules = <String, ModuleRegistration>{
+              'app': .factory(factory),
+            };
             final first = await pool.checkout(
               limits: _limits,
               externalModules: modules,
@@ -91,11 +92,11 @@ void main() {
             );
             addTearDown(second.close);
             expect(await second.feedRun(source), const MontyInt(3));
-            modules['app'] = () => throw StateError('cache lost');
+            modules['app'] = .factory(() => throw StateError('cache lost'));
             expect(await first.feedRun(source), const MontyInt(2));
             expect(calls, 3);
             await first.close();
-            modules['app'] = factory;
+            modules['app'] = .factory(factory);
             final reused = await pool.checkout(
               limits: _limits,
               externalModules: modules,
@@ -107,8 +108,8 @@ void main() {
       }
 
       test('direct module entries reflect changes between feeds', () async {
-        final modules = <String, Object?>{
-          'app': ExternalModule({'value': 1}),
+        final modules = <String, ModuleRegistration>{
+          'app': .module(ExternalModule({'value': 1})),
         };
         final session = await pool.checkout(
           limits: _limits,
@@ -116,7 +117,7 @@ void main() {
         );
         addTearDown(session.close);
         await session.feedRun('from app import value as old');
-        modules['app'] = ExternalModule({'value': 42});
+        modules['app'] = .module(ExternalModule({'value': 42}));
         expect(
           await session.feedRun('import app\napp.value'),
           const MontyInt(42),
@@ -127,7 +128,7 @@ void main() {
           session.feedRun('import app'),
           throwsA(isA<MontyRuntimeError>()),
         );
-        modules['fresh'] = ExternalModule({'value': 7});
+        modules['fresh'] = .module(ExternalModule({'value': 7}));
         expect(
           await session.feedRun('from fresh import value\nvalue + old'),
           const MontyInt(8),
@@ -139,10 +140,10 @@ void main() {
         final session = await pool.checkout(
           limits: _limits,
           externalModules: {
-            'app': () {
+            'app': .factory(() {
               calls++;
               return ExternalModule({'bad': Object(), 'value': 42});
-            },
+            }),
           },
         );
         addTearDown(session.close);
@@ -156,6 +157,28 @@ void main() {
         );
         expect(calls, 1);
         expect(await session.feedRun('42'), const MontyInt(42));
+      });
+
+      test('factory result outside its declared type is rejected', () async {
+        final session = await pool.checkout(
+          limits: _limits,
+          externalModules: {
+            'app': const ModuleRegistration.factory(_invalidFactoryResult),
+          },
+        );
+        addTearDown(session.close);
+        await expectLater(
+          session.feedRun('import app'),
+          throwsA(
+            isA<MontyRuntimeError>().having(
+              (error) => error.exception.message,
+              'message',
+              contains(
+                "int' is not a subtype of type 'ExternalModule' in type cast",
+              ),
+            ),
+          ),
+        );
       });
 
       test('host dataclass stays live across feeds', () async {
@@ -175,14 +198,16 @@ void main() {
         final instance = ClassInstance(
           user,
           classType: ClassType(type),
-          policies: (eagerAttrs: 'all', lazyAttrs: null, allowedMethods: null),
+          policies: const ExposurePolicies(
+            eagerAttrs: ExposurePolicy.allPublic(),
+          ),
         );
         final session = await pool.checkout(limits: _limits);
         addTearDown(session.close);
         await session.feedRun(
           'user = make_user()',
           externalLookup: {
-            'make_user': MontyHostFunction('make_user', (_, _) => instance),
+            'make_user': ExternalFunction('make_user', (_, _) => instance),
           },
         );
         expect(await session.feedRun('user.name'), const MontyString('alice'));
@@ -199,10 +224,12 @@ void main() {
       test('cwd and OS callbacks are supplied on direct feeds', () async {
         final session = await pool.checkout(
           limits: _limits,
-          osPolicy: const OsPolicy(sleep: 'call_host'),
+          osPolicy: const OsPolicy(sleep: .callHost),
         );
         addTearDown(session.close);
-        final files = OSAccess(files: [MemoryFile('/work/seed', 'value')]);
+        final files = OSAccess(
+          files: [MemoryFile('/work/seed', const TextFileContent('value'))],
+        );
         expect(
           await session.feedRun(
             'from pathlib import Path\n'
@@ -232,6 +259,10 @@ void main() {
     }, tags: backend == MontyBackend.ffiWasm ? ['wasm-host'] : null);
   }
 }
+
+Future<ExternalModule> _invalidFactoryResult() => Future<ExternalModule>.value(
+  Function.apply(() => 42, const []) as ExternalModule,
+);
 
 final class _User {
   const _User(this.name, this.age);

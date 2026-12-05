@@ -27,21 +27,28 @@ library;
 // src/ stays internal until it is listed here.
 
 export 'src/core/collect_streams.dart' show CollectStreams, CollectString;
-export 'src/core/host_answers.dart' show OsHandler, coroutine;
+export 'src/core/diagnostic_format.dart' show DiagnosticFormat;
+export 'src/core/host_answers.dart'
+    show ModuleRegistration, OsHandler, coroutine;
 export 'src/core/monty.dart' show Monty;
 export 'src/core/monty_session.dart' show MontySession;
 export 'src/core/mount/abstract_file.dart' show AbstractFile;
 export 'src/core/mount/directory_source.dart' show DirectorySource;
+export 'src/core/mount/file_content.dart'
+    show BytesFileContent, FileContent, TextFileContent;
 export 'src/core/mount/memory_file.dart' show MemoryFile;
 export 'src/core/mount/mount_dir.dart' show MountDir;
-export 'src/core/mount/os_access.dart' show OSAccess;
+export 'src/core/mount/mount_mode.dart' show MountMode;
+export 'src/core/mount/os_access.dart' show OSAccess, maxTotalFileBytesDefault;
 export 'src/core/mount/stat_result.dart' show StatResult;
 export 'src/core/os_policy.dart'
     show
         DateTimePolicy,
         OsPolicy,
+        ProcessTimeMode,
         RandomSeed,
         RandomStartPolicy,
+        SleepMode,
         TimeZonePolicy,
         uncappedSleep;
 export 'src/core/proto_session.dart' show PrintCallback;
@@ -49,14 +56,17 @@ export 'src/core/reentrant_pool_exhausted_error.dart'
     show ReentrantPoolExhaustedError;
 export 'src/core/resource_limits.dart' show ResourceLimits;
 
+export 'src/protocol/duration_conversion_exception.dart'
+    show DurationConversionException;
 export 'src/protocol/host_objects.dart'
-    show ClassInstance, ClassType, HostClass;
+    show ClassInstance, ClassType, ExposurePolicies, ExposurePolicy, HostClass;
 export 'src/protocol/interpreter_close_receipt.dart'
     show InterpreterCloseReceipt;
 export 'src/protocol/monty_backend.dart'
     show Isolation, MontyBackend, MontyBackendException;
 export 'src/protocol/monty_error.dart'
     show
+        ExceptionDisplayFormat,
         Frame,
         MontyCrashedError,
         MontyError,
@@ -78,11 +88,15 @@ export 'src/protocol/monty_snapshot.dart'
         SourceRange,
         SuspendedSnapshot;
 export 'src/protocol/mount/directory_tree.dart' show DirectoryTree;
-
+export 'src/protocol/native_mount_unavailable_exception.dart'
+    show NativeMountUnavailableException;
+export 'src/protocol/python_exception.g.dart' show PythonException;
 export 'src/protocol/transport_feature_not_yet_supported_exception.dart'
     show TransportFeatureNotYetSupportedException;
 export 'src/protocol/values/monty_value.dart'
     show
+        BuiltinKind,
+        ExternalFunction,
         ExternalModule,
         MontyBigInt,
         MontyBool,
@@ -99,7 +113,6 @@ export 'src/protocol/values/monty_value.dart'
         MontyFileHandle,
         MontyFloat,
         MontyFrozenSet,
-        MontyHostFunction,
         MontyInt,
         MontyList,
         MontyNamedTuple,
@@ -116,7 +129,6 @@ export 'src/protocol/values/monty_value.dart'
         MontyValue;
 export 'src/protocol/values/os_call_not_handled_exception.dart'
     show OsCallNotHandledException;
-
 export 'src/transport/telemetry/telemetry.dart'
     show
         MontyMetric,

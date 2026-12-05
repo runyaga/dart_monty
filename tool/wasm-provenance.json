@@ -3,9 +3,9 @@
   "_worker_source_sha256_comment": "sha256 over every file under native/worker/ (target/ and deny.toml excluded), native/rust-toolchain.toml, tool/build_worker_wasm.sh, tool/rust_remap.sh and tool/zip_epoch.py -- the INPUTS to lib/assets/dart_monty_worker.wasm. Updated by tool/prebuild.sh.",
   "assets": {
     "dart_monty_worker.wasm": {
-      "bytes": 18112454,
-      "sha256": "e3d14611d09200435bf73cafd22529a28d6399d2669917b4db818752896395ed"
+      "bytes": 18511729,
+      "sha256": "207865cbd62b6c30e1b535ff9e4c379bf09ad65a2ded9e00923451fbb833c025"
     }
   },
-  "worker_source_sha256": "12431c9d0cd9ad1578c582cb514522d8933840209a2e97a4de381aba6f296bcd"
+  "worker_source_sha256": "a113cb85a2b2f8c12c1ac76d1a3424dc57c7724959917d43fcaf1a8465a39bf4"
 }

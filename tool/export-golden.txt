@@ -10,19 +10,28 @@
 
 [dart_monty.dart]
 AbstractFile
+BuiltinKind
+BytesFileContent
 ClassInstance
 ClassType
 CollectStreams
 CollectString
 DateTimePolicy
+DiagnosticFormat
 DirectorySource
 DirectoryTree
+DurationConversionException
+ExceptionDisplayFormat
+ExposurePolicies
+ExposurePolicy
 ExternalException
+ExternalFunction
 ExternalFuture
 ExternalModule
 ExternalResult
 ExternalReturnValue
 ExternalSettledResult
+FileContent
 Frame
 FunctionSnapshot
 FutureSnapshot
@@ -30,6 +39,7 @@ HostClass
 InterpreterCloseReceipt
 Isolation
 MemoryFile
+ModuleRegistration
 Monty
 MontyBackend
 MontyBackendException
@@ -51,7 +61,6 @@ MontyExceptionValue
 MontyFileHandle
 MontyFloat
 MontyFrozenSet
-MontyHostFunction
 MontyInt
 MontyList
 MontyMetric
@@ -74,23 +83,30 @@ MontyTuple
 MontyTypingError
 MontyValue
 MountDir
+MountMode
 NameLookupSnapshot
+NativeMountUnavailableException
 OSAccess
 OsCallNotHandledException
 OsHandler
 OsPolicy
 PrintCallback
+ProcessTimeMode
+PythonException
 RandomSeed
 RandomStartPolicy
 ReentrantPoolExhaustedError
 ResourceLimits
+SleepMode
 SourceRange
 StatResult
 SuspendedSnapshot
+TextFileContent
 TimeZonePolicy
 TransportFeatureNotYetSupportedException
 coroutine
 instrumentTelemetry
+maxTotalFileBytesDefault
 runMontyWorkerIfChild
 runWithSessionTelemetry
 uncappedSleep
@@ -106,24 +122,44 @@ MontySession
 MontySnapshot
 MontyValue
 MountDir
+MountMode
 OsHandler
 PrintCallback
 
 [unsafe_callback_file.dart]
 AbstractFile
+BytesFileContent
 CallbackFile
+FileContent
+TextFileContent
 
 [members: src/core/collect_streams.dart]
 final class CollectStreams
   CollectStreams.call: method(String stream, String text) -> void
   CollectStreams.new: constructor({int? maxBytes = _defaultMaxPrintCollectBytes (10485760)})
   CollectStreams.output: getter -> List<(String, String)>
+  CollectStreams.snapshotOutput: method() -> List<(String, String)>
   CollectStreams.toString: method() -> String
 final class CollectString
   CollectString.call: method(String stream, String text) -> void
   CollectString.new: constructor({int? maxBytes = _defaultMaxPrintCollectBytes (10485760)})
   CollectString.output: getter -> String
+  CollectString.snapshotOutput: method() -> String
   CollectString.toString: method() -> String
+
+[members: src/core/diagnostic_format.dart]
+enum DiagnosticFormat
+  DiagnosticFormat.azure: static const enum value #2 DiagnosticFormat
+  DiagnosticFormat.concise: static const enum value #1 DiagnosticFormat
+  DiagnosticFormat.full: static const enum value #0 DiagnosticFormat
+  DiagnosticFormat.github: static const enum value #8 DiagnosticFormat
+  DiagnosticFormat.gitlab: static const enum value #7 DiagnosticFormat
+  DiagnosticFormat.json: static const enum value #3 DiagnosticFormat
+  DiagnosticFormat.jsonLines: static const enum value #4 DiagnosticFormat
+  DiagnosticFormat.pylint: static const enum value #6 DiagnosticFormat
+  DiagnosticFormat.rdjson: static const enum value #5 DiagnosticFormat
+  DiagnosticFormat.values: static const field List<DiagnosticFormat>
+  DiagnosticFormat.wireName: getter -> String
 
 [members: src/core/fake_answers.dart]
 typedef FakeAnswer = ({ExternalResult? answer, int? batch, int? callId})
@@ -131,12 +167,12 @@ typedef FakeAnswer = ({ExternalResult? answer, int? batch, int? callId})
 [members: src/core/fake_monty_session.dart]
 final class FakeMontySession extends _FakeScripting with _FakeLifecycle implements MontySession
   FakeMontySession.dump: method() -> Future<Uint8List@dart:typed_data>
-  FakeMontySession.feedRun: method(String code, {Map<String, MontyValue>? inputs, Map<String, MontyValue>? externalLookup, PrintCallback? printCallback, List<MountDir>? mount, String? cwd, OsHandler? os, bool skipTypeCheck = false}) -> Future<MontyValue>
-  FakeMontySession.feedStart: method(String code, {Map<String, MontyValue>? inputs, Map<String, MontyValue>? externalLookup, PrintCallback? printCallback, List<MountDir>? mount, String? cwd, OsHandler? os, bool skipTypeCheck = false}) -> Future<MontySnapshot>
+  FakeMontySession.feedRun: method(String code, {Map<String, MontyValue> inputs = const {}, Map<String, MontyValue> externalLookup = const {}, PrintCallback? printCallback, List<MountDir> mount = const [], String? cwd, OsHandler? os, bool skipTypeCheck = false}) -> Future<MontyValue>
+  FakeMontySession.feedStart: method(String code, {Map<String, MontyValue> inputs = const {}, Map<String, MontyValue> externalLookup = const {}, PrintCallback? printCallback, List<MountDir> mount = const [], String? cwd, OsHandler? os, bool skipTypeCheck = false}) -> Future<MontySnapshot>
   FakeMontySession.installDependencies: method(List<String> requirements) -> Future<void>
   FakeMontySession.isClosed: getter -> bool
   FakeMontySession.loadSession: method(Uint8List@dart:typed_data state) -> Future<void>
-  FakeMontySession.loadSnapshot: method(Uint8List@dart:typed_data state, {List<MountDir>? mount, Map<String, MontyValue>? externalLookup, PrintCallback? printCallback, OsHandler? os}) -> Future<MontySnapshot>
+  FakeMontySession.loadSnapshot: method(Uint8List@dart:typed_data state, {List<MountDir> mount = const [], Map<String, MontyValue> externalLookup = const {}, PrintCallback? printCallback, OsHandler? os}) -> Future<MontySnapshot>
   FakeMontySession.new: factory constructor()
   FakeMontySession.workerPid: getter -> int?
 mixin _FakeLifecycle implements MontySession
@@ -147,6 +183,8 @@ mixin _FakeLifecycle implements MontySession
 abstract class _FakeScripting
   _FakeScripting.answers: getter -> List<FakeAnswer>
   _FakeScripting.feeds: getter -> List<String>
+  _FakeScripting.snapshotAnswers: method() -> List<FakeAnswer>
+  _FakeScripting.snapshotFeeds: method() -> List<String>
   _FakeScripting.willAwait: method(List<int> callIds, {bool gathered = false}) -> void
   _FakeScripting.willCall: method(String name, {List<MontyValue> args = const [], Map<String, MontyValue> kwargs = const {}, bool allowEagerAwait = false}) -> int
   _FakeScripting.willCallOs: method(String name, {List<MontyValue> args = const [], Map<String, MontyValue> kwargs = const {}, bool allowEagerAwait = false}) -> int
@@ -159,29 +197,32 @@ abstract class _FakeScripting
   _FakeScripting.willReturn: method(MontyValue value) -> void
 
 [members: src/core/host_answers.dart]
+final class ModuleRegistration
+  ModuleRegistration.factory: const constructor(FutureOr@dart:async<ExternalModule> Function() factory)
+  ModuleRegistration.module: const constructor(ExternalModule module)
 typedef OsHandler = FutureOr@dart:async<Object?> Function(String, List<MontyValue>, Map<String, MontyValue>)
 coroutine: function<T>(FutureOr@dart:async<T> Function(List<MontyValue>, Map<String, MontyValue>) function) -> FutureOr@dart:async<T> Function(List<MontyValue>, Map<String, MontyValue>)
 
 [members: src/core/monty.dart]
 final class Monty
-  Monty.checkout: method({String scriptName = 'main.py', ResourceLimits? limits, OsPolicy? osPolicy, Map<String, Object?>? externalModules, bool typeCheck = false, String? typeCheckStubs, String? typeCheckFormat, bool typeCheckColor = false, int? assertMessageAnnotations, Duration? printFlushInterval}) -> Future<MontySession>
+  Monty.checkout: method({String scriptName = 'main.py', ResourceLimits? limits, OsPolicy? osPolicy, Map<String, ModuleRegistration>? externalModules, bool typeCheck = false, String? typeCheckStubs, DiagnosticFormat? typeCheckFormat, bool typeCheckColor = false, int? assertMessageAnnotations, Duration? printFlushInterval}) -> Future<MontySession>
   Monty.close: method() -> Future<void>
   Monty.isolation: getter -> Isolation
   Monty.release: method() -> Future<void>
   Monty.resourceRelease: getter -> Future<void>
-  Monty.start: static method({int minProcesses = 1, int? maxProcesses, Duration? checkoutTimeout, String? workerLocation, MontyBackend backend = MontyBackend.platformDefault, Duration? requestTimeout, int? maxCheckoutsPerWorker, Duration? feedDurationLimitGrace = const Duration(seconds: 1), Duration? turnDurationLimitGrace = const Duration(seconds: 1)}) -> Future<Monty>
-  Monty.withPool: static method<T>(FutureOr@dart:async<T> Function(Monty) body, {int minProcesses = 1, int? maxProcesses, Duration? checkoutTimeout, String? workerLocation, MontyBackend backend = MontyBackend.platformDefault, Duration? requestTimeout, int? maxCheckoutsPerWorker, Duration? feedDurationLimitGrace = const Duration(seconds: 1), Duration? turnDurationLimitGrace = const Duration(seconds: 1)}) -> Future<T>
-  Monty.withSession: method<T>(FutureOr@dart:async<T> Function(MontySession) body, {String scriptName = 'main.py', ResourceLimits? limits, OsPolicy? osPolicy, Map<String, Object?>? externalModules, bool typeCheck = false, String? typeCheckStubs, String? typeCheckFormat, bool typeCheckColor = false, int? assertMessageAnnotations, Duration? printFlushInterval}) -> Future<T>
+  Monty.start: static method({int minProcesses = 1, int? maxProcesses, Duration? checkoutTimeout, String? workerLocation, MontyBackend backend = MontyBackend.platformDefault, Duration? requestTimeout, int? maxCheckoutsPerWorker = _defaultMaxCheckoutsPerWorker (1000), Duration? feedDurationLimitGrace = const Duration(seconds: 1), Duration? turnDurationLimitGrace = const Duration(seconds: 1)}) -> Future<Monty>
+  Monty.withPool: static method<T>(FutureOr@dart:async<T> Function(Monty) body, {int minProcesses = 1, int? maxProcesses, Duration? checkoutTimeout, String? workerLocation, MontyBackend backend = MontyBackend.platformDefault, Duration? requestTimeout, int? maxCheckoutsPerWorker = _defaultMaxCheckoutsPerWorker (1000), Duration? feedDurationLimitGrace = const Duration(seconds: 1), Duration? turnDurationLimitGrace = const Duration(seconds: 1)}) -> Future<T>
+  Monty.withSession: method<T>(FutureOr@dart:async<T> Function(MontySession) body, {String scriptName = 'main.py', ResourceLimits? limits, OsPolicy? osPolicy, Map<String, ModuleRegistration>? externalModules, bool typeCheck = false, String? typeCheckStubs, DiagnosticFormat? typeCheckFormat, bool typeCheckColor = false, int? assertMessageAnnotations, Duration? printFlushInterval}) -> Future<T>
 
 [members: src/core/monty_session.dart]
 abstract interface class MontySession implements _InterpreterClose
   MontySession.close: abstract method() -> Future<void>
   MontySession.dump: abstract method() -> Future<Uint8List@dart:typed_data>
-  MontySession.feedRun: abstract method(String code, {Map<String, MontyValue>? inputs, Map<String, MontyValue>? externalLookup, PrintCallback? printCallback, List<MountDir>? mount, String? cwd, OsHandler? os, bool skipTypeCheck = false}) -> Future<MontyValue>
-  MontySession.feedStart: abstract method(String code, {Map<String, MontyValue>? inputs, Map<String, MontyValue>? externalLookup, PrintCallback? printCallback, List<MountDir>? mount, String? cwd, OsHandler? os, bool skipTypeCheck = false}) -> Future<MontySnapshot>
+  MontySession.feedRun: abstract method(String code, {Map<String, MontyValue> inputs = const {}, Map<String, MontyValue> externalLookup = const {}, PrintCallback? printCallback, List<MountDir> mount = const [], String? cwd, OsHandler? os, bool skipTypeCheck = false}) -> Future<MontyValue>
+  MontySession.feedStart: abstract method(String code, {Map<String, MontyValue> inputs = const {}, Map<String, MontyValue> externalLookup = const {}, PrintCallback? printCallback, List<MountDir> mount = const [], String? cwd, OsHandler? os, bool skipTypeCheck = false}) -> Future<MontySnapshot>
   MontySession.installDependencies: abstract method(List<String> requirements) -> Future<void>
   MontySession.loadSession: abstract method(Uint8List@dart:typed_data state) -> Future<void>
-  MontySession.loadSnapshot: abstract method(Uint8List@dart:typed_data state, {List<MountDir>? mount, Map<String, MontyValue>? externalLookup, PrintCallback? printCallback, OsHandler? os}) -> Future<MontySnapshot>
+  MontySession.loadSnapshot: abstract method(Uint8List@dart:typed_data state, {List<MountDir> mount = const [], Map<String, MontyValue> externalLookup = const {}, PrintCallback? printCallback, OsHandler? os}) -> Future<MontySnapshot>
   MontySession.new: constructor()
   MontySession.workerPid: abstract getter -> int?
 abstract interface class _InterpreterClose
@@ -199,22 +240,22 @@ abstract interface class AbstractFile
   AbstractFile.path: abstract getter -> String
   AbstractFile.path=: abstract setter(String value)
   AbstractFile.permissions: abstract getter -> int
-  AbstractFile.readContent: abstract method() -> Object
-  AbstractFile.writeContent: abstract method(Object content) -> void
+  AbstractFile.readContent: abstract method() -> FileContent
+  AbstractFile.writeContent: abstract method(FileContent content) -> void
 
 [members: src/core/mount/callback_file.dart]
 final class CallbackFile implements AbstractFile
   CallbackFile.delete: method() -> void
   CallbackFile.deleted: getter -> bool
   CallbackFile.name: final field String
-  CallbackFile.new: constructor(String path, Object Function(String) read, void Function(String, Object) write, {int permissions = 0x1A4})
+  CallbackFile.new: constructor(String path, FileContent Function(String) read, void Function(String, FileContent) write, {int permissions = 0x1A4})
   CallbackFile.path: settable field String
   CallbackFile.permissions: settable field int
-  CallbackFile.read: final field Object Function(String)
-  CallbackFile.readContent: method() -> Object
+  CallbackFile.read: final field FileContent Function(String)
+  CallbackFile.readContent: method() -> FileContent
   CallbackFile.toString: method() -> String
-  CallbackFile.write: final field void Function(String, Object)
-  CallbackFile.writeContent: method(Object content) -> void
+  CallbackFile.write: final field void Function(String, FileContent)
+  CallbackFile.writeContent: method(FileContent content) -> void
 
 [members: src/core/mount/directory_source.dart]
 final class DirectorySource
@@ -222,42 +263,69 @@ final class DirectorySource
   DirectorySource.memory: factory constructor({Map<String, List<int>> files = const {}, Set<String> directories = const {}, int storageBytesLimit = 100000000})
   DirectorySource.tree: method() -> DirectoryTree
 
+[members: src/core/mount/file_content.dart]
+final class BytesFileContent extends FileContent
+  BytesFileContent.==: operator(Object other) -> bool
+  BytesFileContent.hashCode: getter -> int
+  BytesFileContent.new: const constructor(Uint8List@dart:typed_data value)
+  BytesFileContent.toString: method() -> String
+  BytesFileContent.value: final field Uint8List@dart:typed_data
+sealed class FileContent
+  FileContent.new: const constructor()
+  FileContent: permits final class BytesFileContent extends FileContent
+  FileContent: permits final class TextFileContent extends FileContent
+final class TextFileContent extends FileContent
+  TextFileContent.==: operator(Object other) -> bool
+  TextFileContent.hashCode: getter -> int
+  TextFileContent.new: const constructor(String value)
+  TextFileContent.toString: method() -> String
+  TextFileContent.value: final field String
+
 [members: src/core/mount/memory_file.dart]
 final class MemoryFile implements AbstractFile
-  MemoryFile.content: getter -> Object
+  MemoryFile.content: getter -> FileContent
   MemoryFile.delete: method() -> void
   MemoryFile.deleted: getter -> bool
   MemoryFile.name: final field String
-  MemoryFile.new: constructor(String path, Object content, {int permissions = 0x1A4})
+  MemoryFile.new: constructor(String path, FileContent content, {int permissions = 0x1A4})
   MemoryFile.path: settable field String
   MemoryFile.permissions: settable field int
-  MemoryFile.readContent: method() -> Object
+  MemoryFile.readContent: method() -> FileContent
   MemoryFile.toString: method() -> String
-  MemoryFile.writeContent: method(Object content) -> void
+  MemoryFile.writeContent: method(FileContent content) -> void
 
 [members: src/core/mount/mount_dir.dart]
 final class MountDir
   MountDir.close: method() -> void
-  MountDir.fromSource: factory constructor({required DirectorySource source, required String virtualPath, String mode = 'overlay', int? writeBytesLimit, int memoryUsageLimit = 100000000})
+  MountDir.fromSource: factory constructor({required DirectorySource source, required String virtualPath, MountMode mode = MountMode.overlay, int? writeBytesLimit, int memoryUsageLimit = 100000000})
   MountDir.hostPath: getter -> String?
-  MountDir.mode: final field String
-  MountDir.new: constructor({required String hostPath, required String virtualPath, String mode = 'overlay', int? writeBytesLimit, int memoryUsageLimit = 100000000})
+  MountDir.mode: final field MountMode
+  MountDir.new: constructor({required String hostPath, required String virtualPath, MountMode mode = MountMode.overlay, int? writeBytesLimit, int memoryUsageLimit = 100000000})
   MountDir.source: getter -> DirectorySource?
   MountDir.toString: method() -> String
   MountDir.virtualPath: final field String
+
+[members: src/core/mount/mount_mode.dart]
+enum MountMode
+  MountMode.overlay: static const enum value #2 MountMode
+  MountMode.readOnly: static const enum value #0 MountMode
+  MountMode.readWrite: static const enum value #1 MountMode
+  MountMode.values: static const field List<MountMode>
+  MountMode.wireValue: final field String
 
 [members: src/core/mount/os_access.dart]
 final class OSAccess
   OSAccess.call: method(String name, List<MontyValue> args, Map<String, MontyValue> kwargs) -> FutureOr@dart:async<MontyValue>
   OSAccess.environ: final field Map<String, String>
   OSAccess.files: final field List<AbstractFile>
-  OSAccess.new: constructor({List<AbstractFile>? files, Map<String, String>? environ, String rootDir = '/', int maxUrandomBytes = 1048576, Duration? maxSleep = const Duration(seconds: 10)})
+  OSAccess.new: constructor({List<AbstractFile> files = const [], Map<String, String> environ = const {}, String rootDir = '/', int maxUrandomBytes = 1048576, Duration? maxSleep = const Duration(seconds: 10), int? maxTotalFileBytes = maxTotalFileBytesDefault (50000000)})
   OSAccess.toString: method() -> String
+maxTotalFileBytesDefault: const variable int = 50000000
 
 [members: src/core/mount/stat_result.dart]
 abstract final class StatResult
-  StatResult.dirStat: static method([int mode = 0x1ED, double? mtime]) -> MontyNamedTuple
-  StatResult.fileStat: static method(int size, [int mode = 0x1A4, double? mtime]) -> MontyNamedTuple
+  StatResult.dirStat: static method({int mode = 0x1ED, double? mtime}) -> MontyNamedTuple
+  StatResult.fileStat: static method(int size, {int mode = 0x1A4, double? mtime}) -> MontyNamedTuple
 
 [members: src/core/os_policy.dart]
 final class DateTimePolicy
@@ -270,12 +338,16 @@ final class OsPolicy
   OsPolicy.==: operator(Object other) -> bool
   OsPolicy.datetime: final field DateTimePolicy?
   OsPolicy.hashCode: getter -> int
-  OsPolicy.new: const constructor({DateTimePolicy? datetime, TimeZonePolicy? timezone, String? sleep, Duration? sleepSystemMax, String? processTime, RandomStartPolicy? randomStart})
-  OsPolicy.processTime: final field String?
+  OsPolicy.new: const constructor({DateTimePolicy? datetime, TimeZonePolicy? timezone, SleepMode? sleep, Duration? sleepSystemMax, ProcessTimeMode? processTime, RandomStartPolicy? randomStart})
+  OsPolicy.processTime: final field ProcessTimeMode?
   OsPolicy.randomStart: final field RandomStartPolicy?
-  OsPolicy.sleep: final field String?
+  OsPolicy.sleep: final field SleepMode?
   OsPolicy.sleepSystemMax: final field Duration?
   OsPolicy.timezone: final field TimeZonePolicy?
+enum ProcessTimeMode
+  ProcessTimeMode.elapsed: static const enum value #1 ProcessTimeMode
+  ProcessTimeMode.values: static const field List<ProcessTimeMode>
+  ProcessTimeMode.zero: static const enum value #0 ProcessTimeMode
 final class RandomSeed
   RandomSeed.==: operator(Object other) -> bool
   RandomSeed.bytes: constructor(List<int> seed)
@@ -289,6 +361,11 @@ final class RandomStartPolicy
   RandomStartPolicy.hashCode: getter -> int
   RandomStartPolicy.seeded: const constructor(RandomSeed seed)
   RandomStartPolicy.system: const constructor()
+enum SleepMode
+  SleepMode.callHost: static const enum value #1 SleepMode
+  SleepMode.system: static const enum value #0 SleepMode
+  SleepMode.values: static const field List<SleepMode>
+  SleepMode.zero: static const enum value #2 SleepMode
 final class TimeZonePolicy
   TimeZonePolicy.==: operator(Object other) -> bool
   TimeZonePolicy.fixed: const constructor(MontyTimeZone value)
@@ -301,8 +378,9 @@ uncappedSleep: const variable Duration
 typedef PrintCallback = FutureOr@dart:async<void> Function(String, String)
 
 [members: src/core/reentrant_pool_exhausted_error.dart]
-final class ReentrantPoolExhaustedError extends StateError
+final class ReentrantPoolExhaustedError implements Exception
   ReentrantPoolExhaustedError.new: constructor()
+  ReentrantPoolExhaustedError.toString: method() -> String
 
 [members: src/core/resource_limits.dart]
 final class ResourceLimits
@@ -316,6 +394,12 @@ final class ResourceLimits
   ResourceLimits.maxTotalSleep: final field Duration?
   ResourceLimits.maxTurnDuration: final field Duration?
   ResourceLimits.new: const constructor({Duration? maxFeedDuration, Duration? maxTurnDuration, int? maxMemory, int? gcInterval, int? maxRecursionDepth, int? maxSuspensions, Duration? maxTotalSleep})
+
+[members: src/protocol/duration_conversion_exception.dart]
+final class DurationConversionException implements Exception
+  DurationConversionException.message: final field String
+  DurationConversionException.new: const constructor(String message)
+  DurationConversionException.toString: method() -> String
 
 [members: src/protocol/interpreter_close_receipt.dart]
 final class InterpreterCloseReceipt
@@ -347,6 +431,11 @@ final class MontyBackendException implements Exception
   MontyBackendException.toString: method() -> String
 
 [members: src/protocol/monty_error.dart]
+enum ExceptionDisplayFormat
+  ExceptionDisplayFormat.msg: static const enum value #2 ExceptionDisplayFormat
+  ExceptionDisplayFormat.traceback: static const enum value #0 ExceptionDisplayFormat
+  ExceptionDisplayFormat.typeMsg: static const enum value #1 ExceptionDisplayFormat
+  ExceptionDisplayFormat.values: static const field List<ExceptionDisplayFormat>
 final class Frame
   Frame.column: final field int
   Frame.endColumn: final field int
@@ -367,10 +456,10 @@ sealed class MontyError implements Exception
   MontyError: permits final class MontySyntaxError extends MontyError
   MontyError: permits final class MontyTypingError extends MontyError
 final class MontyRuntimeError extends MontyError
-  MontyRuntimeError.display: method([String format = 'traceback']) -> String
+  MontyRuntimeError.display: method([ExceptionDisplayFormat format = .traceback]) -> String
   MontyRuntimeError.traceback: final field List<Frame>
 final class MontySyntaxError extends MontyError
-  MontySyntaxError.display: method([String format = 'traceback']) -> String
+  MontySyntaxError.display: method([ExceptionDisplayFormat format = .traceback]) -> String
   MontySyntaxError.traceback: final field List<Frame>
 final class MontyTypingError extends MontyError
   MontyTypingError.display: method() -> String
@@ -379,10 +468,10 @@ final class MontyTypingError extends MontyError
 final class ExternalException extends ExternalSettledResult implements Exception
   ExternalException.==: operator(Object other) -> bool
   ExternalException.attributes: final field Map<String, MontyValue>
-  ExternalException.excType: final field String
+  ExternalException.excType: final field PythonException
   ExternalException.hashCode: getter -> int
   ExternalException.message: final field String?
-  ExternalException.new: const constructor(String excType, String? message, [Map<String, MontyValue> attributes = const {}])
+  ExternalException.new: const constructor(PythonException excType, String? message, {Map<String, MontyValue> attributes = const {}})
   ExternalException.toString: method() -> String
 final class ExternalFuture extends ExternalResult
   ExternalFuture.new: const constructor()
@@ -425,6 +514,7 @@ final class FutureSnapshot extends SuspendedSnapshot
   FutureSnapshot.scriptName: getter -> String
   FutureSnapshot.traceContext: method() -> Object?
 final class MontyComplete extends MontySnapshot
+  MontyComplete.decodeOutput: method() -> MontyValue
   MontyComplete.output: getter -> MontyValue
   MontyComplete.toString: method() -> String
 sealed class MontySnapshot
@@ -470,6 +560,75 @@ final class DirectoryTree
   DirectoryTree.new: constructor({Map<String, List<int>> files = const {}, Set<String> directories = const {}})
   DirectoryTree.toString: method() -> String
 
+[members: src/protocol/native_mount_unavailable_exception.dart]
+final class NativeMountUnavailableException implements Exception
+  NativeMountUnavailableException.message: final field String
+  NativeMountUnavailableException.new: const constructor({required String platform, required String service, required String message})
+  NativeMountUnavailableException.platform: final field String
+  NativeMountUnavailableException.service: final field String
+  NativeMountUnavailableException.toString: method() -> String
+
+[members: src/protocol/python_exception.g.dart]
+final class PythonException
+  PythonException.arithmeticError: static const field PythonException
+  PythonException.assertionError: static const field PythonException
+  PythonException.attributeError: static const field PythonException
+  PythonException.baseException: static const field PythonException
+  PythonException.binasciiError: static const field PythonException
+  PythonException.binasciiIncomplete: static const field PythonException
+  PythonException.csvError: static const field PythonException
+  PythonException.decimalClamped: static const field PythonException
+  PythonException.decimalConversionSyntax: static const field PythonException
+  PythonException.decimalDecimalException: static const field PythonException
+  PythonException.decimalDivisionByZero: static const field PythonException
+  PythonException.decimalDivisionImpossible: static const field PythonException
+  PythonException.decimalDivisionUndefined: static const field PythonException
+  PythonException.decimalFloatOperation: static const field PythonException
+  PythonException.decimalInexact: static const field PythonException
+  PythonException.decimalInvalidContext: static const field PythonException
+  PythonException.decimalInvalidOperation: static const field PythonException
+  PythonException.decimalOverflow: static const field PythonException
+  PythonException.decimalRounded: static const field PythonException
+  PythonException.decimalSubnormal: static const field PythonException
+  PythonException.decimalUnderflow: static const field PythonException
+  PythonException.exception: static const field PythonException
+  PythonException.fileExistsError: static const field PythonException
+  PythonException.fileNotFoundError: static const field PythonException
+  PythonException.frozenInstanceError: static const field PythonException
+  PythonException.importError: static const field PythonException
+  PythonException.indexError: static const field PythonException
+  PythonException.ioUnsupportedOperation: static const field PythonException
+  PythonException.isADirectoryError: static const field PythonException
+  PythonException.jsonJsonDecodeError: static const field PythonException
+  PythonException.keyError: static const field PythonException
+  PythonException.keyboardInterrupt: static const field PythonException
+  PythonException.lookupError: static const field PythonException
+  PythonException.memoryError: static const field PythonException
+  PythonException.moduleNotFoundError: static const field PythonException
+  PythonException.name: final field String
+  PythonException.nameError: static const field PythonException
+  PythonException.notADirectoryError: static const field PythonException
+  PythonException.notImplementedError: static const field PythonException
+  PythonException.osError: static const field PythonException
+  PythonException.overflowError: static const field PythonException
+  PythonException.permissionError: static const field PythonException
+  PythonException.rePatternError: static const field PythonException
+  PythonException.recursionError: static const field PythonException
+  PythonException.runtimeError: static const field PythonException
+  PythonException.stopIteration: static const field PythonException
+  PythonException.syntaxError: static const field PythonException
+  PythonException.systemExit: static const field PythonException
+  PythonException.timeoutError: static const field PythonException
+  PythonException.toString: method() -> String
+  PythonException.tomllibTomlDecodeError: static const field PythonException
+  PythonException.typeError: static const field PythonException
+  PythonException.unboundLocalError: static const field PythonException
+  PythonException.unicodeDecodeError: static const field PythonException
+  PythonException.unicodeEncodeError: static const field PythonException
+  PythonException.valueError: static const field PythonException
+  PythonException.values: static const field List<PythonException>
+  PythonException.zeroDivisionError: static const field PythonException
+
 [members: src/protocol/transport_feature_not_yet_supported_exception.dart]
 final class TransportFeatureNotYetSupportedException implements Exception
   TransportFeatureNotYetSupportedException.backend: final field MontyBackend
@@ -479,28 +638,60 @@ final class TransportFeatureNotYetSupportedException implements Exception
   TransportFeatureNotYetSupportedException.toString: method() -> String
 
 [members: src/protocol/values/monty_value.dart]
+enum BuiltinKind
+  BuiltinKind.function: static const enum value #0 BuiltinKind
+  BuiltinKind.type: static const enum value #1 BuiltinKind
+  BuiltinKind.values: static const field List<BuiltinKind>
 final class ClassInstance<T extends Object> extends MontyValue
   ClassInstance.classType: final field ClassType<T>
   ClassInstance.dartValue: getter -> T
   ClassInstance.id: final field String
-  ClassInstance.new: constructor(T value, {required ClassType<T> classType, ({Object? allowedMethods, Object? eagerAttrs, Object? lazyAttrs}) policies = _none, String? id})
+  ClassInstance.new: constructor(T value, {required ClassType<T> classType, ExposurePolicies policies = const ExposurePolicies(), String? id})
+  ClassInstance.toDart: method() -> T
   ClassInstance.toString: method() -> String
   ClassInstance.value: final field T
 final class ClassType<T extends Object> extends MontyValue
   ClassType.dartValue: getter -> HostClass<T>
   ClassType.id: final field String
-  ClassType.new: constructor(HostClass<T> value, {({Object? allowedMethods, Object? eagerAttrs, Object? lazyAttrs}) policies = _none, bool init = false, ({Object? allowedMethods, Object? eagerAttrs, Object? lazyAttrs}) instancePolicies = _none, Object? Function(String, Object?)? convertValue, String? id})
+  ClassType.new: constructor(HostClass<T> value, {ExposurePolicies policies = const ExposurePolicies(), bool init = false, ExposurePolicies instancePolicies = const ExposurePolicies(), Object? Function(String, Object?)? convertValue, String? id})
+  ClassType.toDart: method() -> HostClass<T>
   ClassType.toString: method() -> String
   ClassType.value: final field HostClass<T>
+final class ExposurePolicies
+  ExposurePolicies.==: operator(Object other) -> bool
+  ExposurePolicies.allowedMethods: final field ExposurePolicy
+  ExposurePolicies.eagerAttrs: final field ExposurePolicy
+  ExposurePolicies.hashCode: getter -> int
+  ExposurePolicies.lazyAttrs: final field ExposurePolicy
+  ExposurePolicies.new: const constructor({ExposurePolicy eagerAttrs = const ExposurePolicy.none(), ExposurePolicy lazyAttrs = const ExposurePolicy.none(), ExposurePolicy allowedMethods = const ExposurePolicy.none()})
+  ExposurePolicies.toString: method() -> String
+final class ExposurePolicy
+  ExposurePolicy.==: operator(Object other) -> bool
+  ExposurePolicy.allPublic: const constructor()
+  ExposurePolicy.hashCode: getter -> int
+  ExposurePolicy.named: constructor(Iterable<String> names)
+  ExposurePolicy.none: const constructor()
+  ExposurePolicy.toString: method() -> String
+final class ExternalFunction extends MontyValue
+  ExternalFunction.dartValue: getter -> FutureOr@dart:async<MontyValue> Function(List<MontyValue>, Map<String, MontyValue>)
+  ExternalFunction.docstring: final field String?
+  ExternalFunction.fn: getter -> FutureOr@dart:async<MontyValue> Function(List<MontyValue>, Map<String, MontyValue>)
+  ExternalFunction.name: final field String
+  ExternalFunction.new: const constructor(String name, FutureOr@dart:async<Object?> Function(List<MontyValue>, Map<String, MontyValue>) fn, {String? docstring})
+  ExternalFunction.toDart: method() -> FutureOr@dart:async<MontyValue> Function(List<MontyValue>, Map<String, MontyValue>)
+  ExternalFunction.toString: method() -> String
 final class ExternalModule extends MontyValue
   ExternalModule.==: operator(Object other) -> bool
   ExternalModule.attrs: getter -> Map<String, Object?>
-  ExternalModule.dartValue: getter -> Object?
+  ExternalModule.copyAttrs: method() -> Map<String, Object?>
+  ExternalModule.copyPublicAttrs: method() -> Map<String, Object?>
+  ExternalModule.dartValue: getter -> ExternalModule
   ExternalModule.hashCode: getter -> int
   ExternalModule.id: final field String
   ExternalModule.new: constructor(Map<String, Object?> attrs, {String? stubs, String? id})
   ExternalModule.publicAttrs: getter -> Map<String, Object?>
   ExternalModule.stubs: final field String?
+  ExternalModule.toDart: method() -> ExternalModule
   ExternalModule.toString: method() -> String
 final class HostClass<T extends Object> extends _HostClassMembers<T>
   HostClass.isDataclass: final field bool
@@ -511,6 +702,7 @@ final class MontyBigInt extends MontyValue
   MontyBigInt.dartValue: getter -> BigInt
   MontyBigInt.hashCode: getter -> int
   MontyBigInt.new: const constructor(BigInt value)
+  MontyBigInt.toDart: method() -> BigInt
   MontyBigInt.toString: method() -> String
   MontyBigInt.value: final field BigInt
 final class MontyBool extends MontyValue
@@ -518,6 +710,7 @@ final class MontyBool extends MontyValue
   MontyBool.dartValue: getter -> bool
   MontyBool.hashCode: getter -> int
   MontyBool.new: const constructor(bool value)
+  MontyBool.toDart: method() -> bool
   MontyBool.toString: method() -> String
   MontyBool.value: final field bool
 final class MontyBytes extends MontyValue
@@ -525,6 +718,7 @@ final class MontyBytes extends MontyValue
   MontyBytes.dartValue: getter -> Uint8List@dart:typed_data
   MontyBytes.hashCode: getter -> int
   MontyBytes.new: constructor(List<int> value)
+  MontyBytes.toDart: method() -> Uint8List@dart:typed_data
   MontyBytes.toString: method() -> String
   MontyBytes.value: final field Uint8List@dart:typed_data
 final class MontyClassProxy extends MontyValue
@@ -534,6 +728,7 @@ final class MontyClassProxy extends MontyValue
   MontyClassProxy.dartValue: getter -> Map<String, Object?>
   MontyClassProxy.hashCode: getter -> int
   MontyClassProxy.id: final field String
+  MontyClassProxy.toDart: method() -> Map<String, Object?>
   MontyClassProxy.toString: method() -> String
 final class MontyClassTypeProxy extends MontyValue
   MontyClassTypeProxy.==: operator(Object other) -> bool
@@ -544,6 +739,7 @@ final class MontyClassTypeProxy extends MontyValue
   MontyClassTypeProxy.id: final field String
   MontyClassTypeProxy.isDataclass: final field bool
   MontyClassTypeProxy.name: final field String
+  MontyClassTypeProxy.toDart: method() -> Map<String, Object?>
   MontyClassTypeProxy.toString: method() -> String
 final class MontyComplex extends MontyValue
   MontyComplex.==: operator(Object other) -> bool
@@ -552,6 +748,7 @@ final class MontyComplex extends MontyValue
   MontyComplex.imag: final field double
   MontyComplex.new: const constructor(double real, double imag)
   MontyComplex.real: final field double
+  MontyComplex.toDart: method() -> Map<String, Object?>
   MontyComplex.toString: method() -> String
 final class MontyDate extends MontyValue
   MontyDate.==: operator(Object other) -> bool
@@ -560,6 +757,7 @@ final class MontyDate extends MontyValue
   MontyDate.hashCode: getter -> int
   MontyDate.month: final field int
   MontyDate.new: const constructor({required int year, required int month, required int day})
+  MontyDate.toDart: method() -> DateTime
   MontyDate.toString: method() -> String
   MontyDate.year: final field int
 final class MontyDateTime extends MontyValue
@@ -576,6 +774,7 @@ final class MontyDateTime extends MontyValue
   MontyDateTime.offsetSeconds: final field int?
   MontyDateTime.second: final field int
   MontyDateTime.timeZoneName: final field String?
+  MontyDateTime.toDart: method() -> DateTime
   MontyDateTime.toString: method() -> String
   MontyDateTime.year: final field int
 final class MontyDecimal extends MontyValue
@@ -583,20 +782,23 @@ final class MontyDecimal extends MontyValue
   MontyDecimal.dartValue: getter -> MontyDecimal
   MontyDecimal.hashCode: getter -> int
   MontyDecimal.new: constructor(String value)
+  MontyDecimal.toDart: method() -> MontyDecimal
   MontyDecimal.toString: method() -> String
   MontyDecimal.value: final field String
 final class MontyDict extends MontyValue
   MontyDict.==: operator(Object other) -> bool
-  MontyDict.dartValue: getter -> Object?
+  MontyDict.dartValue: getter -> Object
   MontyDict.hashCode: getter -> int
   MontyDict.new: constructor(List<(MontyValue, MontyValue)> pairs)
   MontyDict.pairs: final field List<(MontyValue, MontyValue)>
+  MontyDict.toDart: method() -> Object
   MontyDict.toString: method() -> String
 final class MontyEllipsis extends MontyValue
   MontyEllipsis.==: operator(Object other) -> bool
-  MontyEllipsis.dartValue: getter -> Object?
+  MontyEllipsis.dartValue: getter -> MontyEllipsis
   MontyEllipsis.hashCode: getter -> int
   MontyEllipsis.new: const constructor()
+  MontyEllipsis.toDart: method() -> MontyEllipsis
   MontyEllipsis.toString: method() -> String
 final class MontyExceptionValue extends MontyValue
   MontyExceptionValue.==: operator(Object other) -> bool
@@ -605,7 +807,8 @@ final class MontyExceptionValue extends MontyValue
   MontyExceptionValue.excType: final field String
   MontyExceptionValue.hashCode: getter -> int
   MontyExceptionValue.message: final field String?
-  MontyExceptionValue.new: constructor(String excType, [String? message, Map<String, MontyValue> attributes = const {}])
+  MontyExceptionValue.new: constructor(String excType, {String? message, Map<String, MontyValue> attributes = const {}})
+  MontyExceptionValue.toDart: method() -> Map<String, Object?>
   MontyExceptionValue.toString: method() -> String
 final class MontyFileHandle extends MontyValue
   MontyFileHandle.==: operator(Object other) -> bool
@@ -617,6 +820,7 @@ final class MontyFileHandle extends MontyValue
   MontyFileHandle.path: final field String
   MontyFileHandle.position: final field BigInt
   MontyFileHandle.readable: getter -> bool
+  MontyFileHandle.toDart: method() -> Map<String, Object?>
   MontyFileHandle.toString: method() -> String
   MontyFileHandle.writable: getter -> bool
 final class MontyFloat extends MontyValue
@@ -624,6 +828,7 @@ final class MontyFloat extends MontyValue
   MontyFloat.dartValue: getter -> double
   MontyFloat.hashCode: getter -> int
   MontyFloat.new: const constructor(double value)
+  MontyFloat.toDart: method() -> double
   MontyFloat.toString: method() -> String
   MontyFloat.value: final field double
 final class MontyFrozenSet extends MontyValue
@@ -632,19 +837,14 @@ final class MontyFrozenSet extends MontyValue
   MontyFrozenSet.hashCode: getter -> int
   MontyFrozenSet.items: final field List<MontyValue>
   MontyFrozenSet.new: constructor(List<MontyValue> items)
+  MontyFrozenSet.toDart: method() -> List<Object?>
   MontyFrozenSet.toString: method() -> String
-final class MontyHostFunction extends MontyValue
-  MontyHostFunction.dartValue: getter -> FutureOr@dart:async<MontyValue> Function(List<MontyValue>, Map<String, MontyValue>)
-  MontyHostFunction.docstring: final field String?
-  MontyHostFunction.fn: getter -> FutureOr@dart:async<MontyValue> Function(List<MontyValue>, Map<String, MontyValue>)
-  MontyHostFunction.name: final field String
-  MontyHostFunction.new: const constructor(String name, FutureOr@dart:async<Object?> Function(List<MontyValue>, Map<String, MontyValue>) fn, {String? docstring})
-  MontyHostFunction.toString: method() -> String
 final class MontyInt extends MontyValue
   MontyInt.==: operator(Object other) -> bool
   MontyInt.dartValue: getter -> int
   MontyInt.hashCode: getter -> int
   MontyInt.new: const constructor(int value)
+  MontyInt.toDart: method() -> int
   MontyInt.toString: method() -> String
   MontyInt.value: final field int
 final class MontyList extends MontyValue
@@ -653,6 +853,7 @@ final class MontyList extends MontyValue
   MontyList.hashCode: getter -> int
   MontyList.items: final field List<MontyValue>
   MontyList.new: constructor(List<MontyValue> items)
+  MontyList.toDart: method() -> List<Object?>
   MontyList.toString: method() -> String
 final class MontyNamedTuple extends MontyValue
   MontyNamedTuple.==: operator(Object other) -> bool
@@ -661,6 +862,7 @@ final class MontyNamedTuple extends MontyValue
   MontyNamedTuple.hashCode: getter -> int
   MontyNamedTuple.items: final field List<MontyValue>
   MontyNamedTuple.new: constructor({required String typeName, required List<String> fieldNames, required List<MontyValue> items})
+  MontyNamedTuple.toDart: method() -> Map<String, Object?>
   MontyNamedTuple.toString: method() -> String
   MontyNamedTuple.typeName: final field String
 final class MontyNone extends MontyValue
@@ -668,18 +870,21 @@ final class MontyNone extends MontyValue
   MontyNone.dartValue: getter -> Null
   MontyNone.hashCode: getter -> int
   MontyNone.new: const constructor()
+  MontyNone.toDart: method() -> Null
   MontyNone.toString: method() -> String
 final class MontyNotImplemented extends MontyValue
   MontyNotImplemented.==: operator(Object other) -> bool
-  MontyNotImplemented.dartValue: getter -> Object?
+  MontyNotImplemented.dartValue: getter -> MontyNotImplemented
   MontyNotImplemented.hashCode: getter -> int
   MontyNotImplemented.new: const constructor()
+  MontyNotImplemented.toDart: method() -> MontyNotImplemented
   MontyNotImplemented.toString: method() -> String
 final class MontyPath extends MontyValue
   MontyPath.==: operator(Object other) -> bool
   MontyPath.dartValue: getter -> String
   MontyPath.hashCode: getter -> int
   MontyPath.new: constructor(String value)
+  MontyPath.toDart: method() -> String
   MontyPath.toString: method() -> String
   MontyPath.value: final field String
 final class MontySet extends MontyValue
@@ -688,24 +893,27 @@ final class MontySet extends MontyValue
   MontySet.hashCode: getter -> int
   MontySet.items: final field List<MontyValue>
   MontySet.new: constructor(List<MontyValue> items)
+  MontySet.toDart: method() -> List<Object?>
   MontySet.toString: method() -> String
 final class MontyStdTypeProxy extends MontyValue
   MontyStdTypeProxy.==: operator(Object other) -> bool
   MontyStdTypeProxy.dartValue: getter -> String
   MontyStdTypeProxy.hashCode: getter -> int
-  MontyStdTypeProxy.kind: final field String
+  MontyStdTypeProxy.kind: final field BuiltinKind
   MontyStdTypeProxy.name: final field String
+  MontyStdTypeProxy.toDart: method() -> String
   MontyStdTypeProxy.toString: method() -> String
 final class MontyString extends MontyValue
   MontyString.==: operator(Object other) -> bool
   MontyString.dartValue: getter -> String
   MontyString.hashCode: getter -> int
   MontyString.new: const constructor(String value)
+  MontyString.toDart: method() -> String
   MontyString.toString: method() -> String
   MontyString.value: final field String
 final class MontyTime extends MontyValue
   MontyTime.==: operator(Object other) -> bool
-  MontyTime.dartValue: getter -> Object?
+  MontyTime.dartValue: getter -> MontyTime
   MontyTime.fold: final field int
   MontyTime.hashCode: getter -> int
   MontyTime.hour: final field int
@@ -715,6 +923,7 @@ final class MontyTime extends MontyValue
   MontyTime.offsetSeconds: final field int?
   MontyTime.second: final field int
   MontyTime.timeZoneName: final field String?
+  MontyTime.toDart: method() -> MontyTime
   MontyTime.toString: method() -> String
 final class MontyTimeDelta extends MontyValue
   MontyTimeDelta.==: operator(Object other) -> bool
@@ -724,6 +933,8 @@ final class MontyTimeDelta extends MontyValue
   MontyTimeDelta.microseconds: final field int
   MontyTimeDelta.new: const constructor({required int days, required int seconds, int microseconds = 0})
   MontyTimeDelta.seconds: final field int
+  MontyTimeDelta.toDart: method() -> Duration
+  MontyTimeDelta.toDuration: method() -> Duration
   MontyTimeDelta.toString: method() -> String
 final class MontyTimeZone extends MontyValue
   MontyTimeZone.==: operator(Object other) -> bool
@@ -732,6 +943,7 @@ final class MontyTimeZone extends MontyValue
   MontyTimeZone.name: final field String?
   MontyTimeZone.new: const constructor({required int offsetSeconds, String? name})
   MontyTimeZone.offsetSeconds: final field int
+  MontyTimeZone.toDart: method() -> Map<String, Object?>
   MontyTimeZone.toString: method() -> String
 final class MontyTuple extends MontyValue
   MontyTuple.==: operator(Object other) -> bool
@@ -739,13 +951,16 @@ final class MontyTuple extends MontyValue
   MontyTuple.hashCode: getter -> int
   MontyTuple.items: final field List<MontyValue>
   MontyTuple.new: constructor(List<MontyValue> items)
+  MontyTuple.toDart: method() -> List<Object?>
   MontyTuple.toString: method() -> String
 sealed class MontyValue
   MontyValue.dartValue: abstract getter -> Object?
   MontyValue.fromDart: factory constructor(Object? value)
   MontyValue.new: const constructor()
+  MontyValue.toDart: method() -> Object?
   MontyValue: permits final class ClassInstance<T extends Object> extends MontyValue
   MontyValue: permits final class ClassType<T extends Object> extends MontyValue
+  MontyValue: permits final class ExternalFunction extends MontyValue
   MontyValue: permits final class ExternalModule extends MontyValue
   MontyValue: permits final class MontyBigInt extends MontyValue
   MontyValue: permits final class MontyBool extends MontyValue
@@ -762,7 +977,6 @@ sealed class MontyValue
   MontyValue: permits final class MontyFileHandle extends MontyValue
   MontyValue: permits final class MontyFloat extends MontyValue
   MontyValue: permits final class MontyFrozenSet extends MontyValue
-  MontyValue: permits final class MontyHostFunction extends MontyValue
   MontyValue: permits final class MontyInt extends MontyValue
   MontyValue: permits final class MontyList extends MontyValue
   MontyValue: permits final class MontyNamedTuple extends MontyValue

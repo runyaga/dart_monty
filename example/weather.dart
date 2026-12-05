@@ -1,6 +1,6 @@
-// Docs: https://runyaga.github.io/dart_monty/reference/host-modules.html#import-a-module
-// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
-// Values: https://runyaga.github.io/dart_monty/user/values.html
+// Docs: https://runyaga.github.io/dart_monty/api/host-modules.html#import-a-module
+// Setup: https://runyaga.github.io/dart_monty/getting-started/dart.html
+// Values: https://runyaga.github.io/dart_monty/concepts/values.html
 // Run from packages/dart_monty: dart run example/weather.dart
 //
 // Examples print their results.
@@ -20,7 +20,10 @@ Future<void> main() =>
           // expression is temperature("London"), so the result is MontyInt(18)
           // and the pattern below extracts its Dart int.
           final result = await session.feedRun(
-            'from weather import temperature\ntemperature("London")',
+            '''
+from weather import temperature
+temperature("London")
+''',
           );
           if (result case MontyInt(:final value)) {
             // Prints: Temperature: 18
@@ -35,21 +38,23 @@ Future<void> main() =>
         // arguments. Python str and int cross the boundary as MontyString and
         // MontyInt.
         externalModules: {
-          'weather': ExternalModule({
-            'temperature': MontyHostFunction('temperature', (args, kwargs) {
-              if (args case [
-                MontyString(value: final city),
-              ] when kwargs.isEmpty) {
-                return city == 'London'
-                    ? const MontyInt(18)
-                    : const MontyInt(20);
-              }
-              throw const ExternalException(
-                'TypeError',
-                'temperature() expects one str argument',
-              );
+          'weather': .module(
+            ExternalModule({
+              'temperature': ExternalFunction('temperature', (args, kwargs) {
+                if (args case [
+                  MontyString(value: final city),
+                ] when kwargs.isEmpty) {
+                  return city == 'London'
+                      ? const MontyInt(18)
+                      : const MontyInt(20);
+                }
+                throw const ExternalException(
+                  PythonException.typeError,
+                  'temperature() expects one str argument',
+                );
+              }),
             }),
-          }),
+          ),
         },
       ),
     );

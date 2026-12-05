@@ -126,6 +126,9 @@ Rendered telemetryResult(pb.ExtFunctionResult result, pb.Arena arena) =>
         value: 'not handled',
         cut: false,
       ),
+      pb.ExtFunctionResult_Kind.moduleFile => telemetryText(
+        'module file: ${result.moduleFile.path}',
+      ),
       pb.ExtFunctionResult_Kind.notSet => (value: '<missing>', cut: false),
     };
 

@@ -4,9 +4,11 @@ library;
 import 'dart:async';
 
 import 'package:dart_monty/src/core/mount/directory_source.dart';
+import 'package:dart_monty/src/core/mount/mount_mode.dart';
 import 'package:dart_monty/src/protocol/monty_error.dart';
 import 'package:dart_monty/src/protocol/mount/mount_configuration.dart';
 import 'package:dart_monty/src/protocol/mount/mount_failure.dart';
+import 'package:dart_monty/src/protocol/native_mount_unavailable_exception.dart';
 import 'package:dart_monty/src/protocol/raised_record.dart';
 import 'package:dart_monty/src/transport/mount/directory_capability.dart';
 import 'package:dart_monty/src/transport/mount/mount_feed_table.dart';
@@ -29,7 +31,7 @@ import 'package:dart_monty/src/transport/mount/source_mount_table.dart';
 /// final mount = MountDir.fromSource(
 ///   source: source,
 ///   virtualPath: '/readonly',
-///   mode: 'read-only',
+///   mode: .readOnly,
 /// );
 /// try {
 ///   await Monty.withPool((pool) => pool.withSession(
@@ -52,14 +54,15 @@ final class MountDir {
   /// [writeBytesLimit] and [memoryUsageLimit] bound each feed.
   /// The service is the `build_worker: true` hook asset or the library beside
   /// the package worker in `lib/src/bin/<os>-<arch>/`. The constructor throws
-  /// [UnsupportedError] on the web or without that service, [ArgumentError]
-  /// for an invalid path or mode, and [RangeError] for a negative limit.
+  /// [NativeMountUnavailableException] on the web or without that service,
+  /// [ArgumentError]
+  /// for an invalid path, and [RangeError] for a negative limit.
   MountDir({
     required String hostPath,
     required String virtualPath,
     // mount_lifecycle_io_test.dart opens MountDir without an explicit mode.
     // ignore: unnecessary-optional-parameters
-    this.mode = 'overlay',
+    this.mode = MountMode.overlay,
     // example/core/12_mount_dir.dart supplies a per-feed write limit.
     // ignore: never-passed-parameters
     int? writeBytesLimit,
@@ -72,7 +75,7 @@ final class MountDir {
          final root = NativeMountRoot(
            hostPath: hostPath,
            virtualPath: virtualPath,
-           mode: mode,
+           mode: mode.wireValue,
            writeBytesLimit: writeBytesLimit,
            memoryUsageLimit: memoryUsageLimit,
          );
@@ -92,19 +95,18 @@ final class MountDir {
   /// The source is borrowed: the mount reads it and, in a read-write feed,
   /// writes to it, and closing the mount leaves the source open. The virtual
   /// path is normalized, and [writeBytesLimit] and [memoryUsageLimit] bound
-  /// each feed. A negative budget raises [RangeError], a mode outside
-  /// `read-only`, `read-write` and `overlay` raises [ArgumentError], and a
-  /// virtual path that is not absolute raises [ArgumentError].
+  /// each feed. A negative budget raises [RangeError], and a virtual path
+  /// that is not absolute raises [ArgumentError].
   factory MountDir.fromSource({
     required DirectorySource source,
     required String virtualPath,
-    String mode = 'overlay',
+    MountMode mode = MountMode.overlay,
     int? writeBytesLimit,
     int memoryUsageLimit = 100000000,
   }) {
     final configuration = MountConfiguration(
       virtualPath: virtualPath,
-      mode: mode,
+      mode: mode.wireValue,
       writeBytesLimit: writeBytesLimit,
       memoryUsageLimit: memoryUsageLimit,
     );
@@ -112,7 +114,7 @@ final class MountDir {
     return MountDir._source(
       source,
       virtualPath: configuration.virtualPath,
-      mode: configuration.mode,
+      mode: mode,
       writeBytesLimit: configuration.writeBytesLimit,
       memoryUsageLimit: configuration.memoryUsageLimit,
     );
@@ -135,7 +137,7 @@ final class MountDir {
   final String virtualPath;
 
   /// The selected access mode.
-  final String mode;
+  final MountMode mode;
 
   /// Maximum cumulative bytes written per feed, or null for no limit.
   /// Exceeding it raises `OSError`.
@@ -145,7 +147,7 @@ final class MountDir {
   ///
   /// The default is 100000000 bytes.
   /// Exceeding it raises `MemoryError`.
-  // Divergence: C-16: The default memory usage limit is 100000000 bytes, where upstream's default is 50000000 bytes (upstream crates/monty-python/src/mount.rs:84 at 1.3.0)
+  // Divergence: C-16: The default memory usage limit is 100000000 bytes, where upstream's default is 50000000 bytes (upstream crates/monty-python/src/mount.rs:84 at 1.5.0)
   final int _memoryUsageLimit;
 
   /// The opened native root, absent for a source mount.
@@ -186,10 +188,10 @@ final class MountDir {
     final path = _hostPath;
     if (path != null) {
       return "MountDir(host_path='$path', "
-          "virtual_path='$virtualPath', mode='$mode')";
+          "virtual_path='$virtualPath', mode='${mode.wireValue}')";
     }
 
-    return "MountDir(virtual_path='$virtualPath', mode='$mode')";
+    return "MountDir(virtual_path='$virtualPath', mode='${mode.wireValue}')";
   }
 }
 
@@ -198,8 +200,8 @@ final class MountDir {
 ///
 /// The transport admits the list before any source is acquired: a transport
 /// that does not support source mounts refuses the feed.
-MountFeedTable? beginMountFeed(List<MountDir>? mounts) {
-  if (mounts == null || mounts.isEmpty) {
+MountFeedTable? beginMountFeed(List<MountDir> mounts) {
+  if (mounts.isEmpty) {
     return null;
   }
   admitMountFeed(mounts);
@@ -234,7 +236,7 @@ List<SourceMountBinding>? _sourceBindings(List<MountDir> mounts) {
       SourceMountBinding(
         configuration: MountConfiguration(
           virtualPath: mount.virtualPath,
-          mode: mount.mode,
+          mode: mount.mode.wireValue,
           writeBytesLimit: mount._writeBytesLimit,
           memoryUsageLimit: mount._memoryUsageLimit,
         ),
@@ -251,10 +253,10 @@ List<SourceMountBinding>? _sourceBindings(List<MountDir> mounts) {
 ///
 /// The refusal comes before the feed prepares anything, so a transport that
 /// does not support the mounts leaves the session untouched.
-void admitMountFeed(List<MountDir>? mounts) {
+void admitMountFeed(List<MountDir> mounts) {
   var hasSource = false;
   var hasNative = false;
-  for (final mount in mounts ?? const <MountDir>[]) {
+  for (final mount in mounts) {
     if (mount._capability != null) {
       hasSource = true;
     } else {
@@ -264,8 +266,5 @@ void admitMountFeed(List<MountDir>? mounts) {
 
   platformMountTransportAdmission(
     Zone.current[#sessionMountTransport] as String?,
-  ).checkMountList(
-    hasSource: hasSource,
-    hasNative: hasNative,
-  );
+  ).checkMountList(hasSource: hasSource, hasNative: hasNative);
 }

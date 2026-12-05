@@ -1,9 +1,7 @@
 # dart_monty
 
-**dart_monty 0.140.0 · monty 1.4.0**
-
 <p align="center">
-  <img src="https://raw.githubusercontent.com/runyaga/dart_monty/v0.140.0/docs/assets/dart_monty.jpg" alt="dart_monty" width="280">
+  <img src="https://raw.githubusercontent.com/runyaga/dart_monty/v0.150.0-rc.1/docs/assets/dart_monty.jpg" alt="dart_monty" width="280">
 </p>
 
 [![CI](https://github.com/runyaga/dart_monty/actions/workflows/ci.yaml/badge.svg)](https://github.com/runyaga/dart_monty/actions/workflows/ci.yaml)
@@ -22,7 +20,7 @@ dart pub add dart_monty
 ## Quick start
 
 This example uses the native desktop and server defaults described in
-[Run Python from Dart](https://runyaga.github.io/dart_monty/user/getting-started.html#defaults-used-in-these-examples).
+[Run Python from Dart](https://runyaga.github.io/dart_monty/concepts/resource-limits.html#defaults).
 Other platforms need the setup under [Platform support](#platform-support), and
 FFI also needs a feed or turn duration limit.
 
@@ -50,10 +48,10 @@ MontyInt(42)
 session afterward. The second feed uses `x` from the first. `feedRun` returns
 the last expression as a `MontyValue`, and a feed that is only an assignment
 returns `MontyNone()`. See
-[how results print](https://runyaga.github.io/dart_monty/user/getting-started.html#how-results-print).
+[how results print](https://runyaga.github.io/dart_monty/concepts/values.html#conversion-and-printing-table).
 
-Continue with [Run Python from Dart](https://runyaga.github.io/dart_monty/user/getting-started.html) for inputs,
-host functions, files, and error handling. [Configure execution](https://runyaga.github.io/dart_monty/user/api-reference.html)
+Continue with [Run Python from Dart](https://runyaga.github.io/dart_monty/getting-started/dart.html) for inputs,
+host functions, files, and error handling. [Configure execution](https://runyaga.github.io/dart_monty/api/pools.html)
 covers pool, session, and feed options.
 
 ## Platform support
@@ -61,7 +59,7 @@ covers pool, session, and feed options.
 Native desktop and server targets use process workers by default. The build
 hook installs a verified prebuilt worker when the manifest lists the target.
 Otherwise, supply a worker executable through `workerLocation`. See
-[Installation](https://runyaga.github.io/dart_monty/user/install.html) and [Native worker](https://runyaga.github.io/dart_monty/native-worker.html).
+[Installation](https://runyaga.github.io/dart_monty/getting-started/install.html) and [Native worker](https://runyaga.github.io/dart_monty/reference/native-worker.html).
 
 Release checks cover desktop and server VM on Linux x64 and arm64,
 macOS arm64 and Windows x64, Chrome and Firefox under dart2js and dart2wasm,
@@ -93,16 +91,17 @@ dependency on this repository and need a Rust toolchain on the Mac that builds
 the app.
 
 In-process FFI requires a feed or turn duration limit and uses cooperative
-memory checks. See [Deployment](https://runyaga.github.io/dart_monty/user/deployment.html) for backend recipes
-and [Execution model](https://runyaga.github.io/dart_monty/reference/execution-model.html) for fault boundaries.
+memory checks. See [Deployment](https://runyaga.github.io/dart_monty/reference/deployment.html) for backend recipes
+and [Execution model](https://runyaga.github.io/dart_monty/concepts/security.html) for fault boundaries.
 
 ## Documentation
 
 [Documentation](https://runyaga.github.io/dart_monty/)
 
-[Execution API](https://runyaga.github.io/dart_monty/user/api-reference.html)
-covers the public API and the opt-in testing library.
+[Execution API](https://runyaga.github.io/dart_monty/api/pools.html)
+covers pool configuration. See [host-side testing](https://runyaga.github.io/dart_monty/api/testing.html)
+for the opt-in testing library.
 
 ## License
 
-The package uses the [MIT License](https://github.com/runyaga/dart_monty/blob/v0.140.0/LICENSE).
+The package uses the [MIT License](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.1/LICENSE).

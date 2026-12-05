@@ -16,7 +16,7 @@
 //         instancePolicies), ClassInstance, eager attributes, allowed
 //         methods, wrapper identity.
 //
-// Docs: https://runyaga.github.io/dart_monty/user/host-classes.html
+// Docs: https://runyaga.github.io/dart_monty/concepts/host-objects.html
 // Run: dart run example/core/20_host_dataclasses.dart
 
 import 'package:dart_monty/dart_monty.dart';
@@ -55,22 +55,17 @@ User _newUser(List<MontyValue> args, Map<String, MontyValue> _) =>
         age,
       ),
       _ => throw const ExternalException(
-        'TypeError',
+        PythonException.typeError,
         'User() takes (name, age)',
       ),
     };
 
 /// The instance policy both wrappers use: the fields cross eagerly, age is
 /// read lazily from the wrapped object, and only birthday may be called.
-const ({
-  Object? eagerAttrs,
-  Object? lazyAttrs,
-  Object? allowedMethods,
-})
-_instancePolicies = (
-  eagerAttrs: 'all',
-  lazyAttrs: ['age'],
-  allowedMethods: ['birthday'],
+final ExposurePolicies _instancePolicies = ExposurePolicies(
+  eagerAttrs: const ExposurePolicy.allPublic(),
+  lazyAttrs: ExposurePolicy.named(const ['age']),
+  allowedMethods: ExposurePolicy.named(const ['birthday']),
 );
 
 Future<void> main() async {
@@ -109,8 +104,10 @@ Future<void> main() async {
 
       // dataclasses is supplied by the interpreter. type is a Python builtin.
       final shape = await session.feedRun(
-        'import dataclasses\n'
-        '[type(user).__name__, dataclasses.is_dataclass(user), user.age]',
+        '''
+import dataclasses
+[type(user).__name__, dataclasses.is_dataclass(user), user.age]
+''',
         inputs: {'user': instance},
       );
       print('type, is_dataclass, age = ${shape.dartValue}');

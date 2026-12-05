@@ -23,6 +23,9 @@ final class MontyDate extends MontyValue {
   int get _graphKind => _kFixed;
 
   @override
+  DateTime toDart() => dartValue;
+
+  @override
   DateTime get dartValue => DateTime(year, month, day);
 
   @override
@@ -102,6 +105,9 @@ final class MontyDateTime extends MontyValue {
   /// naive datetime as a local [DateTime] from its fields. A [DateTime] has no
   /// zone name, so
   /// [timeZoneName] stays on this value only.
+  @override
+  DateTime toDart() => dartValue;
+
   @override
   DateTime get dartValue => switch (offsetSeconds) {
     final offset? => DateTime.utc(
@@ -201,10 +207,18 @@ final class MontyTimeDelta extends MontyValue {
 
   /// The [Duration] of exactly this timedelta.
   ///
-  /// Throws [StateError] when a [Duration] cannot hold it exactly on this
+  /// Throws [DurationConversionException] when a [Duration] cannot hold it
+  /// exactly on this
   /// platform (an `int` cannot hold the microsecond count exactly: beyond
   /// 2^63, or, on dart2js, a count a double cannot represent), rather than
   /// truncating. The value itself stays usable.
+  @override
+  Duration toDart() => dartValue;
+
+  /// The [Duration] of exactly this timedelta.
+  ///
+  /// Throws [DurationConversionException] when a [Duration] cannot hold the
+  /// exact microsecond count on this platform.
   @override
   Duration get dartValue {
     final total =
@@ -212,7 +226,7 @@ final class MontyTimeDelta extends MontyValue {
             BigInt.from(1000000) +
         BigInt.from(microseconds);
     if (!total.isValidInt) {
-      throw StateError(
+      throw DurationConversionException(
         'timedelta(days=$days, seconds=$seconds, microseconds=$microseconds) '
         'is $total microseconds, which a Duration cannot hold exactly here',
       );
@@ -220,6 +234,12 @@ final class MontyTimeDelta extends MontyValue {
 
     return Duration(microseconds: total.toInt());
   }
+
+  /// Converts this timedelta to a Dart [Duration].
+  ///
+  /// Throws [DurationConversionException] when the exact microsecond count
+  /// cannot fit in a [Duration] on this platform.
+  Duration toDuration() => dartValue;
 
   @override
   bool operator ==(Object other) =>
@@ -255,6 +275,9 @@ final class MontyTimeZone extends MontyValue {
 
   /// The timezone name, or `null` if unnamed.
   final String? name;
+
+  @override
+  Map<String, Object?> toDart() => dartValue;
 
   @override
   Map<String, Object?> get dartValue => _markDartValue(_toJson(), 'timezone');
@@ -320,7 +343,10 @@ final class MontyTime extends MontyValue {
   /// Dart has no time-of-day type in `dart:core`, so this represents itself
   /// rather than lying about being a [DateTime] on an arbitrary date.
   @override
-  Object? get dartValue => this;
+  MontyTime toDart() => dartValue;
+
+  @override
+  MontyTime get dartValue => this;
 
   @override
   String toString() =>

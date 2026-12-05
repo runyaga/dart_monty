@@ -11,6 +11,7 @@ export 'dart_monty.dart'
         MontySnapshot,
         MontyValue,
         MountDir,
+        MountMode,
         OsHandler,
         PrintCallback;
 export 'src/core/fake_answers.dart' show FakeAnswer;

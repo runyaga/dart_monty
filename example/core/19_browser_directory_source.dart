@@ -1,6 +1,6 @@
 // The example checks a directory source tree and closes the source.
 // ignore_for_file: avoid_print, file_names
-// Docs: https://runyaga.github.io/dart_monty/reference/host-directory-mounts.html#in-memory-directory-sources
+// Docs: https://runyaga.github.io/dart_monty/api/filesystem-and-os.html#in-memory-directory-sources
 // Run: dart run example/core/19_browser_directory_source.dart
 // Output:
 //   files: [notes/readme.txt]

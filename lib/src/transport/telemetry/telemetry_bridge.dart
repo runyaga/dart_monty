@@ -81,7 +81,7 @@ final class TelemetryBridge {
     );
   }
 
-  /// Applies the exactly-once guarantee of [MontyTelemetry.runInContext].
+  /// Invokes [body] exactly once, even if the adapter skips it or throws.
   R invoke<R>(Object? context, R Function() body) {
     if (!_spansEnabled) return body();
     final call = _Invocation(body);

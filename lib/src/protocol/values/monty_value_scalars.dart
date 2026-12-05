@@ -14,6 +14,9 @@ final class MontyNone extends MontyValue {
   int get _graphKind => _kFixed;
 
   @override
+  Null toDart() => dartValue;
+
+  @override
   Null get dartValue => null;
 
   @override
@@ -41,6 +44,9 @@ final class MontyBool extends MontyValue {
 
   @override
   int get _graphKind => _kFixed;
+
+  @override
+  bool toDart() => dartValue;
 
   @override
   bool get dartValue => value;
@@ -83,6 +89,9 @@ final class MontyInt extends MontyValue {
   int get _graphKind => _kFixed;
 
   @override
+  int toDart() => dartValue;
+
+  @override
   int get dartValue => value;
 
   /// Python's numeric `==`: equal to the [MontyBigInt], [MontyBool],
@@ -123,11 +132,14 @@ final class MontyFloat extends MontyValue {
   int get _graphKind => _kFixed;
 
   @override
+  double toDart() => dartValue;
+
+  @override
   double get dartValue => value;
 
   /// Compares numeric values with reflexive NaN equality.
   @override
-  // Divergence: C-10: NaN equals NaN so floating values remain reflexive map keys (upstream crates/monty/src/value.rs:1838 at 1.3.0)
+  // Divergence: C-10: NaN equals NaN so floating values remain reflexive map keys (upstream crates/monty/src/value.rs:1973 at 1.5.0)
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is MontyFloat
@@ -198,10 +210,13 @@ final class MontyComplex extends MontyValue {
   int get _graphKind => _kFixed;
 
   @override
+  Map<String, Object?> toDart() => dartValue;
+
+  @override
   Map<String, Object?> get dartValue => _markDartValue(_toJson(), 'complex');
 
   @override
-  // Divergence: C-10: NaN components compare equal so complex values remain reflexive map keys (upstream crates/monty/src/types/complex.rs:81 at 1.3.0)
+  // Divergence: C-10: NaN components compare equal so complex values remain reflexive map keys (upstream crates/monty/src/types/complex.rs:81 at 1.5.0)
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is MontyComplex
@@ -238,6 +253,9 @@ final class MontyString extends MontyValue {
   final String value;
 
   @override
+  String toDart() => dartValue;
+
+  @override
   String get dartValue => value;
 
   @override
@@ -268,6 +286,9 @@ final class MontyBigInt extends MontyValue {
 
   /// The exact integer value.
   final BigInt value;
+
+  @override
+  BigInt toDart() => dartValue;
 
   @override
   BigInt get dartValue => value;
@@ -310,10 +331,10 @@ final class MontyExceptionValue extends MontyValue {
   /// attributes are. A container throws [ArgumentError]. [attributes] is
   /// copied, and the copy cannot be modified.
   MontyExceptionValue(
-    this.excType, [
+    this.excType, {
     this.message,
     Map<String, MontyValue> attributes = const {},
-  ]) : attributes = _leafAttributes(attributes);
+  }) : attributes = _leafAttributes(attributes);
 
   /// The Python exception class name, e.g. `'ValueError'`.
   final String excType;
@@ -325,10 +346,13 @@ final class MontyExceptionValue extends MontyValue {
   final Map<String, MontyValue> attributes;
 
   @override
+  Map<String, Object?> toDart() => dartValue;
+
+  @override
   Map<String, Object?> get dartValue => _markDartValue(_toJson(), 'exception');
 
   @override
-  // Divergence: C-11: Exception values compare and hash by fields because detached copies have no Python identity (upstream crates/monty-proto/src/python/decode.rs:123 at 1.3.0)
+  // Divergence: C-11: Exception values compare and hash by fields because detached copies have no Python identity (upstream crates/monty-proto/src/python/decode.rs:123 at 1.5.0)
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is MontyExceptionValue &&

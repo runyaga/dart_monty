@@ -15,13 +15,6 @@
   },
   {
     "phase": "D2",
-    "id": "core-surface-MountMode",
-    "body": "MountMode? value;",
-    "inventory": "core-surface.tsv",
-    "symbol": "MountMode"
-  },
-  {
-    "phase": "D2",
     "id": "core-surface-TimeZone",
     "body": "TimeZone? value;",
     "inventory": "core-surface.tsv",
@@ -515,5 +508,30 @@
     "phase": "720",
     "id": "ExternalModule-factory-non-string-key",
     "body": "ExternalModule factory() => ExternalModule({1: 'x'}); print(factory);"
+  },
+  {
+    "phase": "PR3",
+    "id": "ExposurePolicies-rejects-raw-string",
+    "body": "ClassInstance(Object(), classType: ClassType(HostClass<Object>('Box')), policies: ExposurePolicies(eagerAttrs: 'all'));"
+  },
+  {
+    "phase": "PR3",
+    "id": "ExposurePolicies-rejects-raw-instance-string",
+    "body": "ClassType(HostClass<Object>('Box'), instancePolicies: ExposurePolicies(eagerAttrs: 'x'));"
+  },
+  {
+    "phase": "PR3",
+    "id": "ExposurePolicy-named-rejects-non-string",
+    "body": "ExposurePolicy.named([1]);"
+  },
+  {
+    "phase": "API8",
+    "id": "MontyRuntimeError-display-rejects-string",
+    "body": "late MontyRuntimeError error; error.display('type-msg');"
+  },
+  {
+    "phase": "API8",
+    "id": "MontyStdTypeProxy-kind-rejects-string",
+    "body": "void takesString(String value) {} late MontyStdTypeProxy proxy; takesString(proxy.kind);"
   }
 ]

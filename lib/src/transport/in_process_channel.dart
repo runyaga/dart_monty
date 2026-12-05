@@ -22,7 +22,7 @@ final class InProcessChannel
     bool typedFailures = false,
   }) {
     try {
-      if (bindings.protocolVersion < 5 || bindings.protocolVersion > 6) {
+      if (bindings.protocolVersion != 7) {
         throw spawnError('Unsupported native worker protocol.');
       }
       final channel = InProcessChannel._(bindings, port, typedFailures);

@@ -1,4 +1,4 @@
-// Docs: https://runyaga.github.io/dart_monty/user/api-reference.html#type-check-feeds
+// Docs: https://runyaga.github.io/dart_monty/concepts/type-checking.html#type-check-feeds
 // Printing to stdout is expected in an example.
 // ignore_for_file: avoid_print, lines_longer_than_80_chars
 /// Static type checking: a session checked out with `typeCheck: true`.
@@ -8,10 +8,10 @@
 /// `typeCheckStubs` declares names the host provides (external functions,
 /// inputs) so the checker knows their types.
 ///
-/// Setup: https://runyaga.github.io/dart_monty/user/getting-started.html
+/// Setup: https://runyaga.github.io/dart_monty/getting-started/dart.html
 ///
-/// Host calls: https://runyaga.github.io/dart_monty/tutorials/host-functions-intro.html
-/// Direct-call rule: https://runyaga.github.io/dart_monty/user/suspend-and-restore.html#host-calls-without-registration
+/// Host calls: https://runyaga.github.io/dart_monty/concepts/host-functions.html
+/// Direct-call rule: https://runyaga.github.io/dart_monty/concepts/host-functions.html#undefined-names
 ///
 /// Run from packages/dart_monty:
 ///   dart run example/type_check_demo.dart
@@ -52,7 +52,13 @@ Future<void> main() {
   return Monty.withPool(
     (monty) async {
       print('── Clean code ──');
-      await _check(monty, 'x: int = 1\ny: str = "hello"');
+      await _check(
+        monty,
+        '''
+x: int = 1
+y: str = "hello"
+''',
+      );
 
       print('\n── Type error ──');
       await _check(monty, 'x: int = "not an int"');
@@ -97,12 +103,12 @@ Future<void> _check(Monty monty, String code, {String? stubs}) =>
             // args holds positional MontyValue arguments and kwargs holds
             // named arguments.
             externalLookup: {
-              'fetch': MontyHostFunction('fetch', (args, kwargs) {
+              'fetch': ExternalFunction('fetch', (args, kwargs) {
                 if (args case [MontyString()] when kwargs.isEmpty) {
                   return const MontyString('<html>');
                 }
                 throw const ExternalException(
-                  'TypeError',
+                  PythonException.typeError,
                   'fetch() expects one str argument',
                 );
               }),
@@ -115,5 +121,5 @@ Future<void> _check(Monty monty, String code, {String? stubs}) =>
       },
       typeCheck: true,
       typeCheckStubs: stubs,
-      typeCheckFormat: 'concise',
+      typeCheckFormat: DiagnosticFormat.concise,
     );

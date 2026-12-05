@@ -37,7 +37,7 @@ final class _FeedDrive implements SnapshotDriver {
         resumeWith(
           callId,
           pb.ExtFunctionResult(
-            error: raisedException(excType, message, attributes),
+            error: raisedException(excType.name, message, attributes),
           ),
         ),
       ExternalFuture() => resumeWith(
@@ -164,7 +164,9 @@ final class _FeedDrive implements SnapshotDriver {
         ):
           answers.add((
             key,
-            ExternalAnswer.error(raisedException(excType, message, attributes)),
+            ExternalAnswer.error(
+              raisedException(excType.name, message, attributes),
+            ),
           ));
       }
     }
@@ -246,7 +248,9 @@ final class _FeedDrive implements SnapshotDriver {
   }
 
   /// Sends [request] as one turn and returns the snapshot of how it ended.
-  /// A feed that ends, done or failed, ends its sleeps too.
+  /// A feed that ends, done or failed, ends its sleeps too. An error reply
+  /// carrying `feed_suspended = true` keeps the feed's host alive so the
+  /// outstanding suspension remains resumable.
   Future<MontySnapshot> step(pb.ParentRequest request) async {
     try {
       final snapshot = await _step(request);
@@ -254,7 +258,7 @@ final class _FeedDrive implements SnapshotDriver {
 
       return snapshot;
     } on Object {
-      _host.dispose();
+      if (!_session._proto.lastErrorSuspended) _host.dispose();
       rethrow;
     }
   }

@@ -5,6 +5,7 @@
 /// with the mount table.
 library;
 
+import 'package:dart_monty/dart_monty.dart' show MountMode;
 import 'package:dart_monty/src/core/mount/directory_source.dart';
 import 'package:dart_monty/src/core/mount/mount_dir.dart';
 
@@ -72,11 +73,11 @@ MountConstruction browserMountConstruction(Map<String, Object?> record) {
   final spec = _maps(record['mounts']).first;
   final source = sources[spec['source']! as int];
   final virtualPath = spec['virtualPath']! as String;
-  final mode = spec['mode']! as String;
   final writeBytesLimit = spec['writeBytesLimit'] as int?;
   final memoryUsageLimit = spec['memoryUsageLimit'] as int?;
 
   try {
+    final mode = browserMountMode(spec['mode']! as String);
     final mount = memoryUsageLimit == null
         ? MountDir.fromSource(
             source: source,
@@ -101,3 +102,14 @@ MountConstruction browserMountConstruction(Map<String, Object?> record) {
 /// The maps one record field holds.
 List<Map<String, Object?>> _maps(Object? value) =>
     (value! as List<Object?>).cast<Map<String, Object?>>();
+
+/// Parses a mode spelling from a browser mount fixture. An unknown spelling
+/// raises upstream's refusal, which the invalid-mode records expect.
+MountMode browserMountMode(String value) => switch (value) {
+  'read-only' => MountMode.readOnly,
+  'read-write' => MountMode.readWrite,
+  'overlay' => MountMode.overlay,
+  _ => throw ArgumentError(
+    "Invalid mode '$value', expected 'read-only', 'read-write', or 'overlay'",
+  ),
+};

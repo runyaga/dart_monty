@@ -6,24 +6,24 @@ abstract final class StatResult {
 
   /// A regular file, preserving full mode bits and using epoch seconds.
   static MontyNamedTuple fileStat(
-    int size, [
+    int size, {
     // stat_result_test.dart calls fileStat with explicit and default modes.
     // ignore: unnecessary-optional-parameters
     int mode = 0x1A4,
     // stat_result_test.dart supplies exact file timestamps.
     // ignore: never-passed-parameters
     double? mtime,
-  ]) => _stat(mode < 0x200 ? mode | 0x8000 : mode, 1, size, mtime);
+  }) => _stat(mode < 0x200 ? mode | 0x8000 : mode, 1, size, mtime);
 
   /// A directory with two links and a conventional 4096-byte size.
-  static MontyNamedTuple dirStat([
+  static MontyNamedTuple dirStat({
     // stat_result_test.dart supplies directory permissions and full modes.
     // ignore: never-passed-parameters
     int mode = 0x1ED,
     // stat_result_test.dart supplies exact directory timestamps.
     // ignore: never-passed-parameters
     double? mtime,
-  ]) => _stat(mode < 0x200 ? mode | 0x4000 : mode, 2, 4096, mtime);
+  }) => _stat(mode < 0x200 ? mode | 0x4000 : mode, 2, 4096, mtime);
 }
 
 MontyNamedTuple _stat(int mode, int links, int size, double? mtime) {

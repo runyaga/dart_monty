@@ -729,6 +729,11 @@
     },
     {
       "dependencies": [],
+      "path": "lib/src/core/mount/mount_mode.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "lib/src/core/proto_session.dart",
       "role": "support"
     },
@@ -921,6 +926,8 @@
     },
     {
       "dependencies": [
+        "lib/src/core/mount/mount_mode.dart",
+        "lib/src/protocol/mount/mount_configuration.dart",
         "test/legacy/core/unit/mount/browser_mount_case_runner.dart",
         "test/legacy/core/unit/mount/browser_mount_records.dart",
         "test/support/source_mount_native_pool.dart"
@@ -1177,7 +1184,9 @@
         "example/pubspec.yaml",
         "example/session_memory.dart",
         "example/type_check_demo.dart",
-        "example/weather.dart"
+        "example/weather.dart",
+        "lib/src/core/mount/mount_mode.dart",
+        "lib/src/protocol/mount/mount_configuration.dart"
       ],
       "path": "test/legacy/core/integration/example_smoke_test.dart",
       "role": "test"
@@ -1194,8 +1203,11 @@
     },
     {
       "dependencies": [
+        "lib/dart_monty.dart",
         "lib/src/core/mount/directory_source.dart",
         "lib/src/core/mount/mount_dir.dart",
+        "lib/src/core/mount/mount_mode.dart",
+        "lib/src/protocol/mount/mount_configuration.dart",
         "test/legacy/core/unit/mount/browser_mount_records.dart"
       ],
       "path": "test/legacy/core/unit/mount/browser_mount_case_construction.dart",
@@ -1204,6 +1216,8 @@
     {
       "dependencies": [
         "lib/dart_monty.dart",
+        "lib/src/core/mount/mount_mode.dart",
+        "lib/src/protocol/mount/mount_configuration.dart",
         "test/legacy/core/unit/mount/browser_mount_case_construction.dart"
       ],
       "path": "test/legacy/core/unit/mount/browser_mount_case_runner.dart",

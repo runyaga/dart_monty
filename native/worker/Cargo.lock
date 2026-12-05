@@ -329,6 +329,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
 
 [[package]]
+name = "cfg_aliases"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
+
+[[package]]
 name = "chacha20"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -512,7 +518,7 @@ dependencies = [
 
 [[package]]
 name = "dart_monty_worker"
-version = "0.140.0"
+version = "0.150.0-rc.1"
 dependencies = [
  "monty-alloc",
  "monty-fs",
@@ -663,9 +669,9 @@ dependencies = [
 
 [[package]]
 name = "fancy-regex"
-version = "0.17.0"
+version = "0.20.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72cf461f865c862bb7dc573f643dd6a2b6842f7c30b07882b56bd148cc2761b8"
+checksum = "20ed7f62ce0ae0da1a8b93c3c7104ab7e0760a74491e097c701fff966e945390"
 dependencies = [
  "bit-set",
  "regex-automata",
@@ -1318,9 +1324,9 @@ dependencies = [
 
 [[package]]
 name = "monty"
-version = "1.4.0"
+version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b7d354901f6d6655e6bc3826f31c035417025253d7c3f7b3ef1519f681dd3469"
+checksum = "cd3e3404a0a11ea8669e30dab21b27462554536b29500b75824582ce850ebbbe"
 dependencies = [
  "ahash",
  "chrono",
@@ -1360,18 +1366,18 @@ dependencies = [
 
 [[package]]
 name = "monty-alloc"
-version = "1.4.0"
+version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8ff806373965fb569766ac1ca771b416bd0ce09b3c52074d15459573fd845443"
+checksum = "d4dfa747a27361e1b859df9aeecd301eb84d0faf948c4a600d19b86504605984"
 dependencies = [
  "monty-types",
 ]
 
 [[package]]
 name = "monty-fs"
-version = "1.4.0"
+version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7a1d749b13e001281bda7501de21cdf54511a6bd0d2cf0dccaccfaf1cfca8059"
+checksum = "a4957c3d3197ff155ec2da9aa181878ecc28174eb8d912c9395961a422387929"
 dependencies = [
  "ahash",
  "cap-std",
@@ -1381,9 +1387,9 @@ dependencies = [
 
 [[package]]
 name = "monty-macros"
-version = "1.4.0"
+version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eb48631728d292ef4fd0eb58a7bbe65047fc70beef3c3659d0d3288a71a28f3c"
+checksum = "42f92efd684a093a15b538139f8cc82a7c9c7c58fc2aa4733ecf32fd979e44ab"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1392,9 +1398,9 @@ dependencies = [
 
 [[package]]
 name = "monty-proto"
-version = "1.4.0"
+version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6020d1f2c05d8ff41de8c5b0c5e97c610f2a1a9d9e1cdb737f1cd54b45fb8f4"
+checksum = "2872d390d01ccaeacc99a72f8edac02fc06696bbc5ac9cced642c9d4e68922c6"
 dependencies = [
  "monty",
  "monty-type-checking",
@@ -1405,9 +1411,9 @@ dependencies = [
 
 [[package]]
 name = "monty-type-checking"
-version = "1.4.0"
+version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "afc1311bb9d8e861c3844c65776e41773499190535fb418029f739c627934f08"
+checksum = "e9df7b59d421dc82929f7be2e042aeef87fc1ae023016520df61c677abf689a5"
 dependencies = [
  "monty-types",
  "monty-typeshed",
@@ -1424,13 +1430,14 @@ dependencies = [
 
 [[package]]
 name = "monty-types"
-version = "1.4.0"
+version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "560e0f529ceb10575efb25dabc95d41e9de0f5036fbb46f02c2ac03d83dc89e3"
+checksum = "7a6d36dbb6f4f754e5f12ad3040e5c1d0455aee431f46cd48d36cf309e58691a"
 dependencies = [
  "chrono",
  "jiff",
  "monty-macros",
+ "nix",
  "num-bigint",
  "num-traits",
  "ruff_python_stdlib",
@@ -1443,14 +1450,26 @@ dependencies = [
 
 [[package]]
 name = "monty-typeshed"
-version = "1.4.0"
+version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "526e8922caf9d7f907be952cadb32a95ec7f67da8f634b2e7f353a16a0b50448"
+checksum = "9c711779fe23dd21f8788e471dc65fbce387c65bc748111b1bf29d89715fad42"
 dependencies = [
  "path-slash",
  "ruff_db",
  "walkdir",
  "zip 0.6.6",
+]
+
+[[package]]
+name = "nix"
+version = "0.31.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf20d2fde8ff38632c426f1165ed7436270b44f199fc55284c38276f9db47c3d"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
 ]
 
 [[package]]

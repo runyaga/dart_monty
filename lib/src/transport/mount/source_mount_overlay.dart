@@ -23,7 +23,7 @@ const int _realDescendantMemoryUsage = 512;
 /// The overlay holds what one feed wrote and deleted over the source of the
 /// mount. The entries are keyed by their mount-relative path, and the map is
 /// ordered so the children of a directory come in the order of their names.
-// Upstream: crates/monty-fs/src/overlay_state.rs:33 at 9ccbaffd.
+// Upstream: crates/monty-fs/src/overlay_state.rs:33 at c7072042.
 final class _SourceMountOverlay {
   /// The entries the overlay holds, by mount-relative path.
   final SplayTreeMap<String, _OverlayEntry> entries =
@@ -202,7 +202,7 @@ DirectoryEntry? _overlayVisibleEntry(_SourceMount mount, String relative) {
 /// source are read from the source. A reference to a file of the source is
 /// read from the path it keeps, and the source may have taken the file away
 /// since the reference was captured.
-// Upstream: crates/monty-fs/src/overlay.rs:736 at 9ccbaffd.
+// Upstream: crates/monty-fs/src/overlay.rs:736 at c7072042.
 Uint8List? _readBytes(
   _SourceMount mount,
   String relative,
@@ -509,7 +509,7 @@ bool _extendOverlayFile(
 ///
 /// The copy holds the whole of the content, and the budget of the mount must
 /// hold it beside the bytes of the payload.
-// Upstream: crates/monty-fs/src/overlay.rs:736 at 9ccbaffd.
+// Upstream: crates/monty-fs/src/overlay.rs:736 at c7072042.
 bool _copyOverlayFile(
   _SourceMount mount,
   String relative,
@@ -631,7 +631,7 @@ Uint8List? _mkdirOverlay(
 /// there, or null when the directory may be created.
 ///
 /// A tombstone names nothing, so the directory may be created over it.
-// Upstream: crates/monty-fs/src/overlay.rs:847 at 9ccbaffd.
+// Upstream: crates/monty-fs/src/overlay.rs:848 at c7072042.
 Uint8List? _mkdirExisting(
   _SourceMount mount,
   pb.OsCall call,
@@ -666,7 +666,7 @@ Uint8List? _mkdirExisting(
 /// A parent the source holds as a directory needs no entry of its own. A
 /// parent that is a file refuses the path, and a parent that is there
 /// neither way is created.
-// Upstream: crates/monty-fs/src/overlay.rs:907 at 9ccbaffd.
+// Upstream: crates/monty-fs/src/overlay.rs:920 at c7072042.
 MountFailure? _createOverlayParents(_SourceMount mount, String relative) {
   var current = '';
   for (final component in relative.split('/')) {
@@ -694,7 +694,7 @@ String _mountChildPath(_SourceMount mount, String relative) =>
 ///
 /// The file is removed from the overlay, and a file of the source is hidden
 /// by a tombstone. The source is left as it is.
-// Upstream: crates/monty-fs/src/overlay.rs:968 at 9ccbaffd.
+// Upstream: crates/monty-fs/src/overlay.rs:967 at c7072042.
 Uint8List? _unlinkOverlay(
   _SourceMount mount,
   pb.OsCall call,
@@ -745,7 +745,7 @@ Uint8List? _unlinkOverlay(
 ///
 /// The directory must be empty in the view the mount shows, and the root of
 /// the mount is never removed.
-// Upstream: crates/monty-fs/src/overlay.rs:1020 at 9ccbaffd.
+// Upstream: crates/monty-fs/src/overlay.rs:1019 at c7072042.
 Uint8List? _rmdirOverlay(
   _SourceMount mount,
   pb.OsCall call,

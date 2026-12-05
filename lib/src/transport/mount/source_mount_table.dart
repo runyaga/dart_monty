@@ -234,8 +234,8 @@ void _requireDisjoint(
 /// The message names the two virtual paths. Upstream names the two host
 /// roots where the virtual paths stand, because a native mount has a host
 /// directory and a source mount has none.
-// Divergence: C-13: A source mount has no host path, so its virtual path stands where upstream names the host root (upstream crates/monty-fs/src/error.rs:188 at 1.3.0)
-// Divergence: C-17: An overlapping mount fails the feed with a parent-side refusal, where upstream builds the table in the worker and raises the ValueError inside the sandbox (upstream crates/monty-fs/src/mount_table.rs:111 at 1.3.0)
+// Divergence: C-13: A source mount has no host path, so its virtual path stands where upstream names the host root (upstream crates/monty-fs/src/error.rs:188 at 1.5.0)
+// Divergence: C-17: An overlapping mount fails the feed with a parent-side refusal, where upstream builds the table in the worker and raises the ValueError inside the sandbox (upstream crates/monty-fs/src/mount_table.rs:111 at 1.5.0)
 MountFailure _overlapFailure(
   SourceMountBinding binding,
   SourceMountBinding existing,

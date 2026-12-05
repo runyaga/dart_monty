@@ -230,12 +230,63 @@ jobs:
           (cd dist/demos && sha256sum --check "demo-site-${TAG}.tar.gz.sha256")
       - name: Create or resume a draft release
         run: |
+          version="${TAG#v}"
+          python3 - CHANGELOG.md "$version" > release-notes.md <<'PY'
+          """Print a release's changelog section without its version heading."""
+
+          import argparse
+          from pathlib import Path
+          import re
+          import sys
+
+
+          def release_notes(changelog: str, version: str) -> str:
+              """Use an rc's final section only when its own section is absent."""
+              match = re.fullmatch(r'(\d+\.\d+\.\d+)(?:-rc\.\d+)?', version)
+              if match is None:
+                  raise ValueError(f'invalid release version: {version}')
+              headings = list(re.finditer(r'^## ([^\r\n]+)\r?\n?', changelog, re.MULTILINE))
+              candidates = [version]
+              if match.group(1) != version:
+                  candidates.append(match.group(1))
+              for candidate in candidates:
+                  for index, heading in enumerate(headings):
+                      if heading.group(1) != candidate:
+                          continue
+                      end = headings[index + 1].start() if index + 1 < len(headings) else len(changelog)
+                      body = changelog[heading.end():end]
+                      if not body.strip():
+                          raise ValueError(f'empty changelog section: ## {candidate}')
+                      return body
+              expected = ' or '.join(f'## {candidate}' for candidate in candidates)
+              raise ValueError(f'missing changelog section: {expected}')
+
+
+          def main() -> int:
+              parser = argparse.ArgumentParser(description=__doc__)
+              parser.add_argument('changelog', type=Path)
+              parser.add_argument('version')
+              args = parser.parse_args()
+              try:
+                  with args.changelog.open(encoding='utf-8', newline='') as source:
+                      notes = release_notes(source.read(), args.version)
+              except (OSError, ValueError) as error:
+                  print(f'ERROR: {error}', file=sys.stderr)
+                  return 1
+              sys.stdout.write(notes)
+              return 0
+
+
+          if __name__ == '__main__':
+              sys.exit(main())
+          PY
           if gh release view "$TAG" --json isDraft > release.json; then
             python3 -c 'import json; assert json.load(open("release.json"))["isDraft"], "release is already public"'
+            gh release edit "$TAG" --title "dart_monty $version" --notes-file release-notes.md
           else
             prerelease=()
             if [[ "$TAG" == *-rc.* ]]; then prerelease=(--prerelease); fi
-            gh release create "$TAG" --verify-tag --draft "${prerelease[@]}" --title "$TAG" --notes "Worker and demo assets for $TAG"
+            gh release create "$TAG" --verify-tag --draft "${prerelease[@]}" --title "dart_monty $version" --notes-file release-notes.md
           fi
       - name: Upload and verify served assets
         run: |

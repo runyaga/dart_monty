@@ -1440,11 +1440,20 @@ const _Message _urandom = _Message({1: _int}, 'Urandom', {1: 'size'});
 const _Message _sleep = _Message({1: _double}, 'Sleep', {1: 'seconds'});
 const _Message _asyncSleep = _Message({1: _double}, 'AsyncSleep', {1: 'delay'});
 
-const _Message _import = _Message({1: _str}, 'Import', {1: 'module'});
+const _Message _import = _Message(
+  {1: _str, 2: _StringsSpec()},
+  'Import',
+  {1: 'module', 2: 'search_path'},
+);
 const _Message _importStubs = _Message(
   {1: _StringsSpec()},
   'ImportStubs',
   {1: 'modules'},
+);
+const _Message _getTypeHints = _Message(
+  {1: _BytesSpec(utf8: true, oneof: 1), 2: _MessageSpec(_uuid, oneof: 1)},
+  'GetTypeHints',
+  {1: 'target', 2: 'target'},
 );
 const _Message _scan = _Message(
   {
@@ -1501,6 +1510,7 @@ const _Message _osCall = _Message(
     31: _MessageSpec(_import, oneof: 1),
     32: _MessageSpec(_importStubs, oneof: 1),
     33: _MessageSpec(_scan, oneof: 1),
+    34: _MessageSpec(_getTypeHints, oneof: 1),
     50: _MessageSpec(_arena),
     51: _bool,
     52: _MessageSpec(_sourceRange),
@@ -1543,6 +1553,7 @@ const _Message _osCall = _Message(
     31: 'call',
     32: 'call',
     33: 'call',
+    34: 'call',
   },
 );
 
@@ -1586,6 +1597,7 @@ const _Message _shutdownDump = _Message(
   'ShutdownDump',
   {1: 'dump'},
 );
+const _Message _ping = _Message({}, 'Ping');
 
 const _Message _childEvent = _Message(
   {
@@ -1601,6 +1613,7 @@ const _Message _childEvent = _Message(
     10: _MessageSpec(_ok, oneof: 1),
     11: _MessageSpec(_fatalError, oneof: 1),
     12: _MessageSpec(_shutdownDump, oneof: 1),
+    13: _MessageSpec(_ping, oneof: 1),
     20: _int,
     22: _int,
     23: _str,
@@ -1609,6 +1622,8 @@ const _Message _childEvent = _Message(
     26: _int,
     27: _int,
     28: _bytes,
+    29: _bool,
+    30: _int,
   },
   'ChildEvent',
   {
@@ -1624,6 +1639,7 @@ const _Message _childEvent = _Message(
     10: 'kind',
     11: 'kind',
     12: 'kind',
+    13: 'kind',
     20: 'total_execution_micros',
     22: 'max_suspensions',
     23: 'restored_script_name',
@@ -1632,5 +1648,7 @@ const _Message _childEvent = _Message(
     26: 'max_turn_duration_micros',
     27: 'max_total_sleep_micros',
     28: 'session_id',
+    29: 'feed_suspended',
+    30: 'execution_clock',
   },
 );

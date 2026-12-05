@@ -5,6 +5,7 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:dart_monty/src/protocol/native_mount_unavailable_exception.dart';
 import 'package:dart_monty/src/transport/worker/worker_locator.dart';
 
 const _asset = 'package:dart_monty/src/transport/worker/self_relaunch.dart';
@@ -227,14 +228,20 @@ NativeMountBindings _packageBindings(
     // Package URIs need not resolve in an AOT runtime.
   }
 
-  throw UnsupportedError(
-    'MountDir needs the native mount service. Set hooks: user_defines: '
-    'dart_monty: build_worker: true in the root pubspec. '
-    'https://runyaga.github.io/dart_monty/user/deployment.html lists the '
-    'targets that install a prebuilt library and those that build it '
-    'from source.',
-  );
+  throw _nativeMountUnavailable();
 }
+
+NativeMountUnavailableException
+_nativeMountUnavailable() => NativeMountUnavailableException(
+  platform: Platform.operatingSystem,
+  service: 'native mount',
+  message:
+      'MountDir needs the native mount service. Set hooks: user_defines: '
+      'dart_monty: build_worker: true in the root pubspec. '
+      'https://runyaga.github.io/dart_monty/reference/deployment.html lists the '
+      'targets that install a prebuilt library and those that build it '
+      'from source.',
+);
 
 /// Resolved ABI addresses; keeping their native types checks every conversion.
 typedef _MountPointers = ({
