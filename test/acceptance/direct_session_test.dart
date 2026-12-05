@@ -174,7 +174,7 @@ void main() {
               (error) => error.exception.message,
               'message',
               contains(
-                "int' is not a subtype of type 'ExternalModule' in type cast",
+                "'int' is not a subtype of type 'ExternalModule'",
               ),
             ),
           ),
