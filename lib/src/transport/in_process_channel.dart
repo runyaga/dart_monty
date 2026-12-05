@@ -22,9 +22,7 @@ final class InProcessChannel
     bool typedFailures = false,
   }) {
     try {
-      if (bindings.protocolVersion != 7) {
-        throw spawnError('Unsupported native worker protocol.');
-      }
+      _checkProtocolVersion(bindings.protocolVersion);
       final channel = InProcessChannel._(bindings, port, typedFailures);
       port.listen(
         (message) =>
@@ -312,5 +310,16 @@ final class _NativeTurn {
     if (invalid) throw crashedError(CrashCause.protocol);
 
     return terminal;
+  }
+}
+
+void _checkProtocolVersion(int protocol) {
+  if (protocol < 7 || protocol > 8) {
+    throw crashedError(
+      CrashCause.fatal,
+      detail:
+          'worker speaks protocol $protocol; '
+          'this driver speaks protocol 7 to 8',
+    );
   }
 }

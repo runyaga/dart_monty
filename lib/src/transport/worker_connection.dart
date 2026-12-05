@@ -27,7 +27,7 @@ import 'package:dart_monty/src/transport/telemetry/telemetry_recorder.dart';
 /// `PROTOCOL_VERSION` at the pinned tag.
 // worker_connection_test.dart checks the pinned protocol version.
 // ignore: unnecessarily-public-code
-const int workerProtocolVersion = 7;
+const int workerProtocolVersion = 8;
 
 /// The oldest protocol version this driver still serves: upstream
 /// monty-proto's `MIN_SUPPORTED_PROTOCOL_VERSION` at the pinned tag. A peer

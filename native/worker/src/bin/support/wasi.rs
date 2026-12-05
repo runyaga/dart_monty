@@ -9,7 +9,7 @@ use std::{
 
 use monty_proto::{
     MAX_FRAME_LEN,
-    worker::{Child, HandleOutcome, dispatch_frame, fatal_error_event},
+    worker::{HandleOutcome, Worker, dispatch_frame, fatal_error_event},
     write_frame,
 };
 use monty_types::memory_limit_with_headroom;
@@ -29,9 +29,14 @@ pub(super) fn run() -> ExitCode {
     // Initialise WASI clock and randomness before the session arms its limit.
     let _ = Instant::now();
     let _ = RandomState::new();
-    let mut child = Child::default();
+    let mut child = Worker::default();
     let mut input = io::stdin().lock();
     let mut output = io::stdout();
+    if let Err(error) = allocator::arm(None) {
+        let _ = write_frame(&mut output, &fatal_error_event(error));
+        let _ = output.flush();
+        return ExitCode::from(4);
+    }
     loop {
         let request = match read_frame(&mut input) {
             Ok(Some(frame)) => frame,
@@ -88,4 +93,15 @@ fn read_frame(input: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
     frame[..4].copy_from_slice(&prefix);
     input.read_exact(&mut frame[4..])?;
     Ok(Some(frame))
+}
+
+#[cfg(test)]
+mod startup_tests {
+    #[test]
+    fn eof_still_sets_allocator_baseline() {
+        use std::sync::atomic::Ordering::Relaxed;
+        assert_eq!(monty_types::BASELINE_MEMORY.load(Relaxed), usize::MAX);
+        assert_eq!(super::run(), std::process::ExitCode::SUCCESS);
+        assert_ne!(monty_types::BASELINE_MEMORY.load(Relaxed), usize::MAX);
+    }
 }

@@ -151,6 +151,14 @@ OsCallParts osCallParts(
   return _osCalls[call.whichCall()]!(call);
 }
 
+void _validateOsCall(pb.OsCall call, HostObjectLookup hosts) {
+  try {
+    _checkOsCall(call, hosts: hosts);
+  } on FormatException catch (e) {
+    throw protocolError('invalid OS call payload: ${e.message}');
+  }
+}
+
 /// Checks [call] as upstream's `os_call_from_proto` does before any host
 /// code sees it: an arm is set, an `import_stubs`'s modules are each asked
 /// about once, and a `getenv`'s arena is present, passes the reader's first
@@ -303,6 +311,11 @@ final Map<pb.OsCall_Call, OsCallParts Function(pb.OsCall)> _osCalls = {
     'open',
     [_path(c.open.path), MontyString(c.open.mode)],
     _noKwargs,
+  ),
+  pb.OsCall_Call.createExclusive: (c) => (
+    'Path.create_exclusive',
+    [_path(c.createExclusive.path), MontyString(c.createExclusive.mode)],
+    {'permissions': MontyInt(c.createExclusive.permissions)},
   ),
   pb.OsCall_Call.mkdir: (c) => (
     'Path.mkdir',
@@ -671,10 +684,15 @@ final class HostAnswers {
     pb.OsCall call, {
     required bool parentSleeps,
   }) async {
-    try {
-      _checkOsCall(call, hosts: objects.lookup);
-    } on FormatException catch (e) {
-      throw protocolError('invalid OS call payload: ${e.message}');
+    _validateOsCall(call, objects.lookup);
+    if (call.whichCall() == pb.OsCall_Call.createExclusive) {
+      return _failed(
+        call.callId,
+        const ExternalException(
+          PythonException.notImplementedError,
+          'create_exclusive is not supported by Dart transports',
+        ),
+      );
     }
     final max = _systemSleepMax;
     final slept = parentSleeps && max != null ? _systemSleep(call, max) : null;

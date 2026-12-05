@@ -387,8 +387,8 @@ void _recordingTests() {
     });
   }
 
-  test('withPort accepts only protocol 7', () {
-    for (final unsupported in [5, 6, 8]) {
+  test('withPort rejects protocols outside 7 to 8', () {
+    for (final unsupported in [0, 5, 6, 9]) {
       final port = ReceivePort();
       expect(
         () => InProcessChannel.withPort(_VersionedBindings(unsupported), port),
@@ -396,7 +396,7 @@ void _recordingTests() {
           isA<MontyCrashedError>().having(
             (e) => e.cause,
             'cause',
-            CrashCause.spawn,
+            CrashCause.fatal,
           ),
         ),
       );

@@ -72,7 +72,7 @@ class ExecutionClock extends $pb.ProtobufEnum {
   const ExecutionClock._(super.value, super.name);
 }
 
-/// How a serving relay treats the session's state; children ignore it.
+/// How a serving relay treats the session's state; workers ignore it.
 class Persistence extends $pb.ProtobufEnum {
   /// The relay's default.
   static const Persistence PERSISTENCE_UNSPECIFIED =
@@ -103,7 +103,7 @@ class Persistence extends $pb.ProtobufEnum {
 /// Rendering of the typing diagnostics a `TypingError` carries; mirrors ty's
 /// `DiagnosticFormat`.
 class TypeCheckFormat extends $pb.ProtobufEnum {
-  /// Unset by an older parent — the child renders `FULL`.
+  /// Unset by an older client — the worker renders `FULL`.
   static const TypeCheckFormat TYPE_CHECK_FORMAT_UNSPECIFIED =
       TypeCheckFormat._(
           0, _omitEnumNames ? '' : 'TYPE_CHECK_FORMAT_UNSPECIFIED');

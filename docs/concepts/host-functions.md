@@ -27,6 +27,12 @@ absence from a supplied value, including nullable null. Recipe defaults retain
 identity and version without executing their creator. These data types expose
 metadata for declaration consumers. They do not bind executable callbacks.
 
+`HostParameters` is an immutable, validated parameter sequence whose Dart
+argument product is fixed by its type. `HostSignature` pairs that product with a
+return descriptor. Construction checks names, parameter order, defaults and
+descriptor representations, and throws `InvalidHostDeclaration` when a
+declaration breaks one of those rules.
+
 ## Validate positional and keyword arguments
 
 This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/03_externals_and_os.dart),

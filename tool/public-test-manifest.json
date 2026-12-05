@@ -1,7 +1,6 @@
 {
   "cells": [
     {
-      "compiler": null,
       "group": "unit",
       "name": "vm-unit",
       "platform": "vm",
@@ -24,10 +23,14 @@
         "test/core/transport_feature_python_test.dart",
         "test/protocol/host_declaration_consumer_test.dart",
         "test/protocol/host_literal_test.dart",
+        "test/transport/configuration_refusal_native_test.dart",
+        "test/transport/configuration_refusal_test.dart",
+        "test/transport/factory_protocol_mismatch_test.dart",
         "test/transport/in_process_bindings_test.dart",
         "test/transport/in_process_channel_cleanup_test.dart",
         "test/transport/in_process_channel_test.dart",
         "test/transport/process_acquisition_test.dart",
+        "test/transport/worker_allocator_startup_test.dart",
         "test/transport/worker_release_evidence_web_test.dart",
         "test/unit/surface/facade_behavior_test.dart",
         "test/unit/surface/facade_compile_test.dart",
@@ -94,6 +97,7 @@
         "test/core/transport_feature_python_test.dart",
         "test/protocol/host_declaration_consumer_test.dart",
         "test/protocol/host_literal_test.dart",
+        "test/transport/configuration_refusal_test.dart",
         "test/transport/in_process_bindings_test.dart",
         "test/transport/in_process_channel_cleanup_test.dart",
         "test/transport/in_process_channel_test.dart",
@@ -165,6 +169,7 @@
         "test/core/transport_feature_python_test.dart",
         "test/protocol/host_declaration_consumer_test.dart",
         "test/protocol/host_literal_test.dart",
+        "test/transport/configuration_refusal_test.dart",
         "test/transport/in_process_bindings_test.dart",
         "test/transport/in_process_channel_cleanup_test.dart",
         "test/transport/in_process_channel_test.dart",
@@ -236,6 +241,7 @@
         "test/core/transport_feature_python_test.dart",
         "test/protocol/host_declaration_consumer_test.dart",
         "test/protocol/host_literal_test.dart",
+        "test/transport/configuration_refusal_test.dart",
         "test/transport/in_process_bindings_test.dart",
         "test/transport/in_process_channel_cleanup_test.dart",
         "test/transport/in_process_channel_test.dart",
@@ -307,6 +313,7 @@
         "test/core/transport_feature_python_test.dart",
         "test/protocol/host_declaration_consumer_test.dart",
         "test/protocol/host_literal_test.dart",
+        "test/transport/configuration_refusal_test.dart",
         "test/transport/in_process_bindings_test.dart",
         "test/transport/in_process_channel_cleanup_test.dart",
         "test/transport/in_process_channel_test.dart",
@@ -789,6 +796,11 @@
     },
     {
       "dependencies": [],
+      "path": "lib/src/protocol/values/monty_value.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "lib/src/protocol/wire_scalars.dart",
       "role": "support"
     },
@@ -800,6 +812,11 @@
     {
       "dependencies": [],
       "path": "lib/src/transport/channel_factory_io.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/transport/ffi_channel_factory.dart",
       "role": "support"
     },
     {
@@ -864,6 +881,11 @@
     },
     {
       "dependencies": [],
+      "path": "lib/src/transport/wasm_channel_factory.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "lib/src/transport/wasm_host_guidance.dart",
       "role": "support"
     },
@@ -895,6 +917,21 @@
     {
       "dependencies": [],
       "path": "lib/unsafe_callback_file.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "native/worker/Cargo.lock",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "native/worker/src/bin/support/wasi.rs",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "native/worker/src/wasm.rs",
       "role": "support"
     },
     {
@@ -1493,6 +1530,39 @@
     },
     {
       "dependencies": [
+        "lib/src/core/monty.dart",
+        "lib/src/core/worker_pool.dart",
+        "lib/src/protocol/monty_backend.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/protocol/values/monty_value.dart",
+        "test/support/observed_native_channels.dart"
+      ],
+      "path": "test/transport/configuration_refusal_native_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/src/core/monty.dart",
+        "lib/src/core/proto_session.dart",
+        "lib/src/core/worker_pool.dart",
+        "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+        "lib/src/transport/spawn_handle.dart",
+        "test/legacy/core/unit/worker/_scripted_channel.dart"
+      ],
+      "path": "test/transport/configuration_refusal_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/src/protocol/monty_error.dart",
+        "lib/src/transport/ffi_channel_factory.dart",
+        "lib/src/transport/wasm_channel_factory.dart"
+      ],
+      "path": "test/transport/factory_protocol_mismatch_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
         "lib/src/protocol/frame.dart",
         "lib/src/protocol/proto/monty/v1/monty.pb.dart",
         "lib/src/transport/in_process_bindings.dart",
@@ -1541,6 +1611,15 @@
         "test/legacy/core/unit/worker/_channel_clock.dart"
       ],
       "path": "test/transport/process_acquisition_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "native/worker/Cargo.lock",
+        "native/worker/src/bin/support/wasi.rs",
+        "native/worker/src/wasm.rs"
+      ],
+      "path": "test/transport/worker_allocator_startup_test.dart",
       "role": "test"
     },
     {

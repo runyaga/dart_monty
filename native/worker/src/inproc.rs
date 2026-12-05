@@ -1,5 +1,5 @@
-// Adapts Dart API DL and monty-proto 1.3.0 worker::dispatch_frame to owned native threads.
-use monty_proto::worker::{Child, HandleOutcome, dispatch_frame};
+// Adapts Dart API DL and monty-proto 1.6.0 worker::dispatch_frame to owned native threads.
+use monty_proto::worker::{HandleOutcome, Worker, dispatch_frame};
 use monty_types::{BASELINE_MEMORY, LIVE_MEMORY};
 use std::{
     collections::HashMap,
@@ -65,7 +65,7 @@ extern "C" fn dmn_open(port: i64) -> i64 {
         #[cfg(test)]
         let spawn = hooks::spawn;
         let spawned = spawn(Builder::new().stack_size(256 * 1024 * 1024), move || {
-            let mut child = Child::default();
+            let mut child = Worker::default();
             #[cfg(test)]
             hooks::entered();
             while let Ok(Some(request)) = rx.recv() {

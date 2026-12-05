@@ -12,14 +12,14 @@ use std::{
 };
 
 use monty_proto::{
-    worker::{Child, HandleOutcome, dispatch_frame, fatal_error_event},
+    worker::{HandleOutcome, Worker, dispatch_frame, fatal_error_event},
     write_frame,
 };
 use monty_types::memory_limit_with_headroom;
 
 thread_local! {
     static MEMORY_BUDGET: Cell<u64> = const { Cell::new(0) };
-    static CHILD: RefCell<Child> = RefCell::new(new_child());
+    static CHILD: RefCell<Box<Worker>> = RefCell::new(new_child());
     static OUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static OUTCOME: RefCell<u32> = const { RefCell::new(0) };
 }
@@ -38,16 +38,21 @@ pub extern "C" fn dmw_memory_budget() -> u64 {
     MEMORY_BUDGET.with(Cell::get)
 }
 
-fn new_child() -> Child {
+fn new_child() -> Box<Worker> {
     // First use of the WASI clock and random source, before any limit applies.
     let _ = Instant::now();
     let _ = RandomState::new();
-    Child::default()
+    // Keep the worker allocation in the baseline before any request buffer.
+    let child = Box::new(Worker::default());
+    monty_alloc::set_hard_limit(None).expect("worker allocator is installed");
+    child
 }
 
 /// Allocates `len` bytes for the host to write a request frame into.
 #[unsafe(no_mangle)]
 pub extern "C" fn dmw_alloc(len: usize) -> *mut u8 {
+    // Establish the baseline before allocating the host request buffer.
+    CHILD.with(|_| {});
     let mut buf = vec![0u8; len.max(1)];
     let ptr = buf.as_mut_ptr();
     mem::forget(buf);
@@ -136,4 +141,19 @@ pub unsafe extern "C" fn dmw_dispatch(ptr: *const u8, len: usize) -> *const u8 {
         *out = frames;
         out.as_ptr()
     })
+}
+
+#[cfg(test)]
+mod startup_tests {
+    #[test]
+    fn request_allocation_sets_allocator_baseline() {
+        use std::sync::atomic::Ordering::Relaxed;
+        assert_eq!(monty_types::BASELINE_MEMORY.load(Relaxed), usize::MAX);
+        let ptr = super::dmw_alloc(1024 * 1024);
+        let baseline = monty_types::BASELINE_MEMORY.load(Relaxed);
+        assert_ne!(baseline, usize::MAX);
+        assert!(monty_types::LIVE_MEMORY.load(Relaxed) >= baseline + 1024 * 1024);
+        // SAFETY: the request buffer comes from dmw_alloc and is freed once.
+        unsafe { super::dmw_free(ptr, 1024 * 1024) };
+    }
 }

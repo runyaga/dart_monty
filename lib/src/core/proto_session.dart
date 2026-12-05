@@ -37,11 +37,11 @@ export 'package:dart_monty/src/core/host_answers.dart'
 /// `PROTOCOL_VERSION` at the pinned tag.
 // worker_connection_test.dart asserts the negotiated protocol version.
 // ignore: unnecessarily-public-code
-const int protocolVersion = 7;
+const int protocolVersion = 8;
 
 /// What the driver reports as its version in `Configure`. Informational
 /// only. The worker never checks it.
-const String _driverVersion = '1.5.0';
+const String _driverVersion = '1.6.0';
 
 /// One Python session on one worker.
 ///
@@ -109,8 +109,10 @@ final class ProtoSession {
   /// Configures a session on a worker channel.
   ///
   /// Invalid settings throw [ArgumentError] before any frame is sent. A worker
-  /// refusal becomes its [MontyError]. A dead worker or protocol violation
-  /// becomes [MontyCrashedError]. A configuration failure kills the worker.
+  /// settings refusal throws [ArgumentError]. A runtime refusal becomes its
+  /// [MontyError]. A dead worker or protocol violation
+  /// becomes [MontyCrashedError]. A settings refusal keeps the worker reusable.
+  /// Other configuration failures kill the worker.
   static Future<ProtoSession> open(
     MontyChannel channel, [
     // aot_worker.dart omits the session configuration.
@@ -118,9 +120,7 @@ final class ProtoSession {
     SessionConfig config = const SessionConfig(),
   ]) async {
     config.validate();
-    final modules = HostModules(
-      externalModules: config._externalModules ?? {},
-    );
+    final modules = _sessionModules(config);
     final session = ProtoSession._(channel, config, modules);
     await session._guard(session._configure);
 
@@ -323,7 +323,7 @@ final class ProtoSession {
   Future<void> _configure() async {
     final request = pb.ParentRequest(configure: _config._toProto());
     final event = await _channel.turn(request);
-    final kind = event.whichKind();
+    final kind = _configurationKind(event);
     if (kind == pb.ChildEvent_Kind.ok) return;
     if (kind != pb.ChildEvent_Kind.error) _desync('Configure', event);
     // Raised as any error is (upstream's PoolError::Runtime); the failed
@@ -1022,3 +1022,15 @@ String _asciiLower(String s) => String.fromCharCodes(
 /// Preserves checkout attribution through asynchronous print delivery.
 PrintHandler _printIn(TelemetryRecorder? recorder, _PrintSink sink) =>
     (print) => inRecordingScope(recorder, () => sink.add(print));
+
+HostModules _sessionModules(SessionConfig config) =>
+    HostModules(externalModules: config._externalModules ?? {});
+
+pb.ChildEvent_Kind _configurationKind(pb.ChildEvent event) {
+  final kind = event.whichKind();
+  if (kind == pb.ChildEvent_Kind.sessionRefused) {
+    throw ArgumentError(event.sessionRefused.message, 'SessionConfig');
+  }
+
+  return kind;
+}

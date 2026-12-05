@@ -80,25 +80,13 @@ final class _WasmChannelFactoryFfi implements WasmChannelFactory {
   final String? _libraryPath;
 
   @override
-  SpawnHandle open() => PendingSpawn((_) async {
-    try {
-      final path = _libraryPath;
-      final bindings = _WasmBindings(
-        _hostPointers(path == null ? null : DynamicLibrary.open(path)),
-      );
-      if (bindings.initialize(NativeApi.initializeApiDLData) != 0) {
-        throw StateError('dmw_host_init rejected Dart API DL initialization.');
-      }
-
-      return InProcessChannel.withPort(
-        bindings,
-        ReceivePort(),
-        typedFailures: true,
-      );
-    } on Object catch (error) {
-      throw spawnError('Wasm host acquisition failed: $error');
-    }
-  });
+  SpawnHandle open() => PendingSpawn(
+    (_) async => InProcessChannel.withPort(
+      _acquireWasmBindings(_libraryPath),
+      ReceivePort(),
+      typedFailures: true,
+    ),
+  );
 }
 
 final class _WasmBindings implements InProcessBindings {
@@ -140,4 +128,19 @@ final class _WasmBindings implements InProcessBindings {
 
   @override
   int close(int handle) => _closeHandle(handle);
+}
+
+_WasmBindings _acquireWasmBindings(String? path) {
+  try {
+    final bindings = _WasmBindings(
+      _hostPointers(path == null ? null : DynamicLibrary.open(path)),
+    );
+    if (bindings.initialize(NativeApi.initializeApiDLData) != 0) {
+      throw StateError('dmw_host_init rejected Dart API DL initialization.');
+    }
+
+    return bindings;
+  } on Object catch (error) {
+    throw spawnError('Wasm host acquisition failed: $error');
+  }
 }

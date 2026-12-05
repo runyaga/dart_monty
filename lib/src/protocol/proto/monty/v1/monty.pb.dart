@@ -175,7 +175,7 @@ enum MontyNode_Kind {
 /// One node of an `Arena`. Leaf arms carry the value; container arms carry
 /// the indexes of their children.
 ///
-/// `repr` and `cycle` are OUTPUT-ONLY: the child may emit them (e.g. inside a
+/// `repr` and `cycle` are OUTPUT-ONLY: the worker may emit them (e.g. inside a
 /// `Complete` value) but rejects them as inputs.
 class MontyNode extends $pb.GeneratedMessage {
   factory MontyNode({
@@ -2267,16 +2267,18 @@ class ModuleNode extends $pb.GeneratedMessage {
   NodePairs ensureAttrs() => $_ensure(2);
 }
 
-/// An external (host-provided) function value, usually supplied by the parent
+/// An external (host-provided) function value, usually supplied by the client
 /// in response to a `NameLookup` event.
 class Function_ extends $pb.GeneratedMessage {
   factory Function_({
     $core.String? name,
     $core.String? docstring,
+    $core.bool? isAsync,
   }) {
     final result = Function_._();
     if (name != null) result.name = name;
     if (docstring != null) result.docstring = docstring;
+    if (isAsync != null) result.isAsync = isAsync;
     return result;
   }
 
@@ -2295,6 +2297,7 @@ class Function_ extends $pb.GeneratedMessage {
       createEmptyInstance: Function_.$_createMessage)
     ..aOS(1, _omitFieldNames ? '' : 'name')
     ..aOS(2, _omitFieldNames ? '' : 'docstring')
+    ..aOB(3, _omitFieldNames ? '' : 'isAsync')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -2334,6 +2337,20 @@ class Function_ extends $pb.GeneratedMessage {
   $core.bool hasDocstring() => $_has(1);
   @$pb.TagNumber(2)
   void clearDocstring() => $_clearField(2);
+
+  /// Calls to this function return an awaitable without waiting for the
+  /// client. Under `Configure.accepts_streamed_calls` the worker registers the future
+  /// itself and streams the call in `StreamedCalls`; otherwise, or on a worker
+  /// that predates the field, it suspends with `FunctionCall` as for any other
+  /// function, which the client may still answer with a future.
+  @$pb.TagNumber(3)
+  $core.bool get isAsync => $_getBF(2);
+  @$pb.TagNumber(3)
+  set isAsync($core.bool value) => $_setBool(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasIsAsync() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearIsAsync() => $_clearField(3);
 }
 
 /// A raised Python exception with its traceback. Mirrors monty's
@@ -3077,8 +3094,8 @@ class StackFrame extends $pb.GeneratedMessage {
 }
 
 /// Sandbox resource limits. Absent fields are unlimited except recursion depth
-/// and `max_suspensions`, which both default to 1000. The parent enforces
-/// `max_suspensions`; the child only retains it for dumps and echoes it on
+/// and `max_suspensions`, which both default to 1000. The client enforces
+/// `max_suspensions`; the worker only retains it for dumps and echoes it on
 /// `ChildEvent`.
 class ResourceLimits extends $pb.GeneratedMessage {
   factory ResourceLimits({
@@ -3218,7 +3235,7 @@ class ResourceLimits extends $pb.GeneratedMessage {
   @$pb.TagNumber(7)
   void clearMaxTurnDurationMicros() => $_clearField(7);
 
-  /// Cumulative budget for system sleeps, enforced by the parent.
+  /// Cumulative budget for system sleeps, enforced by the client.
   @$pb.TagNumber(8)
   $fixnum.Int64 get maxTotalSleepMicros => $_getI64(6);
   @$pb.TagNumber(8)
@@ -3371,7 +3388,7 @@ class OsPolicy extends $pb.GeneratedMessage {
   @$pb.TagNumber(10)
   void clearProcessTime() => $_clearField($_whichOneof(2));
 
-  /// The child's clock.
+  /// The worker's clock.
   @$pb.TagNumber(1)
   Unit get system => $_getN(0);
   @$pb.TagNumber(1)
@@ -3383,7 +3400,7 @@ class OsPolicy extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   Unit ensureSystem() => $_ensure(0);
 
-  /// Suspend to the parent's OS handler.
+  /// Suspend to the client's OS handler.
   @$pb.TagNumber(2)
   Unit get callHost => $_getN(1);
   @$pb.TagNumber(2)
@@ -3433,7 +3450,7 @@ class OsPolicy extends $pb.GeneratedMessage {
   @$pb.TagNumber(5)
   SleepMode ensureSleep() => $_ensure(4);
 
-  /// From the child's own OS entropy.
+  /// From the worker's own OS entropy.
   @$pb.TagNumber(6)
   Unit get randomSystem => $_getN(5);
   @$pb.TagNumber(6)
@@ -3582,7 +3599,7 @@ class SandboxTimeZone extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   Unit ensureUtc() => $_ensure(0);
 
-  /// An IANA zone name (`Europe/London`), resolved from the child's tz database.
+  /// An IANA zone name (`Europe/London`), resolved from the worker's tz database.
   @$pb.TagNumber(2)
   $core.String get named => $_getSZ(1);
   @$pb.TagNumber(2)
@@ -3678,7 +3695,7 @@ class SleepMode extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearMode() => $_clearField($_whichOneof(0));
 
-  /// The parent waits without invoking its OS handler.
+  /// The client waits without invoking its OS handler.
   @$pb.TagNumber(1)
   SystemSleep get system => $_getN(0);
   @$pb.TagNumber(1)
@@ -3690,7 +3707,7 @@ class SleepMode extends $pb.GeneratedMessage {
   @$pb.TagNumber(1)
   SystemSleep ensureSystem() => $_ensure(0);
 
-  /// Suspend to the parent, which performs the wait.
+  /// Suspend to the client, which performs the wait.
   @$pb.TagNumber(2)
   Unit get callHost => $_getN(1);
   @$pb.TagNumber(2)
@@ -3715,7 +3732,7 @@ class SleepMode extends $pb.GeneratedMessage {
   Unit ensureZero() => $_ensure(2);
 }
 
-/// A sleep capped by the child and performed by the parent.
+/// A sleep capped by the worker and performed by the client.
 class SystemSleep extends $pb.GeneratedMessage {
   factory SystemSleep({
     $fixnum.Int64? maxMicros,
@@ -3976,8 +3993,8 @@ enum ExtFunctionResult_Kind {
   notSet
 }
 
-/// Outcome of an external function / OS call, decided by the parent. Mirrors
-/// monty's `ExtFunctionResult`, plus `not_handled` (which only the child can
+/// Outcome of an external function / OS call, decided by the client. Mirrors
+/// monty's `ExtFunctionResult`, plus `not_handled` (which only the worker can
 /// resolve, against its suspended call).
 class ExtFunctionResult extends $pb.GeneratedMessage {
   factory ExtFunctionResult({
@@ -4106,7 +4123,7 @@ class ExtFunctionResult extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   void clearFuture() => $_clearField(3);
 
-  /// No handler exists for this name — the child raises NameError.
+  /// No handler exists for this name — the worker raises NameError.
   @$pb.TagNumber(4)
   $core.String get notFound => $_getSZ(3);
   @$pb.TagNumber(4)
@@ -4116,10 +4133,10 @@ class ExtFunctionResult extends $pb.GeneratedMessage {
   @$pb.TagNumber(4)
   void clearNotFound() => $_clearField(4);
 
-  /// No handler accepted this OS call — the child raises the call's own
+  /// No handler accepted this OS call — the worker raises the call's own
   /// no-handler default (PermissionError naming the path for filesystem
   /// calls, RuntimeError for the rest). Only valid answering an `OsCall`
-  /// suspension; the child computes it from its retained call payload.
+  /// suspension; the worker computes it from its retained call payload.
   @$pb.TagNumber(5)
   Unit get notHandled => $_getN(4);
   @$pb.TagNumber(5)
@@ -4132,7 +4149,7 @@ class ExtFunctionResult extends $pb.GeneratedMessage {
   Unit ensureNotHandled() => $_ensure(4);
 
   /// The module's `.py` file, answering an `import` call with a non-empty
-  /// `search_path`; the child runs it as the module.
+  /// `search_path`; the worker runs it as the module.
   @$pb.TagNumber(6)
   ModuleFile get moduleFile => $_getN(5);
   @$pb.TagNumber(6)
@@ -4649,10 +4666,10 @@ class ParentRequest extends $pb.GeneratedMessage {
   @$pb.TagNumber(12)
   Pong ensurePong() => $_ensure(11);
 
-  /// W3C `traceparent` identifying the caller's span, so a child that exports
+  /// W3C `traceparent` identifying the caller's span, so a worker that exports
   /// its own telemetry can attach its spans to the trace the request came
-  /// from. Purely additive context: the child's execution of the request must
-  /// not depend on it, and it is absent whenever the parent is not tracing.
+  /// from. Purely additive context: the worker's execution of the request must
+  /// not depend on it, and it is absent whenever the client is not tracing.
   @$pb.TagNumber(20)
   $core.String get traceParent => $_getSZ(12);
   @$pb.TagNumber(20)
@@ -4663,11 +4680,13 @@ class ParentRequest extends $pb.GeneratedMessage {
   void clearTraceParent() => $_clearField(20);
 }
 
-/// Configures the REPL session this child will serve until `Reset`, sent once
-/// when the worker is checked out. The session's repl is materialized lazily on
-/// the first `Feed` (or restored by `Load`), so a checked-out-but-unfed
-/// worker can still be initialized by `Load` instead. Valid only when the
-/// worker has no session yet.
+enum Configure_First { feed, load, notSet }
+
+/// Configures the REPL session this worker will serve until `Reset`, sent once
+/// per session, normally carrying its first request (see `first`). The
+/// session's repl is materialized lazily on the first `Feed` (or restored by
+/// `Load`), so a configured-but-unfed worker can still be initialized by `Load`
+/// instead. Valid only when the worker has no session yet.
 class Configure extends $pb.GeneratedMessage {
   factory Configure({
     $core.String? scriptName,
@@ -4684,6 +4703,9 @@ class Configure extends $pb.GeneratedMessage {
     Persistence? persistence,
     $core.String? profile,
     ExecutionClock? executionClock,
+    Feed? feed,
+    Load? load,
+    $core.bool? acceptsStreamedCalls,
   }) {
     final result = Configure._();
     if (scriptName != null) result.scriptName = scriptName;
@@ -4702,6 +4724,10 @@ class Configure extends $pb.GeneratedMessage {
     if (persistence != null) result.persistence = persistence;
     if (profile != null) result.profile = profile;
     if (executionClock != null) result.executionClock = executionClock;
+    if (feed != null) result.feed = feed;
+    if (load != null) result.load = load;
+    if (acceptsStreamedCalls != null)
+      result.acceptsStreamedCalls = acceptsStreamedCalls;
     return result;
   }
 
@@ -4714,10 +4740,16 @@ class Configure extends $pb.GeneratedMessage {
           [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
       Configure()..mergeFromJson(json, registry);
 
+  static const $core.Map<$core.int, Configure_First> _Configure_FirstByTag = {
+    15: Configure_First.feed,
+    16: Configure_First.load,
+    0: Configure_First.notSet
+  };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'Configure',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'monty.v1'),
       createEmptyInstance: Configure.$_createMessage)
+    ..oo(0, [15, 16])
     ..aOS(1, _omitFieldNames ? '' : 'scriptName')
     ..aOM<ResourceLimits>(2, _omitFieldNames ? '' : 'limits',
         subBuilder: ResourceLimits.$_createMessage)
@@ -4740,6 +4772,11 @@ class Configure extends $pb.GeneratedMessage {
     ..aOS(13, _omitFieldNames ? '' : 'profile')
     ..aE<ExecutionClock>(14, _omitFieldNames ? '' : 'executionClock',
         enumValues: ExecutionClock.values)
+    ..aOM<Feed>(15, _omitFieldNames ? '' : 'feed',
+        subBuilder: Feed.$_createMessage)
+    ..aOM<Load>(16, _omitFieldNames ? '' : 'load',
+        subBuilder: Load.$_createMessage)
+    ..aOB(17, _omitFieldNames ? '' : 'acceptsStreamedCalls')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -4761,6 +4798,13 @@ class Configure extends $pb.GeneratedMessage {
   static Configure getDefault() => _defaultInstance ??=
       $pb.GeneratedMessage.$_defaultFor<Configure>(Configure.$_createMessage);
   static Configure? _defaultInstance;
+
+  @$pb.TagNumber(15)
+  @$pb.TagNumber(16)
+  Configure_First whichFirst() => _Configure_FirstByTag[$_whichOneof(0)]!;
+  @$pb.TagNumber(15)
+  @$pb.TagNumber(16)
+  void clearFirst() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
   $core.String get scriptName => $_getSZ(0);
@@ -4802,9 +4846,9 @@ class Configure extends $pb.GeneratedMessage {
   @$pb.TagNumber(4)
   void clearTypeCheckStubs() => $_clearField(4);
 
-  /// The parent's monty package version (e.g. "0.0.18"). INFORMATIONAL ONLY —
+  /// The client's monty package version (e.g. "0.0.18"). INFORMATIONAL ONLY —
   /// it is never checked, only reported (in telemetry, and when diagnosing a
-  /// rejected `protocol_version`). Parent and child may run different package
+  /// rejected `protocol_version`). Client and worker may run different package
   /// versions as long as their protocol versions are compatible.
   @$pb.TagNumber(5)
   $core.String get montyVersion => $_getSZ(4);
@@ -4828,9 +4872,9 @@ class Configure extends $pb.GeneratedMessage {
   @$pb.TagNumber(6)
   void clearAssertMessageAnnotations() => $_clearField(6);
 
-  /// How the child renders the diagnostics carried by `TypingError`. The
+  /// How the worker renders the diagnostics carried by `TypingError`. The
   /// structured diagnostics borrow the type checker's database and so cannot
-  /// cross the wire — the parent picks the format up front and the child
+  /// cross the wire — the client picks the format up front and the worker
   /// renders it. Ignored when `type_check` is false.
   @$pb.TagNumber(7)
   TypeCheckFormat get typeCheckFormat => $_getN(6);
@@ -4852,13 +4896,13 @@ class Configure extends $pb.GeneratedMessage {
   @$pb.TagNumber(8)
   void clearTypeCheckColor() => $_clearField(8);
 
-  /// Version of the wire schema the parent speaks. The child rejects the
+  /// Version of the wire schema the client speaks. The worker rejects the
   /// session with a `FatalError` naming its own supported range when this
-  /// falls outside it, so a parent deployed separately from its worker (over
+  /// falls outside it, so a client deployed separately from its worker (over
   /// a gRPC stream, say) learns what to downgrade to without a handshake.
   ///
-  /// 0 means the parent declared nothing — either it predates this field or it
-  /// is not a monty parent — and is always rejected. The protocol has no
+  /// 0 means the client declared nothing — either it predates this field or it
+  /// is not a monty client — and is always rejected. The protocol has no
   /// in-band negotiation, so an undeclared peer cannot be assumed compatible.
   @$pb.TagNumber(9)
   $core.int get protocolVersion => $_getIZ(8);
@@ -4869,8 +4913,8 @@ class Configure extends $pb.GeneratedMessage {
   @$pb.TagNumber(9)
   void clearProtocolVersion() => $_clearField(9);
 
-  /// How long the child may hold buffered `print()` output before emitting it
-  /// as a `Print` event, in milliseconds. Absent means the child's default
+  /// How long the worker may hold buffered `print()` output before emitting it
+  /// as a `Print` event, in milliseconds. Absent means the worker's default
   /// (`DEFAULT_PRINT_FLUSH_INTERVAL`). 0 disables the timer and restores line
   /// buffering — one event per completed line, as before this field existed —
   /// for a host that wants each `print()` delivered on its own.
@@ -4886,8 +4930,8 @@ class Configure extends $pb.GeneratedMessage {
   @$pb.TagNumber(10)
   void clearPrintFlushIntervalMs() => $_clearField(10);
 
-  /// Absent = `OsPolicy::default()`: the child's clock in UTC and its entropy,
-  /// with parent-serviced sleeps capped at 10s. It also governs a session restored by
+  /// Absent = `OsPolicy::default()`: the worker's clock in UTC and its entropy,
+  /// with client-serviced sleeps capped at 10s. It also governs a session restored by
   /// `Load`, replacing the policy the dump was taken under.
   @$pb.TagNumber(11)
   OsPolicy get osPolicy => $_getN(10);
@@ -4900,7 +4944,7 @@ class Configure extends $pb.GeneratedMessage {
   @$pb.TagNumber(11)
   OsPolicy ensureOsPolicy() => $_ensure(10);
 
-  /// Relay-only: whether a serving relay may store the session. Children ignore
+  /// Relay-only: whether a serving relay may store the session. Workers ignore
   /// it.
   @$pb.TagNumber(12)
   Persistence get persistence => $_getN(11);
@@ -4912,7 +4956,7 @@ class Configure extends $pb.GeneratedMessage {
   void clearPersistence() => $_clearField(12);
 
   /// Relay-only: names the server-side profile to run the session under.
-  /// Absent = the relay's default. Children ignore it.
+  /// Absent = the relay's default. Workers ignore it.
   @$pb.TagNumber(13)
   $core.String get profile => $_getSZ(12);
   @$pb.TagNumber(13)
@@ -4922,7 +4966,7 @@ class Configure extends $pb.GeneratedMessage {
   @$pb.TagNumber(13)
   void clearProfile() => $_clearField(13);
 
-  /// Local VM and supervisor clock; absent defaults to wall time in the child.
+  /// Local VM and supervisor clock; absent defaults to wall time in the worker.
   /// Remote clients leave this absent. The server selects the worker's clock.
   @$pb.TagNumber(14)
   ExecutionClock get executionClock => $_getN(13);
@@ -4932,6 +4976,43 @@ class Configure extends $pb.GeneratedMessage {
   $core.bool hasExecutionClock() => $_has(13);
   @$pb.TagNumber(14)
   void clearExecutionClock() => $_clearField(14);
+
+  @$pb.TagNumber(15)
+  Feed get feed => $_getN(14);
+  @$pb.TagNumber(15)
+  set feed(Feed value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasFeed() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearFeed() => $_clearField(15);
+  @$pb.TagNumber(15)
+  Feed ensureFeed() => $_ensure(14);
+
+  @$pb.TagNumber(16)
+  Load get load => $_getN(15);
+  @$pb.TagNumber(16)
+  set load(Load value) => $_setField(16, value);
+  @$pb.TagNumber(16)
+  $core.bool hasLoad() => $_has(15);
+  @$pb.TagNumber(16)
+  void clearLoad() => $_clearField(16);
+  @$pb.TagNumber(16)
+  Load ensureLoad() => $_ensure(15);
+
+  /// The client accepts `StreamedCalls`, so calls to async host functions
+  /// (`Function.is_async`, `Feed.async_functions`) may start without
+  /// suspending in a feed that sets `Feed.stream_async_calls`. Absent or false, the
+  /// worker suspends with `FunctionCall` for them as for any call. A worker that predates the field ignores it, so no
+  /// protocol version change is needed. A forwarder that cannot pass
+  /// `StreamedCalls` on must clear it before forwarding.
+  @$pb.TagNumber(17)
+  $core.bool get acceptsStreamedCalls => $_getBF(16);
+  @$pb.TagNumber(17)
+  set acceptsStreamedCalls($core.bool value) => $_setBool(16, value);
+  @$pb.TagNumber(17)
+  $core.bool hasAcceptsStreamedCalls() => $_has(16);
+  @$pb.TagNumber(17)
+  void clearAcceptsStreamedCalls() => $_clearField(17);
 }
 
 /// Executes one snippet against the session. Turn ends with `Complete`,
@@ -4943,6 +5024,8 @@ class Feed extends $pb.GeneratedMessage {
     Arena? values,
     $core.bool? skipTypeCheck,
     $core.String? cwd,
+    $core.Iterable<$core.String>? asyncFunctions,
+    $core.bool? streamAsyncCalls,
   }) {
     final result = Feed._();
     if (code != null) result.code = code;
@@ -4950,6 +5033,8 @@ class Feed extends $pb.GeneratedMessage {
     if (values != null) result.values = values;
     if (skipTypeCheck != null) result.skipTypeCheck = skipTypeCheck;
     if (cwd != null) result.cwd = cwd;
+    if (asyncFunctions != null) result.asyncFunctions.addAll(asyncFunctions);
+    if (streamAsyncCalls != null) result.streamAsyncCalls = streamAsyncCalls;
     return result;
   }
 
@@ -4973,6 +5058,8 @@ class Feed extends $pb.GeneratedMessage {
         subBuilder: Arena.$_createMessage)
     ..aOB(4, _omitFieldNames ? '' : 'skipTypeCheck')
     ..aOS(5, _omitFieldNames ? '' : 'cwd')
+    ..pPS(6, _omitFieldNames ? '' : 'asyncFunctions')
+    ..aOB(7, _omitFieldNames ? '' : 'streamAsyncCalls')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -5031,7 +5118,7 @@ class Feed extends $pb.GeneratedMessage {
   void clearSkipTypeCheck() => $_clearField(4);
 
   /// Absolute virtual working directory to switch the session to before the
-  /// feed, resolved by the parent (an explicit choice, or the first mount on
+  /// feed, resolved by the client (an explicit choice, or the first mount on
   /// the session's first feed). Empty keeps the session's current directory.
   @$pb.TagNumber(5)
   $core.String get cwd => $_getSZ(4);
@@ -5041,6 +5128,25 @@ class Feed extends $pb.GeneratedMessage {
   $core.bool hasCwd() => $_has(4);
   @$pb.TagNumber(5)
   void clearCwd() => $_clearField(5);
+
+  /// Names of host functions whose calls in this feed start without waiting,
+  /// as for `Function.is_async`. Covers a call of a bare name the client never
+  /// supplied a value for, which reaches the client only as a `FunctionCall`
+  /// by name. Ignored unless `stream_async_calls` is set.
+  @$pb.TagNumber(6)
+  $pb.PbList<$core.String> get asyncFunctions => $_getList(5);
+
+  /// Calls to async host functions in this feed start without suspending
+  /// (see `Configure.accepts_streamed_calls`, which must also be set). False makes them
+  /// suspend like any call, for a client that answers every call itself.
+  @$pb.TagNumber(7)
+  $core.bool get streamAsyncCalls => $_getBF(6);
+  @$pb.TagNumber(7)
+  set streamAsyncCalls($core.bool value) => $_setBool(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasStreamAsyncCalls() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearStreamAsyncCalls() => $_clearField(7);
 }
 
 /// Ends a pending suspension by raising `exception` uncatchably at its site.
@@ -5294,7 +5400,7 @@ class ResumeNameLookup extends $pb.GeneratedMessage {
   @$pb.TagNumber(2)
   void clearValue() => $_clearField(2);
 
-  /// The name is undefined — the child raises NameError (AttributeError for
+  /// The name is undefined — the worker raises NameError (AttributeError for
   /// a lazy attribute lookup).
   @$pb.TagNumber(3)
   Unit get undefined => $_getN(2);
@@ -5307,7 +5413,7 @@ class ResumeNameLookup extends $pb.GeneratedMessage {
   @$pb.TagNumber(3)
   Unit ensureUndefined() => $_ensure(2);
 
-  /// Resolving the name raised on the parent — the child raises this
+  /// Resolving the name raised on the client — the worker raises this
   /// exception where the lookup suspended, bypassing hasattr()/getattr()
   /// defaults.
   @$pb.TagNumber(4)
@@ -5439,8 +5545,8 @@ class Dump extends $pb.GeneratedMessage {
 }
 
 /// Restores state produced by `Dump`. Valid only from no session. If
-/// the restored state was suspended, the child re-emits the suspension event so
-/// the parent learns the resume point; otherwise it replies `Ok`. A relay
+/// the restored state was suspended, the worker re-emits the suspension event so
+/// the client learns the resume point; otherwise it replies `Ok`. A relay
 /// without session storage answers `Error` and the session carries on.
 /// The restored session takes the preceding `Configure`'s `os_policy` (the
 /// default without one), not the policy it was dumped under.
@@ -5503,7 +5609,7 @@ class Load extends $pb.GeneratedMessage {
   void clearState() => $_clearField(1);
 }
 
-/// Ends the checkout: the child drops all session state and returns to the
+/// Ends the checkout: the worker drops all session state and returns to the
 /// no-session state, ready for the next `Configure` or `Load`.
 class Reset extends $pb.GeneratedMessage {
   factory Reset() => Reset._();
@@ -5544,7 +5650,7 @@ class Reset extends $pb.GeneratedMessage {
   static Reset? _defaultInstance;
 }
 
-/// The child replies `Ok` and exits cleanly.
+/// The worker replies `Ok` and exits cleanly.
 class Shutdown extends $pb.GeneratedMessage {
   factory Shutdown() => Shutdown._();
 
@@ -5587,7 +5693,7 @@ class Shutdown extends $pb.GeneratedMessage {
 /// Installs third-party Python packages into the session before further feeds,
 /// using `uv pip install --python <venv-python>` against the worker's session
 /// virtualenv. Only the
-/// embedded-CPython worker honors this; the Monty sandbox child rejects it with
+/// embedded-CPython worker honors this; the Monty sandbox worker rejects it with
 /// an `Error` (it has no host interpreter to install for). Repeatable between
 /// feeds. Turn ends with `Ok` on success or `Error` (carrying uv's stderr) on
 /// failure. Valid only once a session exists (after `Configure`).
@@ -5659,6 +5765,8 @@ enum ChildEvent_Kind {
   fatalError,
   shutdown,
   ping,
+  sessionRefused,
+  streamedCalls,
   notSet
 }
 
@@ -5667,9 +5775,10 @@ enum ChildEvent_Kind {
 /// fields start at 20 — a new arm then never has to jump the numbering. Note
 /// arms past 15 cost a two-byte key instead of one, which forwarding servers
 /// (which walk only field keys, on every frame) pay per event. Such a server
-/// mirrors this numbering to classify frames without decoding them; it treats
-/// a tag it does not know as opaque, so adding an arm degrades rather than
-/// misroutes, but renumbering an existing one would break it.
+/// mirrors this numbering to classify frames without decoding them, so
+/// renumbering an existing arm would misroute frames. A forwarder may also
+/// treat a tag it does not know as fatal to the session, so a worker sends a new
+/// arm only to a client that asked for it in `Configure`.
 class ChildEvent extends $pb.GeneratedMessage {
   factory ChildEvent({
     Print? print,
@@ -5685,6 +5794,8 @@ class ChildEvent extends $pb.GeneratedMessage {
     FatalError? fatalError,
     ShutdownDump? shutdown,
     Ping? ping,
+    SessionRefused? sessionRefused,
+    StreamedCalls? streamedCalls,
     $fixnum.Int64? totalExecutionMicros,
     $fixnum.Int64? maxSuspensions,
     $core.String? restoredScriptName,
@@ -5710,6 +5821,8 @@ class ChildEvent extends $pb.GeneratedMessage {
     if (fatalError != null) result.fatalError = fatalError;
     if (shutdown != null) result.shutdown = shutdown;
     if (ping != null) result.ping = ping;
+    if (sessionRefused != null) result.sessionRefused = sessionRefused;
+    if (streamedCalls != null) result.streamedCalls = streamedCalls;
     if (totalExecutionMicros != null)
       result.totalExecutionMicros = totalExecutionMicros;
     if (maxSuspensions != null) result.maxSuspensions = maxSuspensions;
@@ -5752,13 +5865,15 @@ class ChildEvent extends $pb.GeneratedMessage {
     11: ChildEvent_Kind.fatalError,
     12: ChildEvent_Kind.shutdown,
     13: ChildEvent_Kind.ping,
+    14: ChildEvent_Kind.sessionRefused,
+    15: ChildEvent_Kind.streamedCalls,
     0: ChildEvent_Kind.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
       _omitMessageNames ? '' : 'ChildEvent',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'monty.v1'),
       createEmptyInstance: ChildEvent.$_createMessage)
-    ..oo(0, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
+    ..oo(0, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
     ..aOM<Print>(1, _omitFieldNames ? '' : 'print',
         subBuilder: Print.$_createMessage)
     ..aOM<FunctionCall>(2, _omitFieldNames ? '' : 'functionCall',
@@ -5784,6 +5899,10 @@ class ChildEvent extends $pb.GeneratedMessage {
         subBuilder: ShutdownDump.$_createMessage)
     ..aOM<Ping>(13, _omitFieldNames ? '' : 'ping',
         subBuilder: Ping.$_createMessage)
+    ..aOM<SessionRefused>(14, _omitFieldNames ? '' : 'sessionRefused',
+        subBuilder: SessionRefused.$_createMessage)
+    ..aOM<StreamedCalls>(15, _omitFieldNames ? '' : 'streamedCalls',
+        subBuilder: StreamedCalls.$_createMessage)
     ..a<$fixnum.Int64>(
         20, _omitFieldNames ? '' : 'totalExecutionMicros', $pb.PbFieldType.OU6,
         defaultOrMaker: $fixnum.Int64.ZERO)
@@ -5843,6 +5962,8 @@ class ChildEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
   @$pb.TagNumber(13)
+  @$pb.TagNumber(14)
+  @$pb.TagNumber(15)
   ChildEvent_Kind whichKind() => _ChildEvent_KindByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(1)
   @$pb.TagNumber(2)
@@ -5857,6 +5978,8 @@ class ChildEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(11)
   @$pb.TagNumber(12)
   @$pb.TagNumber(13)
+  @$pb.TagNumber(14)
+  @$pb.TagNumber(15)
   void clearKind() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -6002,89 +6125,111 @@ class ChildEvent extends $pb.GeneratedMessage {
   @$pb.TagNumber(13)
   Ping ensurePing() => $_ensure(12);
 
+  @$pb.TagNumber(14)
+  SessionRefused get sessionRefused => $_getN(13);
+  @$pb.TagNumber(14)
+  set sessionRefused(SessionRefused value) => $_setField(14, value);
+  @$pb.TagNumber(14)
+  $core.bool hasSessionRefused() => $_has(13);
+  @$pb.TagNumber(14)
+  void clearSessionRefused() => $_clearField(14);
+  @$pb.TagNumber(14)
+  SessionRefused ensureSessionRefused() => $_ensure(13);
+
+  @$pb.TagNumber(15)
+  StreamedCalls get streamedCalls => $_getN(14);
+  @$pb.TagNumber(15)
+  set streamedCalls(StreamedCalls value) => $_setField(15, value);
+  @$pb.TagNumber(15)
+  $core.bool hasStreamedCalls() => $_has(14);
+  @$pb.TagNumber(15)
+  void clearStreamedCalls() => $_clearField(15);
+  @$pb.TagNumber(15)
+  StreamedCalls ensureStreamedCalls() => $_ensure(14);
+
   /// Cumulative execution time consumed by the session's sandbox code, in
   /// microseconds. The in-sandbox clock runs only while the interpreter is
-  /// executing bytecode — never while suspended waiting on the parent or idle
+  /// executing bytecode — never while suspended waiting on the client or idle
   /// between feeds — and survives Dump/Load. Set on every turn-ending event
   /// while a session exists (zero on Print events and outside a session) so
-  /// the parent can report how much sandbox time a session has used without
+  /// the client can report how much sandbox time a session has used without
   /// keeping a second clock. Bounds nothing: the budgets are per-feed and
   /// per-turn.
   @$pb.TagNumber(20)
-  $fixnum.Int64 get totalExecutionMicros => $_getI64(13);
+  $fixnum.Int64 get totalExecutionMicros => $_getI64(15);
   @$pb.TagNumber(20)
-  set totalExecutionMicros($fixnum.Int64 value) => $_setInt64(13, value);
+  set totalExecutionMicros($fixnum.Int64 value) => $_setInt64(15, value);
   @$pb.TagNumber(20)
-  $core.bool hasTotalExecutionMicros() => $_has(13);
+  $core.bool hasTotalExecutionMicros() => $_has(15);
   @$pb.TagNumber(20)
   void clearTotalExecutionMicros() => $_clearField(20);
 
-  /// Echoes the parent-enforced budget so a host restoring an opaque dump can
+  /// Echoes the client-enforced budget so a host restoring an opaque dump can
   /// recover it.
   @$pb.TagNumber(22)
-  $fixnum.Int64 get maxSuspensions => $_getI64(14);
+  $fixnum.Int64 get maxSuspensions => $_getI64(16);
   @$pb.TagNumber(22)
-  set maxSuspensions($fixnum.Int64 value) => $_setInt64(14, value);
+  set maxSuspensions($fixnum.Int64 value) => $_setInt64(16, value);
   @$pb.TagNumber(22)
-  $core.bool hasMaxSuspensions() => $_has(14);
+  $core.bool hasMaxSuspensions() => $_has(16);
   @$pb.TagNumber(22)
   void clearMaxSuspensions() => $_clearField(22);
 
-  /// The session's script name, surfaced on a `Load` reply so a parent that
+  /// The session's script name, surfaced on a `Load` reply so a client that
   /// restored a session (whose script name, like the limits above, travels
   /// inside the opaque dump bytes) learns it without parsing the dump. Set only
   /// on a successful `Load` reply; unset on all other events.
   @$pb.TagNumber(23)
-  $core.String get restoredScriptName => $_getSZ(15);
+  $core.String get restoredScriptName => $_getSZ(17);
   @$pb.TagNumber(23)
-  set restoredScriptName($core.String value) => $_setString(15, value);
+  set restoredScriptName($core.String value) => $_setString(17, value);
   @$pb.TagNumber(23)
-  $core.bool hasRestoredScriptName() => $_has(15);
+  $core.bool hasRestoredScriptName() => $_has(17);
   @$pb.TagNumber(23)
   void clearRestoredScriptName() => $_clearField(23);
 
   /// Execution time consumed by the feed in progress, in microseconds — the
   /// `total_execution_micros` clock restarted at the feed that is running.
-  /// Lets the parent backstop `max_feed_duration_micros` without tracking feed
+  /// Lets the client backstop `max_feed_duration_micros` without tracking feed
   /// boundaries against a clock it cannot see. Zero outside a session.
   @$pb.TagNumber(24)
-  $fixnum.Int64 get feedExecutionMicros => $_getI64(16);
+  $fixnum.Int64 get feedExecutionMicros => $_getI64(18);
   @$pb.TagNumber(24)
-  set feedExecutionMicros($fixnum.Int64 value) => $_setInt64(16, value);
+  set feedExecutionMicros($fixnum.Int64 value) => $_setInt64(18, value);
   @$pb.TagNumber(24)
-  $core.bool hasFeedExecutionMicros() => $_has(16);
+  $core.bool hasFeedExecutionMicros() => $_has(18);
   @$pb.TagNumber(24)
   void clearFeedExecutionMicros() => $_clearField(24);
 
   /// The session's `max_feed_duration` and `max_turn_duration` limits in
-  /// microseconds, when configured. Reported so a parent that restored a
+  /// microseconds, when configured. Reported so a client that restored a
   /// session via `Load` (where the limits travel inside the opaque state
   /// bytes) still learns its budgets.
   @$pb.TagNumber(25)
-  $fixnum.Int64 get maxFeedDurationMicros => $_getI64(17);
+  $fixnum.Int64 get maxFeedDurationMicros => $_getI64(19);
   @$pb.TagNumber(25)
-  set maxFeedDurationMicros($fixnum.Int64 value) => $_setInt64(17, value);
+  set maxFeedDurationMicros($fixnum.Int64 value) => $_setInt64(19, value);
   @$pb.TagNumber(25)
-  $core.bool hasMaxFeedDurationMicros() => $_has(17);
+  $core.bool hasMaxFeedDurationMicros() => $_has(19);
   @$pb.TagNumber(25)
   void clearMaxFeedDurationMicros() => $_clearField(25);
 
   @$pb.TagNumber(26)
-  $fixnum.Int64 get maxTurnDurationMicros => $_getI64(18);
+  $fixnum.Int64 get maxTurnDurationMicros => $_getI64(20);
   @$pb.TagNumber(26)
-  set maxTurnDurationMicros($fixnum.Int64 value) => $_setInt64(18, value);
+  set maxTurnDurationMicros($fixnum.Int64 value) => $_setInt64(20, value);
   @$pb.TagNumber(26)
-  $core.bool hasMaxTurnDurationMicros() => $_has(18);
+  $core.bool hasMaxTurnDurationMicros() => $_has(20);
   @$pb.TagNumber(26)
   void clearMaxTurnDurationMicros() => $_clearField(26);
 
-  /// Parent-enforced sleep budget, also reported on `Load`.
+  /// Client-enforced sleep budget, also reported on `Load`.
   @$pb.TagNumber(27)
-  $fixnum.Int64 get maxTotalSleepMicros => $_getI64(19);
+  $fixnum.Int64 get maxTotalSleepMicros => $_getI64(21);
   @$pb.TagNumber(27)
-  set maxTotalSleepMicros($fixnum.Int64 value) => $_setInt64(19, value);
+  set maxTotalSleepMicros($fixnum.Int64 value) => $_setInt64(21, value);
   @$pb.TagNumber(27)
-  $core.bool hasMaxTotalSleepMicros() => $_has(19);
+  $core.bool hasMaxTotalSleepMicros() => $_has(21);
   @$pb.TagNumber(27)
   void clearMaxTotalSleepMicros() => $_clearField(27);
 
@@ -6093,33 +6238,34 @@ class ChildEvent extends $pb.GeneratedMessage {
   /// reply's kind. Unset for ephemeral sessions or for remotes that don't
   /// support persistence.
   @$pb.TagNumber(28)
-  $core.List<$core.int> get sessionId => $_getN(20);
+  $core.List<$core.int> get sessionId => $_getN(22);
   @$pb.TagNumber(28)
-  set sessionId($core.List<$core.int> value) => $_setBytes(20, value);
+  set sessionId($core.List<$core.int> value) => $_setBytes(22, value);
   @$pb.TagNumber(28)
-  $core.bool hasSessionId() => $_has(20);
+  $core.bool hasSessionId() => $_has(22);
   @$pb.TagNumber(28)
   void clearSessionId() => $_clearField(28);
 
   /// On Error or TypingError, whether the feed still awaits a host answer.
   /// Absent for older workers or errors generated outside the session state
-  /// machine. Parents must preserve an outstanding suspension when unknown.
+  /// machine. Clients must preserve an outstanding suspension when unknown.
   @$pb.TagNumber(29)
-  $core.bool get feedSuspended => $_getBF(21);
+  $core.bool get feedSuspended => $_getBF(23);
   @$pb.TagNumber(29)
-  set feedSuspended($core.bool value) => $_setBool(21, value);
+  set feedSuspended($core.bool value) => $_setBool(23, value);
   @$pb.TagNumber(29)
-  $core.bool hasFeedSuspended() => $_has(21);
+  $core.bool hasFeedSuspended() => $_has(23);
   @$pb.TagNumber(29)
   void clearFeedSuspended() => $_clearField(29);
 
-  /// Configure acknowledgment. Local CPU-mode parents require this before execution.
+  /// Configure acknowledgment, on the reply to `Configure` (its `first` request's
+  /// reply, when it carries one). Local CPU-mode clients require this.
   @$pb.TagNumber(30)
-  ExecutionClock get executionClock => $_getN(22);
+  ExecutionClock get executionClock => $_getN(24);
   @$pb.TagNumber(30)
   set executionClock(ExecutionClock value) => $_setField(30, value);
   @$pb.TagNumber(30)
-  $core.bool hasExecutionClock() => $_has(22);
+  $core.bool hasExecutionClock() => $_has(24);
   @$pb.TagNumber(30)
   void clearExecutionClock() => $_clearField(30);
 }
@@ -6389,8 +6535,8 @@ class FunctionCall extends $pb.GeneratedMessage {
   @$pb.TagNumber(7)
   Arena ensureValues() => $_ensure(6);
 
-  /// Where the call expression is in the source. Absent from a child that
-  /// predates the field; the parent then reports an empty range at offset 0.
+  /// Where the call expression is in the source. Absent from a worker that
+  /// predates the field; the client then reports an empty range at offset 0.
   @$pb.TagNumber(8)
   SourceRange get position => $_getN(7);
   @$pb.TagNumber(8)
@@ -6401,6 +6547,68 @@ class FunctionCall extends $pb.GeneratedMessage {
   void clearPosition() => $_clearField(8);
   @$pb.TagNumber(8)
   SourceRange ensurePosition() => $_ensure(7);
+}
+
+/// Mid-turn, like `Print`: calls to async host functions (`Function.is_async`)
+/// the sandbox has started without waiting. Each call already has an external
+/// future registered under its `call_id`; the client starts it and settles it
+/// through `ResumeFutures` when a later `ResolveFutures` names it. Sent only
+/// to a client that set `Configure.accepts_streamed_calls`. The worker sends every started
+/// call before the turn-ending event that follows it, so a `ResolveFutures`
+/// never names a call the client has not received. An event may carry any
+/// number of calls; `allow_eager_await` is always false on them. A session
+/// starts at most `max_suspensions` calls this way; later calls suspend with
+/// `FunctionCall`, so the client's suspension budget still ends a runaway loop.
+class StreamedCalls extends $pb.GeneratedMessage {
+  factory StreamedCalls({
+    $core.Iterable<FunctionCall>? calls,
+  }) {
+    final result = StreamedCalls._();
+    if (calls != null) result.calls.addAll(calls);
+    return result;
+  }
+
+  StreamedCalls._();
+
+  factory StreamedCalls.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      StreamedCalls()..mergeFromBuffer(data, registry);
+  factory StreamedCalls.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      StreamedCalls()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'StreamedCalls',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'monty.v1'),
+      createEmptyInstance: StreamedCalls.$_createMessage)
+    ..pPM<FunctionCall>(1, _omitFieldNames ? '' : 'calls',
+        subBuilder: FunctionCall.$_createMessage)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  StreamedCalls clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  StreamedCalls copyWith(void Function(StreamedCalls) updates) =>
+      super.copyWith((message) => updates(message as StreamedCalls))
+          as StreamedCalls;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use StreamedCalls() / StreamedCalls.new instead')
+  static StreamedCalls create() => StreamedCalls._();
+  static $pb.GeneratedMessage $_createMessage() => StreamedCalls._();
+  @$core.override
+  StreamedCalls createEmptyInstance() => StreamedCalls._();
+  @$core.pragma('dart2js:noInline')
+  static StreamedCalls getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<StreamedCalls>(
+          StreamedCalls.$_createMessage);
+  static StreamedCalls? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $pb.PbList<FunctionCall> get calls => $_getList(0);
 }
 
 class OsCall_TextWrite extends $pb.GeneratedMessage {
@@ -6610,6 +6818,92 @@ class OsCall_Open extends $pb.GeneratedMessage {
   $core.bool hasMode() => $_has(1);
   @$pb.TagNumber(2)
   void clearMode() => $_clearField(2);
+}
+
+class OsCall_CreateExclusive extends $pb.GeneratedMessage {
+  factory OsCall_CreateExclusive({
+    $core.String? path,
+    $core.String? mode,
+    $core.int? permissions,
+  }) {
+    final result = OsCall_CreateExclusive._();
+    if (path != null) result.path = path;
+    if (mode != null) result.mode = mode;
+    if (permissions != null) result.permissions = permissions;
+    return result;
+  }
+
+  OsCall_CreateExclusive._();
+
+  factory OsCall_CreateExclusive.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      OsCall_CreateExclusive()..mergeFromBuffer(data, registry);
+  factory OsCall_CreateExclusive.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      OsCall_CreateExclusive()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'OsCall.CreateExclusive',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'monty.v1'),
+      createEmptyInstance: OsCall_CreateExclusive.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'path')
+    ..aOS(2, _omitFieldNames ? '' : 'mode')
+    ..aI(3, _omitFieldNames ? '' : 'permissions',
+        fieldType: $pb.PbFieldType.OU3)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OsCall_CreateExclusive clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  OsCall_CreateExclusive copyWith(
+          void Function(OsCall_CreateExclusive) updates) =>
+      super.copyWith((message) => updates(message as OsCall_CreateExclusive))
+          as OsCall_CreateExclusive;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated(
+      'Use OsCall_CreateExclusive() / OsCall_CreateExclusive.new instead')
+  static OsCall_CreateExclusive create() => OsCall_CreateExclusive._();
+  static $pb.GeneratedMessage $_createMessage() => OsCall_CreateExclusive._();
+  @$core.override
+  OsCall_CreateExclusive createEmptyInstance() => OsCall_CreateExclusive._();
+  @$core.pragma('dart2js:noInline')
+  static OsCall_CreateExclusive getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<OsCall_CreateExclusive>(
+          OsCall_CreateExclusive.$_createMessage);
+  static OsCall_CreateExclusive? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get path => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set path($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasPath() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearPath() => $_clearField(1);
+
+  /// Access mode of the returned handle; creation is exclusive for every mode.
+  @$pb.TagNumber(2)
+  $core.String get mode => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set mode($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasMode() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearMode() => $_clearField(2);
+
+  /// Access bits only (0..0777); native backends apply the host umask.
+  @$pb.TagNumber(3)
+  $core.int get permissions => $_getIZ(2);
+  @$pb.TagNumber(3)
+  set permissions($core.int value) => $_setUnsignedInt32(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasPermissions() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearPermissions() => $_clearField(3);
 }
 
 class OsCall_Mkdir extends $pb.GeneratedMessage {
@@ -6834,7 +7128,7 @@ class OsCall_Getenv extends $pb.GeneratedMessage {
 }
 
 /// A `time`-module clock read. `caller` names the Python function that asked
-/// (`time.time`, `time.monotonic`, ...), so a parent may answer them
+/// (`time.time`, `time.monotonic`, ...), so a client may answer them
 /// differently; they all share the `time.time` call name.
 class OsCall_TimeCall extends $pb.GeneratedMessage {
   factory OsCall_TimeCall({
@@ -7017,7 +7311,7 @@ class OsCall_Urandom extends $pb.GeneratedMessage {
   void clearSize() => $_clearField(1);
 }
 
-/// time.sleep(seconds) — the parent waits, then answers (the sandbox
+/// time.sleep(seconds) — the client waits, then answers (the sandbox
 /// evaluates the call to None whatever the answer carried). Answering with a
 /// future is refused: the call is a block by definition.
 class OsCall_Sleep extends $pb.GeneratedMessage {
@@ -7079,7 +7373,7 @@ class OsCall_Sleep extends $pb.GeneratedMessage {
   void clearSeconds() => $_clearField(1);
 }
 
-/// asyncio.sleep(delay) — the awaitable form. A parent running an event
+/// asyncio.sleep(delay) — the awaitable form. A client running an event
 /// loop should answer `ExtFunctionResult.future` and resolve it once the
 /// delay elapses, so the sandbox's other tasks keep running; answering
 /// directly is equivalent to a wait that blocks them. The answer's value is
@@ -7504,18 +7798,19 @@ enum OsCall_Call {
   importStubs,
   scan,
   getTypeHints,
+  createExclusive,
   notSet
 }
 
-/// Suspension: the sandbox performed an OS operation, surfaced for the parent
+/// Suspension: the sandbox performed an OS operation, surfaced for the client
 /// to service (e.g. from a mount) or answer with `ResumeCall`. One typed arm
 /// per call; every path is a virtual POSIX sandbox path, never a host path.
 /// Some calls have typed result expectations (e.g. `open` must return a
 /// file_handle); a mismatched result becomes a Python-level error inside the
 /// sandbox.
 ///
-/// A parent with no handler should answer `ResumeCall` with
-/// `ExtFunctionResult.not_handled`: the child raises the call's own default
+/// A client with no handler should answer `ResumeCall` with
+/// `ExtFunctionResult.not_handled`: the worker raises the call's own default
 /// (PermissionError naming the path for filesystem calls, RuntimeError for
 /// the rest — monty's `OsFunctionCall::on_no_handler`).
 ///
@@ -7557,6 +7852,7 @@ class OsCall extends $pb.GeneratedMessage {
     OsCall_ImportStubs? importStubs,
     OsCall_Scan? scan,
     OsCall_GetTypeHints? getTypeHints,
+    OsCall_CreateExclusive? createExclusive,
     Arena? values,
     $core.bool? allowEagerAwait,
     SourceRange? position,
@@ -7596,6 +7892,7 @@ class OsCall extends $pb.GeneratedMessage {
     if (importStubs != null) result.importStubs = importStubs;
     if (scan != null) result.scan = scan;
     if (getTypeHints != null) result.getTypeHints = getTypeHints;
+    if (createExclusive != null) result.createExclusive = createExclusive;
     if (values != null) result.values = values;
     if (allowEagerAwait != null) result.allowEagerAwait = allowEagerAwait;
     if (position != null) result.position = position;
@@ -7645,6 +7942,7 @@ class OsCall extends $pb.GeneratedMessage {
     32: OsCall_Call.importStubs,
     33: OsCall_Call.scan,
     34: OsCall_Call.getTypeHints,
+    35: OsCall_Call.createExclusive,
     0: OsCall_Call.notSet
   };
   static final $pb.BuilderInfo _i = $pb.BuilderInfo(
@@ -7684,7 +7982,8 @@ class OsCall extends $pb.GeneratedMessage {
       31,
       32,
       33,
-      34
+      34,
+      35
     ])
     ..aI(1, _omitFieldNames ? '' : 'callId', fieldType: $pb.PbFieldType.OU3)
     ..aOS(2, _omitFieldNames ? '' : 'exists')
@@ -7741,6 +8040,8 @@ class OsCall extends $pb.GeneratedMessage {
         subBuilder: OsCall_Scan.$_createMessage)
     ..aOM<OsCall_GetTypeHints>(34, _omitFieldNames ? '' : 'getTypeHints',
         subBuilder: OsCall_GetTypeHints.$_createMessage)
+    ..aOM<OsCall_CreateExclusive>(35, _omitFieldNames ? '' : 'createExclusive',
+        subBuilder: OsCall_CreateExclusive.$_createMessage)
     ..aOM<Arena>(50, _omitFieldNames ? '' : 'values',
         subBuilder: Arena.$_createMessage)
     ..aOB(51, _omitFieldNames ? '' : 'allowEagerAwait')
@@ -7801,6 +8102,7 @@ class OsCall extends $pb.GeneratedMessage {
   @$pb.TagNumber(32)
   @$pb.TagNumber(33)
   @$pb.TagNumber(34)
+  @$pb.TagNumber(35)
   OsCall_Call whichCall() => _OsCall_CallByTag[$_whichOneof(0)]!;
   @$pb.TagNumber(2)
   @$pb.TagNumber(3)
@@ -7835,6 +8137,7 @@ class OsCall extends $pb.GeneratedMessage {
   @$pb.TagNumber(32)
   @$pb.TagNumber(33)
   @$pb.TagNumber(34)
+  @$pb.TagNumber(35)
   void clearCall() => $_clearField($_whichOneof(0));
 
   @$pb.TagNumber(1)
@@ -8124,8 +8427,8 @@ class OsCall extends $pb.GeneratedMessage {
   @$pb.TagNumber(28)
   OsCall_AsyncSleep ensureAsyncSleep() => $_ensure(27);
 
-  /// System sleeps: capped by the child, charged to `max_total_sleep` and
-  /// waited out by the parent without invoking its OS handler.
+  /// System sleeps: capped by the worker, charged to `max_total_sleep` and
+  /// waited out by the client without invoking its OS handler.
   @$pb.TagNumber(29)
   OsCall_Sleep get systemSleep => $_getN(28);
   @$pb.TagNumber(29)
@@ -8202,45 +8505,57 @@ class OsCall extends $pb.GeneratedMessage {
   @$pb.TagNumber(34)
   OsCall_GetTypeHints ensureGetTypeHints() => $_ensure(33);
 
+  /// Create a new empty file; an existing entry must never be opened or replaced.
+  @$pb.TagNumber(35)
+  OsCall_CreateExclusive get createExclusive => $_getN(34);
+  @$pb.TagNumber(35)
+  set createExclusive(OsCall_CreateExclusive value) => $_setField(35, value);
+  @$pb.TagNumber(35)
+  $core.bool hasCreateExclusive() => $_has(34);
+  @$pb.TagNumber(35)
+  void clearCreateExclusive() => $_clearField(35);
+  @$pb.TagNumber(35)
+  OsCall_CreateExclusive ensureCreateExclusive() => $_ensure(34);
+
   /// The arena any value-typed argument (`Getenv.default`) indexes.
   @$pb.TagNumber(50)
-  Arena get values => $_getN(34);
+  Arena get values => $_getN(35);
   @$pb.TagNumber(50)
   set values(Arena value) => $_setField(50, value);
   @$pb.TagNumber(50)
-  $core.bool hasValues() => $_has(34);
+  $core.bool hasValues() => $_has(35);
   @$pb.TagNumber(50)
   void clearValues() => $_clearField(50);
   @$pb.TagNumber(50)
-  Arena ensureValues() => $_ensure(34);
+  Arena ensureValues() => $_ensure(35);
 
-  /// As on `FunctionCall`: the parent may await a coroutine and answer with
+  /// As on `FunctionCall`: the client may await a coroutine and answer with
   /// `ResumeFutures` for `call_id`. Only ever set on `async_sleep`, the one
   /// call a future may answer at all.
   @$pb.TagNumber(51)
-  $core.bool get allowEagerAwait => $_getBF(35);
+  $core.bool get allowEagerAwait => $_getBF(36);
   @$pb.TagNumber(51)
-  set allowEagerAwait($core.bool value) => $_setBool(35, value);
+  set allowEagerAwait($core.bool value) => $_setBool(36, value);
   @$pb.TagNumber(51)
-  $core.bool hasAllowEagerAwait() => $_has(35);
+  $core.bool hasAllowEagerAwait() => $_has(36);
   @$pb.TagNumber(51)
   void clearAllowEagerAwait() => $_clearField(51);
 
   /// Where the call expression is in the source; absent as on `FunctionCall`.
   @$pb.TagNumber(52)
-  SourceRange get position => $_getN(36);
+  SourceRange get position => $_getN(37);
   @$pb.TagNumber(52)
   set position(SourceRange value) => $_setField(52, value);
   @$pb.TagNumber(52)
-  $core.bool hasPosition() => $_has(36);
+  $core.bool hasPosition() => $_has(37);
   @$pb.TagNumber(52)
   void clearPosition() => $_clearField(52);
   @$pb.TagNumber(52)
-  SourceRange ensurePosition() => $_ensure(36);
+  SourceRange ensurePosition() => $_ensure(37);
 }
 
 /// Suspension: the sandbox read an undefined name — typically probing whether
-/// the parent provides an external function — or, when `object_id` is set, a
+/// the client provides an external function — or, when `object_id` is set, a
 /// lazy attribute lookup on a host-backed object. Answer with
 /// `ResumeNameLookup`; for attribute lookups an `undefined` answer raises
 /// AttributeError (not NameError) inside the sandbox.
@@ -8655,6 +8970,68 @@ class DumpResult extends $pb.GeneratedMessage {
   void clearState() => $_clearField(1);
 }
 
+/// Turn end: the `Configure` was refused, so no session exists and its `first`
+/// request did not run. Sent by a worker rejecting its settings or a relay
+/// rejecting its profile; the reply to `Configure` whether or not it carried a
+/// request.
+class SessionRefused extends $pb.GeneratedMessage {
+  factory SessionRefused({
+    $core.String? message,
+  }) {
+    final result = SessionRefused._();
+    if (message != null) result.message = message;
+    return result;
+  }
+
+  SessionRefused._();
+
+  factory SessionRefused.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SessionRefused()..mergeFromBuffer(data, registry);
+  factory SessionRefused.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      SessionRefused()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'SessionRefused',
+      package: const $pb.PackageName(_omitMessageNames ? '' : 'monty.v1'),
+      createEmptyInstance: SessionRefused.$_createMessage)
+    ..aOS(1, _omitFieldNames ? '' : 'message')
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SessionRefused clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  SessionRefused copyWith(void Function(SessionRefused) updates) =>
+      super.copyWith((message) => updates(message as SessionRefused))
+          as SessionRefused;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  @$core.Deprecated('Use SessionRefused() / SessionRefused.new instead')
+  static SessionRefused create() => SessionRefused._();
+  static $pb.GeneratedMessage $_createMessage() => SessionRefused._();
+  @$core.override
+  SessionRefused createEmptyInstance() => SessionRefused._();
+  @$core.pragma('dart2js:noInline')
+  static SessionRefused getDefault() =>
+      _defaultInstance ??= $pb.GeneratedMessage.$_defaultFor<SessionRefused>(
+          SessionRefused.$_createMessage);
+  static SessionRefused? _defaultInstance;
+
+  /// Why, for the caller: e.g. "invalid os_policy: …" or "unknown profile: …".
+  @$pb.TagNumber(1)
+  $core.String get message => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set message($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasMessage() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearMessage() => $_clearField(1);
+}
+
 /// Generic acknowledgement for Configure / Load (idle) / Reset / Shutdown.
 class Ok extends $pb.GeneratedMessage {
   factory Ok() => Ok._();
@@ -8695,9 +9072,9 @@ class Ok extends $pb.GeneratedMessage {
   static Ok? _defaultInstance;
 }
 
-/// The child hit an unrecoverable error (frame desync, panic, unsupported
-/// protocol version) and exits immediately after writing this. A child that
-/// exits WITHOUT a FatalError crashed hard (segfault, abort, kill) — parents
+/// The worker hit an unrecoverable error (frame desync, panic, unsupported
+/// protocol version) and exits immediately after writing this. A worker that
+/// exits WITHOUT a FatalError crashed hard (segfault, abort, kill) — clients
 /// must treat EOF as a crash.
 class FatalError extends $pb.GeneratedMessage {
   factory FatalError({
@@ -8754,7 +9131,7 @@ class FatalError extends $pb.GeneratedMessage {
   void clearMessage() => $_clearField(1);
 }
 
-/// Turn end: the serving relay (monty-server, never a child) is shutting down
+/// Turn end: the serving relay (monty-server, never a worker) is shutting down
 /// and did NOT run the request it is replying to. Sent only in reply to an
 /// in-flight request, so the client is always reading when it arrives.
 ///
@@ -8823,13 +9200,13 @@ class ShutdownDump extends $pb.GeneratedMessage {
   void clearDump() => $_clearField(1);
 }
 
-/// Liveness probe from a serving relay, never a turn end. A parent answers
+/// Liveness probe from a serving relay, never a turn end. A client answers
 /// each one with `Pong` without otherwise acting on it; a relay that hears
-/// nothing back for a further interval treats the parent as gone. A parent
+/// nothing back for a further interval treats the client as gone. A client
 /// reads the stream in order, so the answer follows the events before the
 /// ping, which a slow host callback may hold: a relay sends it between turns.
 /// In-band because HTTP/2 PING frames stop at the nearest proxy, while the
-/// parent a relay wants to hear from sits beyond it. A child never sends one.
+/// client a relay wants to hear from sits beyond it. A worker never sends one.
 class Ping extends $pb.GeneratedMessage {
   factory Ping() => Ping._();
 
@@ -8869,8 +9246,8 @@ class Ping extends $pb.GeneratedMessage {
   static Ping? _defaultInstance;
 }
 
-/// The parent's answer to `Ping`. Not a request: it opens no turn, and a child
-/// or relay that receives one between turns simply notes the parent is alive.
+/// The client's answer to `Ping`. Not a request: it opens no turn, and a worker
+/// or relay that receives one between turns simply notes the client is alive.
 class Pong extends $pb.GeneratedMessage {
   factory Pong() => Pong._();
 

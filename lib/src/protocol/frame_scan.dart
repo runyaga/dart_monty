@@ -63,13 +63,23 @@ abstract final class FrameScan {
     } on InvalidProtocolBufferException catch (error) {
       throw FrameDecodeException(error.message);
     }
-    if (event.hasFunctionCall() && event.functionCall.hasPosition()) {
-      final position = event.functionCall.position;
-      position.filename = cutSourceFilename(position.filename);
-    }
+    _eventCalls(event).forEach(_cutCallFilename);
 
     return event;
   }
+}
+
+Iterable<pb.FunctionCall> _eventCalls(pb.ChildEvent event) =>
+    switch (event.whichKind()) {
+      pb.ChildEvent_Kind.functionCall => [event.functionCall],
+      pb.ChildEvent_Kind.streamedCalls => event.streamedCalls.calls,
+      _ => const [],
+    };
+
+void _cutCallFilename(pb.FunctionCall call) {
+  if (!call.hasPosition()) return;
+  final position = call.position;
+  position.filename = cutSourceFilename(position.filename);
 }
 
 /// [body] without its unknown fields, once [scan] has passed it.
@@ -1205,9 +1215,9 @@ const _Message _moduleNode = _Message(
   {1: 'name', 2: 'id', 3: 'attrs'},
 );
 const _Message _function = _Message(
-  {1: _str, 2: _str},
+  {1: _str, 2: _str, 3: _bool},
   'Function',
-  {1: 'name', 2: 'docstring'},
+  {1: 'name', 2: 'docstring', 3: 'is_async'},
 );
 
 const _Message _montyNode = _Message(
@@ -1425,6 +1435,11 @@ const _Message _open = _Message(
   'Open',
   {1: 'path', 2: 'mode'},
 );
+const _Message _createExclusive = _Message(
+  {1: _str, 2: _str, 3: _int},
+  'CreateExclusive',
+  {1: 'path', 2: 'mode', 3: 'permissions'},
+);
 const _Message _rename = _Message(
   {1: _str, 2: _str},
   'Rename',
@@ -1511,6 +1526,7 @@ const _Message _osCall = _Message(
     32: _MessageSpec(_importStubs, oneof: 1),
     33: _MessageSpec(_scan, oneof: 1),
     34: _MessageSpec(_getTypeHints, oneof: 1),
+    35: _MessageSpec(_createExclusive, oneof: 1),
     50: _MessageSpec(_arena),
     51: _bool,
     52: _MessageSpec(_sourceRange),
@@ -1554,6 +1570,7 @@ const _Message _osCall = _Message(
     32: 'call',
     33: 'call',
     34: 'call',
+    35: 'call',
   },
 );
 
@@ -1599,6 +1616,19 @@ const _Message _shutdownDump = _Message(
 );
 const _Message _ping = _Message({}, 'Ping');
 
+const _Message _sessionRefused = _Message(
+  {1: _str},
+  'SessionRefused',
+  {1: 'message'},
+);
+
+/// `WireFunctionCall` is 152 bytes on the upstream 64-bit decode host.
+const _Message _streamedCalls = _Message(
+  {1: _MessagesSpec(_functionCall, 152)},
+  'StreamedCalls',
+  {1: 'calls'},
+);
+
 const _Message _childEvent = _Message(
   {
     1: _MessageSpec(_print, oneof: 1),
@@ -1614,6 +1644,8 @@ const _Message _childEvent = _Message(
     11: _MessageSpec(_fatalError, oneof: 1),
     12: _MessageSpec(_shutdownDump, oneof: 1),
     13: _MessageSpec(_ping, oneof: 1),
+    14: _MessageSpec(_sessionRefused, oneof: 1),
+    15: _MessageSpec(_streamedCalls, oneof: 1),
     20: _int,
     22: _int,
     23: _str,
@@ -1640,6 +1672,8 @@ const _Message _childEvent = _Message(
     11: 'kind',
     12: 'kind',
     13: 'kind',
+    14: 'kind',
+    15: 'kind',
     20: 'total_execution_micros',
     22: 'max_suspensions',
     23: 'restored_script_name',

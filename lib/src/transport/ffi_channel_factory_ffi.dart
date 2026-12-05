@@ -21,17 +21,12 @@ final class _FfiChannelFactoryFfi implements FfiChannelFactory {
   final Isolation isolation;
 
   @override
-  SpawnHandle open({String? workerLocation}) => PendingSpawn((_) async {
-    try {
-      final bindings = workerLocation == null
-          ? _resolvedBindings
-          : createInProcessBindings(libraryPath: workerLocation);
-
-      return InProcessChannel.withPort(bindings, ReceivePort());
-    } on Object catch (error) {
-      throw spawnError('FFI library acquisition failed: $error');
-    }
-  });
+  SpawnHandle open({String? workerLocation}) => PendingSpawn(
+    (_) async => InProcessChannel.withPort(
+      _acquireBindings(workerLocation),
+      ReceivePort(),
+    ),
+  );
 
   @override
   int? pid(MontyChannel channel) => null;
@@ -50,3 +45,13 @@ InProcessBindings _defaultLoadBindings() => resolveFfiLibrary(
   fileExists: (path) => File(path).existsSync(),
   loadPackage: (path) => createInProcessBindings(libraryPath: path),
 );
+
+InProcessBindings _acquireBindings(String? workerLocation) {
+  try {
+    return workerLocation == null
+        ? _resolvedBindings
+        : createInProcessBindings(libraryPath: workerLocation);
+  } on Object catch (error) {
+    throw spawnError('FFI library acquisition failed: $error');
+  }
+}
