@@ -4,19 +4,19 @@ final class _OsAccessFiles {
   const _OsAccessFiles(this.tree, this.storage);
   final _OsAccessTree tree;
   final _OsAccessStorage storage;
-  MontyInt write(String path, Object data) {
+  MontyInt write(String path, FileContent data) {
     final entry = tree.lookup(path);
     if (entry is _Directory) throw _fsError(.isADirectoryError, path);
     if (entry is AbstractFile) {
       if (entry is MemoryFile) {
         storage.charge(path, _bytes(entry.content).length, _bytes(data).length);
       }
-      entry.writeContent(_fileContent(data));
+      entry.writeContent(data);
     } else {
       final parent = tree.parent(path);
       if (parent is! _Directory) throw _fsError(.fileNotFoundError, path);
       storage.charge(path, 0, _bytes(data).length);
-      final file = MemoryFile(path, _fileContent(data));
+      final file = MemoryFile(path, data);
       parent.children[file.name] = file;
       storage.files.add(file);
     }
@@ -24,12 +24,12 @@ final class _OsAccessFiles {
     return _contentLength(data);
   }
 
-  MontyInt append(String path, Object data) {
+  MontyInt append(String path, FileContent data) {
     final entry = tree.lookup(path);
     if (entry is _Directory) throw _fsError(.isADirectoryError, path);
     if (entry is! AbstractFile) return write(path, data);
     final content = _appendContent(storage, entry, path, data);
-    entry.writeContent(_fileContent(content));
+    entry.writeContent(content);
 
     return _contentLength(data);
   }
@@ -56,42 +56,41 @@ final class _OsAccessFiles {
   }
 }
 
-Object _appendContent(
+FileContent _appendContent(
   _OsAccessStorage storage,
   AbstractFile entry,
   String path,
-  Object data,
+  FileContent data,
 ) {
-  final content = _rawContent(entry.readContent());
+  final content = entry.readContent();
   if (entry is MemoryFile) {
     final oldSize = _bytes(content).length;
     storage.charge(path, oldSize, oldSize + _bytes(data).length);
   }
-  return content is String && data is String
-      ? '$content$data'
-      : Uint8List.fromList([..._bytes(content), ..._bytes(data)]);
+
+  return _concatenateContent(content, data);
 }
 
-MontyInt _contentLength(Object data) => MontyInt(switch (data) {
-  String text => text.runes.length,
-  _ => (data as Uint8List).length,
+FileContent _concatenateContent(FileContent content, FileContent data) =>
+    switch ((content, data)) {
+      (
+        TextFileContent(value: final left),
+        TextFileContent(value: final right),
+      ) =>
+        TextFileContent('$left$right'),
+      _ => BytesFileContent(
+        Uint8List.fromList([..._bytes(content), ..._bytes(data)]),
+      ),
+    };
+
+MontyInt _contentLength(FileContent data) => MontyInt(switch (data) {
+  TextFileContent(:final value) => value.runes.length,
+  BytesFileContent(:final value) => value.length,
 });
 
-FileContent _fileContent(Object value) => switch (value) {
-  String text => TextFileContent(text),
-  Uint8List bytes => BytesFileContent(bytes),
-  _ => throw StateError('OSAccess payload must be text or bytes'),
-};
-
-Object _rawContent(FileContent content) => switch (content) {
-  TextFileContent(:final value) => value,
+Uint8List _bytes(FileContent content) => switch (content) {
   BytesFileContent(:final value) => value,
-};
-
-Uint8List _bytes(Object content) => switch (_unwrapped(content)) {
-  Uint8List bytes => bytes,
-  String text => _encoded(text),
-  _ => throw StateError('unreachable content'),
+  TextFileContent(:final value) => _encoded(value),
 };
 
 /// [text] as UTF-8, or Python's `UnicodeEncodeError` for an unpaired
@@ -104,13 +103,10 @@ Uint8List _encoded(String text) {
   return Uint8List.fromList(utf8.encode(text));
 }
 
-Object _unwrapped(Object content) =>
-    content is FileContent ? _rawContent(content) : content;
+String _text(FileContent content) => _decodeText(content);
 
-String _text(FileContent content) => _decodeText(_rawContent(content));
-
-String _decodeText(Object content) {
-  if (content is String) return content;
+String _decodeText(FileContent content) {
+  if (content case TextFileContent(:final value)) return value;
   final bytes = _bytes(content);
   try {
     final decoded = utf8.decode(bytes);

@@ -132,7 +132,7 @@ final class WorkerPool {
       _checkPoolOpen(this);
       final (worker, outcome) = await _acquireWorker(waited);
       _admitAcquiredWorker(this, worker);
-      TelemetryMetrics.checkout.duration(waited, outcome);
+      TelemetryMetrics.checkout.duration(waited, outcome.name);
 
       return WorkerLease._(this, worker);
     } on Object catch (error) {
@@ -747,6 +747,8 @@ void _retireChannel(
   }
 }
 
+enum _Checkout { idle, spawned, waited }
+
 extension on WorkerPool {
   Future<void> _closeWorker(_Worker worker, Stopwatch clock) async {
     final left = runtimeCloseLimit - clock.elapsed;
@@ -761,7 +763,7 @@ extension on WorkerPool {
     ]);
   }
 
-  Future<(_Worker, String)> _acquireWorker(Stopwatch clock) async {
+  Future<(_Worker, _Checkout)> _acquireWorker(Stopwatch clock) async {
     var waited = false;
     for (;;) {
       if (_releaseBarrier.releasing) throw _closedError();
@@ -769,11 +771,13 @@ extension on WorkerPool {
       final spawn = reused == null && _liveWorkers < _maxProcesses;
       if (spawn) _liveWorkers++;
       workerDelta(spawn ? 1 : 0, -removed);
-      if (reused != null) return (reused, waited ? 'waited' : 'idle');
+      if (reused != null) {
+        return (reused, waited ? _Checkout.waited : _Checkout.idle);
+      }
       if (spawn) {
         final worker = _newWorker(this, await _PoolSpawn(this).start());
 
-        return (worker, waited ? 'waited' : 'spawned');
+        return (worker, waited ? _Checkout.waited : _Checkout.spawned);
       }
       if (_reentrant(this)) {
         throw ReentrantPoolExhaustedError();

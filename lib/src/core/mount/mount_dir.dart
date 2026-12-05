@@ -36,8 +36,10 @@ import 'package:dart_monty/src/transport/mount/source_mount_table.dart';
 /// try {
 ///   await Monty.withPool((pool) => pool.withSession(
 ///     (session) => session.feedRun(
-///       "from pathlib import Path\n"
-///       "Path('/readonly/notes/readme.txt').read_text()",
+///       '''
+/// from pathlib import Path
+/// Path('/readonly/notes/readme.txt').read_text()
+/// ''',
 ///       mount: [mount],
 ///     ),
 ///   ));

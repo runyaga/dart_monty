@@ -8,8 +8,10 @@ part of 'monty_session.dart';
 /// duration term. Host callback time falls between turns and is not counted.
 /// An expired deadline kills the worker and throws [MontyCrashedError].
 final class _SessionChannel implements MontyChannel, TelemetryChannel {
-  _SessionChannel(this._hold, this._options, SessionConfig config)
-    : _budget = SessionBudget(config);
+  _SessionChannel(_Hold hold, this._options, SessionConfig config)
+    : _hold = hold,
+      _budget = SessionBudget(config),
+      _telemetry = (() => hold.lease.channel as TelemetryChannel);
 
   /// Whether a protocol turn is in flight.
   bool inTurn = false;
@@ -40,17 +42,17 @@ final class _SessionChannel implements MontyChannel, TelemetryChannel {
   /// Completes when the turn in flight ends.
   Completer<void>? _turnOver;
 
-  @override
-  TelemetryRecorder? get recorder =>
-      (_hold.lease.channel as TelemetryChannel).recorder;
+  // Read on access so a non-telemetry channel fails when it is used.
+  final TelemetryChannel Function() _telemetry;
 
   @override
-  set recorder(TelemetryRecorder? value) =>
-      (_hold.lease.channel as TelemetryChannel).recorder = value;
+  TelemetryRecorder? get recorder => _telemetry().recorder;
 
   @override
-  int? get telemetryPid =>
-      (_hold.lease.channel as TelemetryChannel).telemetryPid;
+  set recorder(TelemetryRecorder? value) => _telemetry().recorder = value;
+
+  @override
+  int? get telemetryPid => _telemetry().telemetryPid;
 
   @override
   bool get isAlive => !_hold.isFinished && _hold.lease.channel.isAlive;
@@ -277,10 +279,7 @@ Future<pb.ChildEvent> _runTurn(
     // Transport crashes retire the lease before the driver handles them.
   } on MontyCrashedError catch (error, stack) {
     channel._hold.ending.deadline = deadline?.future;
-    Error.throwWithStackTrace(
-      await channel._hold.end(error),
-      stack,
-    );
+    Error.throwWithStackTrace(await channel._hold.end(error), stack);
   } finally {
     channel._hold.ending.deadline = null;
     timer?.cancel();

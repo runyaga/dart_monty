@@ -199,17 +199,16 @@ MontyValue _dispatchFile(
   return _readWrite(tree, storage, op, path, data, kwargs);
 }
 
-MontyValue _pathQuery(_OsAccessTree tree, String op, String path) =>
-    switch (op) {
-      'Path.exists' => MontyBool(tree.lookup(path, strict: false) != null),
-      'Path.is_file' => MontyBool(
-        tree.lookup(path, strict: false) is AbstractFile,
-      ),
-      'Path.is_dir' => MontyBool(
-        tree.lookup(path, strict: false) is _Directory,
-      ),
-      _ => MontyString(path.startsWith('/') ? path : purePosixPath('/$path')),
-    };
+MontyValue _pathQuery(
+  _OsAccessTree tree,
+  String op,
+  String path,
+) => switch (op) {
+  'Path.exists' => MontyBool(tree.lookup(path, strict: false) != null),
+  'Path.is_file' => MontyBool(tree.lookup(path, strict: false) is AbstractFile),
+  'Path.is_dir' => MontyBool(tree.lookup(path, strict: false) is _Directory),
+  _ => MontyString(path.startsWith('/') ? path : purePosixPath('/$path')),
+};
 
 MontyValue _readWrite(
   _OsAccessTree tree,
@@ -297,14 +296,17 @@ MontyFileHandle _resolveOpenCall(
   if (canonical.startsWith('r')) {
     tree.file(path);
   } else if (canonical.startsWith('w') || entry == null) {
-    final empty = canonical.contains('b') ? Uint8List(0) : '';
-    _OsAccessFiles(tree, storage).write(path, empty);
+    _OsAccessFiles(tree, storage).write(path, _emptyFileContent(canonical));
   } else if (entry is _Directory) {
     throw _fsError(PythonException.isADirectoryError, path);
   }
 
   return handle;
 }
+
+FileContent _emptyFileContent(String mode) => mode.contains('b')
+    ? BytesFileContent(Uint8List(0))
+    : const TextFileContent('');
 
 Never _invalidFileMode(String? error, String mode) =>
     throw ExternalException(.valueError, error ?? mode);
@@ -331,9 +333,9 @@ String _string(MontyValue? arg) => switch (arg) {
 /// A write or append payload as upstream's `_write_file` and `_append` take
 /// it: text or bytes in either operation, kept as given. [expected] names
 /// the type the operation was meant for, in the message for any other value.
-Object _payload(MontyValue? arg, String expected) => switch (arg) {
-  MontyString(:final value) => value,
-  MontyBytes(:final value) => Uint8List.fromList(value),
+FileContent _payload(MontyValue? arg, String expected) => switch (arg) {
+  MontyString(:final value) => TextFileContent(value),
+  MontyBytes(:final value) => BytesFileContent(Uint8List.fromList(value)),
   _ => throw ExternalException(PythonException.typeError, 'expected $expected'),
 };
 
