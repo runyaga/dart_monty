@@ -1,8 +1,8 @@
 # Type-check feeds
 
-Follows [`13_type_check.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/13_type_check.dart).
+Follows [`13_type_check.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/13_type_check.dart).
 
-[`type_check_demo.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/type_check_demo.dart) shows checks on fresh sessions with an optional worker path passed as `workerLocation`.
+[`type_check_demo.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/type_check_demo.dart) shows checks on fresh sessions with an optional worker path passed as `workerLocation`.
 
 Try it live: [AI agent sandbox](https://runyaga.github.io/dart_monty/demos/index.html).
 

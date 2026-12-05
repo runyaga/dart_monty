@@ -8,7 +8,7 @@ as a Python awaitable, or `feedStart` to settle calls manually.
 
 This builds on [host functions](../concepts/host-functions.md) and
 uses the `coroutine` wrapper shown in
-[18_durable_agent.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/18_durable_agent.dart).
+[18_durable_agent.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/18_durable_agent.dart).
 
 These snippets accept top-level Python `await`. The final expression supplies
 the feed result, directly from `feedRun` or through `MontyComplete.output` when
@@ -76,7 +76,7 @@ asynchronous wait, so the printed result does not demonstrate overlapping I/O.
 
 ## Settle pending calls manually
 
-This follows [06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/06_futures_and_lookups.dart).
+This follows [06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/06_futures_and_lookups.dart).
 `fetch` has no definition here, so each direct call suspends as a
 `FunctionSnapshot` for the host to answer
 ([host calls without registration](../concepts/host-functions.md#undefined-names)).
@@ -160,7 +160,7 @@ pending calls in one resume.
 
 This snippet produces no `NameLookupSnapshot` because `fetch` is called
 directly. For bare-name lookups, see `_lookups` in
-[06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/06_futures_and_lookups.dart).
+[06_futures_and_lookups.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/06_futures_and_lookups.dart).
 
 `FutureSnapshot.resumeAuto` waits for coroutines started by automatic resumes.
 It cannot settle manually supplied pending futures without corresponding host

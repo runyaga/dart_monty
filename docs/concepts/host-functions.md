@@ -13,8 +13,8 @@ no arguments passes an empty list and an empty map. `.dartValue` unwraps a
 
 ## Validate positional and keyword arguments
 
-This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/03_externals_and_os.dart),
-with argument validation from [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/15_host_module.dart).
+This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/03_externals_and_os.dart),
+with argument validation from [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/15_host_module.dart).
 The callback accepts one integer and an optional integer `factor` keyword.
 `TypeError` and `str` are Python built-ins provided by the runtime.
 `Monty.withPool` and `pool.withSession` await their callbacks, and `withSession`
@@ -72,7 +72,7 @@ for how a throw reaches Python and Dart.
 
 ## Return a Dart future
 
-This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/03_externals_and_os.dart).
+This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/03_externals_and_os.dart).
 A callback can return a Dart future while Python calls it without `await`.
 Use [asynchronous host calls](async-host-calls.md) for dispatch and settlement
 rules.

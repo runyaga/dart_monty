@@ -1,7 +1,7 @@
 {
-  "runtime": "0.150.0-rc.2",
-  "coreVersion": "0.150.0-rc.2",
-  "coreRef": "dev",
+  "runtime": "0.150.0",
+  "coreVersion": "0.150.0",
+  "coreRef": "hosted",
   "upstream": "1.5.0",
   "upstreamCommit": "c707204276f017ce683061e9b8f5ee2b05243359"
 }

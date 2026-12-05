@@ -5,7 +5,7 @@ and session settings.
 
 ## Capture Python output
 
-Follows [`11_print_callback.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/11_print_callback.dart).
+Follows [`11_print_callback.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/11_print_callback.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -113,8 +113,8 @@ Each feed below returns its final Python expression as a `MontyValue`, and
 closes its session when the callback finishes. See the
 [Execution API](../api/pools.md) for configuration and resource limits.
 
-Follows [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/01_one_shot.dart) and
-[`example.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/example.dart).
+Follows [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/01_one_shot.dart) and
+[`example.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/example.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -165,7 +165,7 @@ For parallel work, use a second session. Each session has its own interpreter.
 
 ## Sequence dependent feeds
 
-Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/02_stateful.dart).
+Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/02_stateful.dart).
 Await each feed before submitting dependent code, including feeds with host
 callbacks.
 
@@ -192,7 +192,7 @@ can suspend.
 ## Answer a suspension before submitting more code
 
 Uses the manual suspension handling from
-[`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/04_session.dart)
+[`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/04_session.dart)
 and adds an overlapping feed to demonstrate the `StateError` guard.
 `approve` has no definition, so the direct call suspends as a
 `FunctionSnapshot` for the host to answer
@@ -233,9 +233,9 @@ callback that uses a separate checkout with explicit pool capacity.
 
 ## Close owned resources
 
-[`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/01_one_shot.dart)
+[`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/01_one_shot.dart)
 shows scoped ownership with `withPool` and `withSession`.
-[`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0-rc.2/example/core/02_stateful.dart)
+[`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/02_stateful.dart)
 shows manual ownership with `Monty.start`, `checkout`, and `close`.
 `withSession` closes its session after the callback settles. See [pool closure](pools.md#close-pool-resources) for checked-out ownership.
 
