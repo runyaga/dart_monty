@@ -53,7 +53,8 @@
         "test/acceptance/session_bounded_close_test.dart",
         "test/acceptance/session_telemetry_test.dart",
         "test/acceptance/source_mount_differential_vm_test.dart",
-        "test/acceptance/source_mount_lifetime_vm_test.dart"
+        "test/acceptance/source_mount_lifetime_vm_test.dart",
+        "test/legacy/core/unit/worker/dump_150_160_web_test.dart"
       ]
     },
     {
@@ -124,7 +125,8 @@
         "test/acceptance/session_bounded_close_test.dart",
         "test/acceptance/session_telemetry_test.dart",
         "test/acceptance/source_mount_differential_vm_test.dart",
-        "test/acceptance/source_mount_lifetime_vm_test.dart"
+        "test/acceptance/source_mount_lifetime_vm_test.dart",
+        "test/legacy/core/unit/worker/dump_150_160_web_test.dart"
       ]
     },
     {
@@ -196,7 +198,8 @@
         "test/acceptance/session_bounded_close_test.dart",
         "test/acceptance/session_telemetry_test.dart",
         "test/acceptance/source_mount_differential_vm_test.dart",
-        "test/acceptance/source_mount_lifetime_vm_test.dart"
+        "test/acceptance/source_mount_lifetime_vm_test.dart",
+        "test/legacy/core/unit/worker/dump_150_160_web_test.dart"
       ]
     },
     {
@@ -268,7 +271,8 @@
         "test/acceptance/session_bounded_close_test.dart",
         "test/acceptance/session_telemetry_test.dart",
         "test/acceptance/source_mount_differential_vm_test.dart",
-        "test/acceptance/source_mount_lifetime_vm_test.dart"
+        "test/acceptance/source_mount_lifetime_vm_test.dart",
+        "test/legacy/core/unit/worker/dump_150_160_web_test.dart"
       ]
     },
     {
@@ -340,7 +344,8 @@
         "test/acceptance/session_bounded_close_test.dart",
         "test/acceptance/session_telemetry_test.dart",
         "test/acceptance/source_mount_differential_vm_test.dart",
-        "test/acceptance/source_mount_lifetime_vm_test.dart"
+        "test/acceptance/source_mount_lifetime_vm_test.dart",
+        "test/legacy/core/unit/worker/dump_150_160_web_test.dart"
       ]
     },
     {
@@ -1290,6 +1295,11 @@
       "role": "support"
     },
     {
+      "dependencies": [],
+      "path": "test/legacy/core/unit/worker/_dump_150_160_oracle.g.dart",
+      "role": "support"
+    },
+    {
       "dependencies": [
         "lib/dart_monty.dart",
         "lib/src/core/monty.dart",
@@ -1316,6 +1326,17 @@
       ],
       "path": "test/legacy/core/unit/worker/_scripted_channel.dart",
       "role": "support"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart",
+        "lib/src/core/monty.dart",
+        "lib/src/core/proto_session.dart",
+        "lib/src/core/worker_pool.dart",
+        "test/legacy/core/unit/worker/_dump_150_160_oracle.g.dart"
+      ],
+      "path": "test/legacy/core/unit/worker/dump_150_160_web_test.dart",
+      "role": "test"
     },
     {
       "caller": "example/web/run.sh",
