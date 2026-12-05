@@ -56,6 +56,19 @@ export 'src/core/reentrant_pool_exhausted_error.dart'
     show ReentrantPoolExhaustedError;
 export 'src/core/resource_limits.dart' show ResourceLimits;
 
+// Caller: test/protocol/host_declaration_consumer_test.dart inspects metadata.
+export 'src/protocol/declarations/host_default.dart'
+    show
+        HostCallableShape,
+        HostCodec,
+        HostDefault,
+        HostParameter,
+        HostParameterKind,
+        HostType,
+        HostTypeKind,
+        HostTypes,
+        HostUnion;
+export 'src/protocol/declarations/host_optional.dart' show HostOptional;
 export 'src/protocol/duration_conversion_exception.dart'
     show DurationConversionException;
 export 'src/protocol/host_objects.dart'

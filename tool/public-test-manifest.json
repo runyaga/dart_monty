@@ -22,6 +22,8 @@
         "test/core/session_mount_refusal_vm_test.dart",
         "test/core/source_mount_table_lifecycle_test.dart",
         "test/core/transport_feature_python_test.dart",
+        "test/protocol/host_declaration_consumer_test.dart",
+        "test/protocol/host_literal_test.dart",
         "test/transport/in_process_bindings_test.dart",
         "test/transport/in_process_channel_cleanup_test.dart",
         "test/transport/in_process_channel_test.dart",
@@ -90,6 +92,8 @@
         "test/core/session_mount_refusal_vm_test.dart",
         "test/core/source_mount_table_lifecycle_test.dart",
         "test/core/transport_feature_python_test.dart",
+        "test/protocol/host_declaration_consumer_test.dart",
+        "test/protocol/host_literal_test.dart",
         "test/transport/in_process_bindings_test.dart",
         "test/transport/in_process_channel_cleanup_test.dart",
         "test/transport/in_process_channel_test.dart",
@@ -159,6 +163,8 @@
         "test/core/session_mount_refusal_vm_test.dart",
         "test/core/source_mount_table_lifecycle_test.dart",
         "test/core/transport_feature_python_test.dart",
+        "test/protocol/host_declaration_consumer_test.dart",
+        "test/protocol/host_literal_test.dart",
         "test/transport/in_process_bindings_test.dart",
         "test/transport/in_process_channel_cleanup_test.dart",
         "test/transport/in_process_channel_test.dart",
@@ -228,6 +234,8 @@
         "test/core/session_mount_refusal_vm_test.dart",
         "test/core/source_mount_table_lifecycle_test.dart",
         "test/core/transport_feature_python_test.dart",
+        "test/protocol/host_declaration_consumer_test.dart",
+        "test/protocol/host_literal_test.dart",
         "test/transport/in_process_bindings_test.dart",
         "test/transport/in_process_channel_cleanup_test.dart",
         "test/transport/in_process_channel_test.dart",
@@ -297,6 +305,8 @@
         "test/core/session_mount_refusal_vm_test.dart",
         "test/core/source_mount_table_lifecycle_test.dart",
         "test/core/transport_feature_python_test.dart",
+        "test/protocol/host_declaration_consumer_test.dart",
+        "test/protocol/host_literal_test.dart",
         "test/transport/in_process_bindings_test.dart",
         "test/transport/in_process_channel_cleanup_test.dart",
         "test/transport/in_process_channel_test.dart",
@@ -1425,6 +1435,20 @@
       "path": "test/legacy/dart_monty/integration/demo_page_boot_test.dart",
       "role": "test",
       "runner": "tool/check_demo_pages.sh"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/protocol/host_declaration_consumer_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/dart_monty.dart"
+      ],
+      "path": "test/protocol/host_literal_test.dart",
+      "role": "test"
     },
     {
       "dependencies": [

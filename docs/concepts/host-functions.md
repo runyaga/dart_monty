@@ -11,6 +11,22 @@ no arguments passes an empty list and an empty map. `.dartValue` unwraps a
 `MontyValue` to a Dart value, so `print` shows `42` and not `MontyInt(42)`. See
 [getting started](../getting-started/dart.md) and [values](values.md).
 
+## Declaration metadata
+
+`HostCallableShape` stores handler-free parameter, result, overload and async
+metadata. Its parameter and overload lists are copied into unmodifiable storage.
+`HostParameter` records a Python name, `HostParameterKind`, `HostType` and an
+optional `HostDefault`. A missing default denotes a required parameter unless
+its descriptor uses `HostTypes.omittable`.
+
+`HostTypes` constructs descriptors classified by `HostTypeKind`. Each descriptor
+retains its canonical Dart `representation`, annotation and ordered children.
+`HostCodec` supplies the typed encode and decode contract for nominal descriptors.
+`HostUnion` carries an alternative index and its value. `HostOptional` distinguishes
+absence from a supplied value, including nullable null. Recipe defaults retain
+identity and version without executing their creator. These data types expose
+metadata for declaration consumers. They do not bind executable callbacks.
+
 ## Validate positional and keyword arguments
 
 This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/03_externals_and_os.dart),

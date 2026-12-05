@@ -35,7 +35,17 @@ FileContent
 Frame
 FunctionSnapshot
 FutureSnapshot
+HostCallableShape
 HostClass
+HostCodec
+HostDefault
+HostOptional
+HostParameter
+HostParameterKind
+HostType
+HostTypeKind
+HostTypes
+HostUnion
 InterpreterCloseReceipt
 Isolation
 MemoryFile
@@ -394,6 +404,104 @@ final class ResourceLimits
   ResourceLimits.maxTotalSleep: final field Duration?
   ResourceLimits.maxTurnDuration: final field Duration?
   ResourceLimits.new: const constructor({Duration? maxFeedDuration, Duration? maxTurnDuration, int? maxMemory, int? gcInterval, int? maxRecursionDepth, int? maxSuspensions, Duration? maxTotalSleep})
+
+[members: src/protocol/declarations/host_default.dart]
+final class HostCallableShape
+  HostCallableShape.isAsync: final field bool
+  HostCallableShape.new: constructor({required List<HostParameter<Object?>> parameters, required HostType<Object?> result, List<HostCallableShape> overloads = const [], bool isAsync = false})
+  HostCallableShape.overloads: final field List<HostCallableShape>
+  HostCallableShape.parameters: final field List<HostParameter<Object?>>
+  HostCallableShape.result: final field HostType<Object?>
+abstract interface class HostCodec<T, P>
+  HostCodec.decode: abstract method(P payload) -> T
+  HostCodec.encode: abstract method(T value) -> P
+  HostCodec.new: constructor()
+final class HostDefault<T>
+  HostDefault.id: getter -> String?
+  HostDefault.isRecipe: getter -> bool
+  HostDefault.recipe: factory constructor({required String id, required int version, required T Function() create})
+  HostDefault.value: const constructor(T value)
+  HostDefault.value: getter -> T
+  HostDefault.version: getter -> int?
+final class HostParameter<T>
+  HostParameter.defaultValue: final field HostDefault<T>?
+  HostParameter.keywordOnly: const constructor(String name, HostType<T> type, {HostDefault<T>? defaultValue})
+  HostParameter.kind: final field HostParameterKind
+  HostParameter.name: final field String
+  HostParameter.positionalOnly: const constructor(String name, HostType<T> type, {HostDefault<T>? defaultValue})
+  HostParameter.positionalOrKeyword: const constructor(String name, HostType<T> type, {HostDefault<T>? defaultValue})
+  HostParameter.type: final field HostType<T>
+  HostParameter.varArgs: const constructor(String name, HostType<T> type)
+  HostParameter.varKeywords: const constructor(String name, HostType<T> type)
+enum HostParameterKind
+  HostParameterKind.keywordOnly: static const enum value #2 HostParameterKind
+  HostParameterKind.positionalOnly: static const enum value #0 HostParameterKind
+  HostParameterKind.positionalOrKeyword: static const enum value #1 HostParameterKind
+  HostParameterKind.values: static const field List<HostParameterKind>
+  HostParameterKind.varArgs: static const enum value #3 HostParameterKind
+  HostParameterKind.varKeywords: static const enum value #4 HostParameterKind
+final class HostType<T>
+  HostType.annotation: final field String
+  HostType.arguments: final field List<HostType<Object?>>
+  HostType.callableShape: final field HostCallableShape?
+  HostType.codecId: final field String?
+  HostType.codecVersion: final field int?
+  HostType.kind: final field HostTypeKind
+  HostType.literals: final field List<MontyValue>
+  HostType.qualifiedName: final field String?
+  HostType.representation: getter -> Type
+enum HostTypeKind
+  HostTypeKind.any: static const enum value #6 HostTypeKind
+  HostTypeKind.bigInt: static const enum value #1 HostTypeKind
+  HostTypeKind.boolean: static const enum value #3 HostTypeKind
+  HostTypeKind.bytes: static const enum value #5 HostTypeKind
+  HostTypeKind.callable: static const enum value #16 HostTypeKind
+  HostTypeKind.floatValue: static const enum value #2 HostTypeKind
+  HostTypeKind.intValue: static const enum value #0 HostTypeKind
+  HostTypeKind.list: static const enum value #10 HostTypeKind
+  HostTypeKind.literal: static const enum value #15 HostTypeKind
+  HostTypeKind.map: static const enum value #12 HostTypeKind
+  HostTypeKind.nominal: static const enum value #17 HostTypeKind
+  HostTypeKind.none: static const enum value #7 HostTypeKind
+  HostTypeKind.nullable: static const enum value #8 HostTypeKind
+  HostTypeKind.omittable: static const enum value #9 HostTypeKind
+  HostTypeKind.set: static const enum value #11 HostTypeKind
+  HostTypeKind.string: static const enum value #4 HostTypeKind
+  HostTypeKind.tuple: static const enum value #13 HostTypeKind
+  HostTypeKind.union: static const enum value #14 HostTypeKind
+  HostTypeKind.values: static const field List<HostTypeKind>
+final class HostTypes
+  HostTypes.any: static const field HostType<MontyValue>
+  HostTypes.bigInt: static const field HostType<BigInt>
+  HostTypes.boolean: static const field HostType<bool>
+  HostTypes.bytes: static const field HostType<Uint8List@dart:typed_data>
+  HostTypes.callable: static method(HostCallableShape declaration) -> HostType<ExternalFunction>
+  HostTypes.floatValue: static const field HostType<double>
+  HostTypes.intValue: static const field HostType<int>
+  HostTypes.list: static method<T>(HostType<T> type) -> HostType<List<T>>
+  HostTypes.literal: static method<T>(HostType<T> base, List<T> values) -> HostType<T>
+  HostTypes.map: static method<K, V>(HostType<K> key, HostType<V> value) -> HostType<Map<K, V>>
+  HostTypes.nominal: static method<T, P>(String name, {required HostType<P> payload, required HostCodec<T, P> codec, required String codecId, required int codecVersion}) -> HostType<T>
+  HostTypes.none: static const field HostType<()>
+  HostTypes.nullable: static method<T>(HostType<T> type) -> HostType<T?>
+  HostTypes.omittable: static method<T>(HostType<T> type) -> HostType<HostOptional<T>>
+  HostTypes.set: static method<T>(HostType<T> type) -> HostType<Set<T>>
+  HostTypes.string: static const field HostType<String>
+  HostTypes.tuple: static method(List<HostType<Object?>> elements) -> HostType<List<Object?>>
+  HostTypes.union: static method(List<HostType<Object?>> alternatives) -> HostType<HostUnion>
+final class HostUnion
+  HostUnion.alternative: final field int
+  HostUnion.new: const constructor(int alternative, Object? value)
+  HostUnion.value: final field Object?
+
+[members: src/protocol/declarations/host_optional.dart]
+sealed class HostOptional<T>
+  HostOptional.absent: const factory constructor() redirecting
+  HostOptional.isPresent: abstract getter -> bool
+  HostOptional.present: const factory constructor(T value) redirecting
+  HostOptional.value: abstract getter -> T
+  HostOptional: permits final class _Absent<T> extends HostOptional<T>
+  HostOptional: permits final class _Present<T> extends HostOptional<T>
 
 [members: src/protocol/duration_conversion_exception.dart]
 final class DurationConversionException implements Exception
