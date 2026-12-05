@@ -19,34 +19,35 @@ import 'package:dart_monty/src/transport/zone_database.dart';
 import 'package:fixnum/fixnum.dart';
 import 'package:meta/meta.dart';
 
+enum _DateTimeMode { system, callHost, fixed }
+
 /// The session's clock source.
 @immutable
 final class DateTimePolicy {
   /// Uses the worker's clock.
-  const DateTimePolicy.system() : _value = 'system';
+  const DateTimePolicy.system() : _mode = .system, _fixedValue = null;
 
   /// Delegates clock calls to the host.
-  const DateTimePolicy.callHost() : _value = 'call_host';
+  const DateTimePolicy.callHost() : _mode = .callHost, _fixedValue = null;
 
   /// Freezes the clock at [value].
-  const DateTimePolicy.fixed(DateTime value) : _value = value;
+  const DateTimePolicy.fixed(DateTime value)
+    : _mode = .fixed,
+      _fixedValue = value;
 
-  final Object _value;
+  final _DateTimeMode _mode;
+  final DateTime? _fixedValue;
 
-  void _encode(pb.OsPolicy policy) {
-    final value = _value;
-    if (value is DateTime) {
-      policy.fixed = _fixed(value);
-    } else if (value == 'call_host') {
-      policy.callHost = pb.Unit();
-    } else {
-      policy.system = pb.Unit();
-    }
-  }
+  void _encode(pb.OsPolicy policy) => switch ((_mode, _fixedValue)) {
+    (.system, _) => policy.system = pb.Unit(),
+    (.callHost, _) => policy.callHost = pb.Unit(),
+    (.fixed, final DateTime value) => policy.fixed = _fixed(value),
+    (.fixed, null) => throw StateError('missing fixed clock'),
+  };
 
   pb.SandboxTimeZone? _zone() {
-    final value = _value;
-    if (value is! DateTime || value.isUtc) return null;
+    final value = _fixedValue;
+    if (value == null || value.isUtc) return null;
 
     return _timeZoneToProto(
       MontyTimeZone(
@@ -58,88 +59,88 @@ final class DateTimePolicy {
 
   @override
   bool operator ==(Object other) =>
-      other is DateTimePolicy && _value == other._value;
+      other is DateTimePolicy &&
+      (_mode, _fixedValue) == (other._mode, other._fixedValue);
 
   @override
-  int get hashCode => _value.hashCode;
+  int get hashCode => Object.hash(_mode, _fixedValue);
 }
 
 /// The session's local timezone.
 @immutable
 final class TimeZonePolicy {
   /// Uses UTC.
-  const TimeZonePolicy.utc() : _value = 'utc';
+  const TimeZonePolicy.utc() : _zoneName = 'utc', _fixedZone = null;
 
   /// Uses a timezone name checked at checkout.
-  const TimeZonePolicy.named(String name) : _value = name;
+  const TimeZonePolicy.named(String name) : _zoneName = name, _fixedZone = null;
 
   /// Uses a fixed offset and optional name.
-  const TimeZonePolicy.fixed(MontyTimeZone value) : _value = value;
+  const TimeZonePolicy.fixed(MontyTimeZone value)
+    : _zoneName = null,
+      _fixedZone = value;
 
-  final Object _value;
+  final String? _zoneName;
+  final MontyTimeZone? _fixedZone;
 
   void _validate() {
-    final value = _value;
-    if (value is String) _validateZoneName(value);
-    if (value is MontyTimeZone) _validateTimeZone(value);
+    if (_zoneName case final String name) _validateZoneName(name);
+    if (_fixedZone case final MontyTimeZone zone) _validateTimeZone(zone);
   }
 
-  pb.SandboxTimeZone _toProto() => switch (_value) {
-    MontyTimeZone zone => _timeZoneToProto(zone),
-    'utc' => pb.SandboxTimeZone(utc: pb.Unit()),
-    final String name => pb.SandboxTimeZone(named: name),
-    _ => throw StateError('unreachable timezone $_value'),
+  pb.SandboxTimeZone _toProto() => switch ((_zoneName, _fixedZone)) {
+    (_, final MontyTimeZone zone) => _timeZoneToProto(zone),
+    ('utc', null) => pb.SandboxTimeZone(utc: pb.Unit()),
+    (final String name, null) => pb.SandboxTimeZone(named: name),
+    (null, null) => throw StateError('missing timezone'),
   };
 
-  String? get _name => switch (_value) {
-    MontyTimeZone z => z.name,
-    _ => null,
-  };
+  (String?, MontyTimeZone?, String?) get _identity =>
+      (_zoneName, _fixedZone, _fixedZone?.name);
 
   @override
   bool operator ==(Object other) =>
-      other is TimeZonePolicy && _value == other._value && _name == other._name;
+      other is TimeZonePolicy && _identity == other._identity;
 
   @override
-  int get hashCode => Object.hash(_value, _name);
+  int get hashCode => _identity.hashCode;
 }
+
+enum _RandomStartMode { system, callHost, seeded }
 
 /// The session's initial random state.
 @immutable
 final class RandomStartPolicy {
   /// Uses the worker's OS entropy.
-  const RandomStartPolicy.system() : _value = 'system';
+  const RandomStartPolicy.system() : _mode = .system, _seed = null;
 
   /// Requests initial entropy from the host.
-  const RandomStartPolicy.callHost() : _value = 'call_host';
+  const RandomStartPolicy.callHost() : _mode = .callHost, _seed = null;
 
   /// Initializes randomness with [seed].
-  const RandomStartPolicy.seeded(RandomSeed seed) : _value = seed;
+  const RandomStartPolicy.seeded(RandomSeed seed)
+    : _mode = .seeded,
+      _seed = seed;
 
-  final Object _value;
+  final _RandomStartMode _mode;
+  final RandomSeed? _seed;
 
-  void _validate() {
-    final value = _value;
-    if (value is RandomSeed) value._validate();
-  }
+  void _validate() => _seed?._validate();
 
-  void _encode(pb.OsPolicy policy) {
-    final value = _value;
-    if (value is RandomSeed) {
-      policy.seed = value.toProto();
-    } else if (value == 'call_host') {
-      policy.randomCallHost = pb.Unit();
-    } else {
-      policy.randomSystem = pb.Unit();
-    }
-  }
+  void _encode(pb.OsPolicy policy) => switch ((_mode, _seed)) {
+    (.system, _) => policy.randomSystem = pb.Unit(),
+    (.callHost, _) => policy.randomCallHost = pb.Unit(),
+    (.seeded, final RandomSeed seed) => policy.seed = seed.toProto(),
+    (.seeded, null) => throw StateError('missing random seed'),
+  };
 
   @override
   bool operator ==(Object other) =>
-      other is RandomStartPolicy && _value == other._value;
+      other is RandomStartPolicy &&
+      (_mode, _seed) == (other._mode, other._seed);
 
   @override
-  int get hashCode => _value.hashCode;
+  int get hashCode => Object.hash(_mode, _seed);
 }
 
 /// Upstream's `OSPolicy`: the clock, zone, sleep, process clock and initial
