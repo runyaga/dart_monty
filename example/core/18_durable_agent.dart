@@ -277,15 +277,16 @@ Future<({int exitCode, Map<String, Object?> result})> _childRun(
     _reportChildFailure(kind, run.exitCode, run.stdout, run.stderr);
   }
   final file = File(resultPath);
-  _require(file.existsSync(), '$kind wrote no result file');
+  if (!file.existsSync()) {
+    throw _CheckFailure('$kind wrote no result file');
+  }
   final result = _objectAt(
     jsonDecode(await file.readAsString()),
     '$kind result',
   );
-  _require(
-    _intAt(result['version'], '$kind result version') == 1,
-    '$kind result is not version 1',
-  );
+  if (_intAt(result['version'], '$kind result version') != 1) {
+    throw _CheckFailure('$kind result is not version 1');
+  }
 
   return (exitCode: run.exitCode, result: result);
 }
@@ -386,135 +387,140 @@ void _verify(_Evidence evidence) {
 
 void _checkModuleStubs(_Evidence evidence) {
   for (final result in [evidence.baseline, evidence.park, evidence.resume]) {
-    _require(
-      result['toolsStubsExact'] == true,
-      'the tools stubs differ in ${result['kind']}',
-    );
-    _require(
-      result['humanStubsExact'] == true,
-      'the human stubs differ in ${result['kind']}',
-    );
+    if (result['toolsStubsExact'] != true) {
+      throw _CheckFailure('the tools stubs differ in ${result['kind']}');
+    }
+    if (result['humanStubsExact'] != true) {
+      throw _CheckFailure('the human stubs differ in ${result['kind']}');
+    }
   }
   for (final result in [evidence.baseline, evidence.park]) {
-    _require(
-      _resultInt(result, 'imports') > 0,
-      '${result['kind']} saw no import',
-    );
-    _require(
-      _resultInt(result, 'importStubs') > 0,
-      '${result['kind']} saw no import_stubs',
+    if (_resultInt(result, 'imports') <= 0) {
+      throw _CheckFailure('${result['kind']} saw no import');
+    }
+    if (_resultInt(result, 'importStubs') <= 0) {
+      throw _CheckFailure('${result['kind']} saw no import_stubs');
+    }
+  }
+  if (evidence.resume['probeRejected'] != true) {
+    throw const _CheckFailure(
+      'the restored session accepted the mistyped publish',
     );
   }
-  _require(
-    evidence.resume['probeRejected'] == true,
-    'the restored session accepted the mistyped publish',
-  );
-  _require(
-    _intAt(_invocations(evidence.resume)['publish:1'], 'resume publish:1') == 1,
-    'the mistyped probe reached the publish callback',
-  );
+  if (_intAt(
+        _invocations(evidence.resume)['publish:1'],
+        'resume publish:1',
+      ) !=
+      1) {
+    throw const _CheckFailure(
+      'the mistyped probe reached the publish callback',
+    );
+  }
 }
 
 void _checkSearchFanout(_Evidence evidence) {
-  _require(
-    _listsEqual(
-      _intsAt(evidence.baseline['batchWidths'], 'baseline batch widths'),
-      const [2, 1],
-    ),
-    'the baseline batch widths differ',
-  );
-  _require(
-    _listsEqual(
-      _intsAt(evidence.park['batchWidths'], 'park batch widths'),
-      const [2],
-    ),
-    'the park batch widths differ',
-  );
-  _require(
-    _listsEqual(
-      _intsAt(evidence.resume['batchWidths'], 'resume batch widths'),
-      const [1],
-    ),
-    'the resume batch widths differ',
-  );
+  if (!_listsEqual(
+    _intsAt(evidence.baseline['batchWidths'], 'baseline batch widths'),
+    const [2, 1],
+  )) {
+    throw const _CheckFailure('the baseline batch widths differ');
+  }
+  if (!_listsEqual(
+    _intsAt(evidence.park['batchWidths'], 'park batch widths'),
+    const [2],
+  )) {
+    throw const _CheckFailure('the park batch widths differ');
+  }
+  if (!_listsEqual(
+    _intsAt(evidence.resume['batchWidths'], 'resume batch widths'),
+    const [1],
+  )) {
+    throw const _CheckFailure('the resume batch widths differ');
+  }
   for (final result in [evidence.baseline, evidence.park, evidence.resume]) {
-    _require(
-      _resultInt(result, 'setChecks') ==
-          _intsAt(result['batchWidths'], 'batch widths').length,
-      '${result['kind']} did not compare pending ids as sets',
-    );
+    if (_resultInt(result, 'setChecks') !=
+        _intsAt(result['batchWidths'], 'batch widths').length) {
+      throw _CheckFailure(
+        '${result['kind']} did not compare pending ids as sets',
+      );
+    }
   }
 }
 
 void _checkParkedAtApproval(_Evidence evidence) {
   final checkpoint = evidence.checkpoint;
-  _require(
-    _intAt(checkpoint['version'], 'checkpoint version') == 1,
-    'the checkpoint version differs',
-  );
-  _require(
-    _stringAt(checkpoint['functionName'], 'checkpoint functionName') ==
-        'human.approve',
-    'the checkpoint is not the approval call',
-  );
-  _require(
-    _listsEqual(
-      _stringsAt(checkpoint['args'], 'checkpoint args'),
-      _approvalArgs,
-    ),
-    'the checkpointed approval args differ',
-  );
-  _require(
-    _objectAt(checkpoint['kwargs'], 'checkpoint kwargs').isEmpty,
-    'the checkpoint kwargs are not empty',
-  );
-  _require(
-    _intAt(checkpoint['pendingSearchCount'], 'checkpoint pendingSearchCount') ==
-        0,
-    'the checkpoint has pending searches',
-  );
-  _require(
-    _listsEqual(
-      _intsAt(checkpoint['batchWidths'], 'checkpoint batch widths'),
-      const [2],
-    ),
-    'the checkpoint batch widths differ',
-  );
-  _require(evidence.snapshotBytes > 0, 'the parked snapshot dump is empty');
-  _require(
-    evidence.parkedOnlySearches,
-    'the parked journal held more than the two searches',
-  );
+  if (_intAt(checkpoint['version'], 'checkpoint version') != 1) {
+    throw const _CheckFailure('the checkpoint version differs');
+  }
+  if (_stringAt(checkpoint['functionName'], 'checkpoint functionName') !=
+      'human.approve') {
+    throw const _CheckFailure('the checkpoint is not the approval call');
+  }
+  if (!_listsEqual(
+    _stringsAt(checkpoint['args'], 'checkpoint args'),
+    _approvalArgs,
+  )) {
+    throw const _CheckFailure('the checkpointed approval args differ');
+  }
+  if (_objectAt(checkpoint['kwargs'], 'checkpoint kwargs').isNotEmpty) {
+    throw const _CheckFailure('the checkpoint kwargs are not empty');
+  }
+  if (_intAt(
+        checkpoint['pendingSearchCount'],
+        'checkpoint pendingSearchCount',
+      ) !=
+      0) {
+    throw const _CheckFailure('the checkpoint has pending searches');
+  }
+  if (!_listsEqual(
+    _intsAt(checkpoint['batchWidths'], 'checkpoint batch widths'),
+    const [2],
+  )) {
+    throw const _CheckFailure('the checkpoint batch widths differ');
+  }
+  if (evidence.snapshotBytes <= 0) {
+    throw const _CheckFailure('the parked snapshot dump is empty');
+  }
+  if (!evidence.parkedOnlySearches) {
+    throw const _CheckFailure(
+      'the parked journal held more than the two searches',
+    );
+  }
 }
 
 void _checkWorkerReleased(_Evidence evidence) {
-  _require(
-    evidence.parkExitCode == 0,
-    'the park child exited with ${evidence.parkExitCode}',
-  );
-  _require(
-    _resultInt(evidence.park, 'workerPid') > 0,
-    'the parked worker pid is not positive',
-  );
-  _require(
-    evidence.park.containsKey('closedWorkerPid') &&
-        evidence.park['closedWorkerPid'] == null,
-    'the closed worker pid was not recorded as null',
-  );
+  if (evidence.parkExitCode != 0) {
+    throw _CheckFailure('the park child exited with ${evidence.parkExitCode}');
+  }
+  if (_resultInt(evidence.park, 'workerPid') <= 0) {
+    throw const _CheckFailure('the parked worker pid is not positive');
+  }
+  if (!evidence.park.containsKey('closedWorkerPid') ||
+      evidence.park['closedWorkerPid'] != null) {
+    throw const _CheckFailure('the closed worker pid was not recorded as null');
+  }
 }
 
 void _checkHostRestarted(_Evidence evidence) {
   final parkPid = _resultInt(evidence.park, 'hostPid');
   final resumePid = _resultInt(evidence.resume, 'hostPid');
-  _require(parkPid > 0 && resumePid > 0, 'a child recorded no Dart process id');
-  _require(parkPid != resumePid, 'park and resume shared one Dart process');
+  if (parkPid <= 0 || resumePid <= 0) {
+    throw const _CheckFailure('a child recorded no Dart process id');
+  }
+  if (parkPid == resumePid) {
+    throw const _CheckFailure('park and resume shared one Dart process');
+  }
 }
 
 void _checkWorkerRestarted(_Evidence evidence) {
   final parkPid = _resultInt(evidence.park, 'workerPid');
   final resumePid = _resultInt(evidence.resume, 'workerPid');
-  _require(parkPid > 0 && resumePid > 0, 'a child recorded no worker pid');
-  _require(parkPid != resumePid, 'park and resume shared one worker');
+  if (parkPid <= 0 || resumePid <= 0) {
+    throw const _CheckFailure('a child recorded no worker pid');
+  }
+  if (parkPid == resumePid) {
+    throw const _CheckFailure('park and resume shared one worker');
+  }
 }
 
 void _checkRestoredApproval(_Evidence evidence) {
@@ -524,121 +530,123 @@ void _checkRestoredApproval(_Evidence evidence) {
   );
   final checkpoint = evidence.checkpoint;
   final name = _stringAt(restored['functionName'], 'restored functionName');
-  _require(name == 'human.approve', 'the restored call is $name');
-  _require(
-    name == _stringAt(checkpoint['functionName'], 'checkpoint functionName'),
-    'the restored call name differs from the checkpoint',
-  );
-  _require(
-    _intAt(restored['callId'], 'restored callId') ==
-        _intAt(checkpoint['callId'], 'checkpoint callId'),
-    'the restored call id differs from the checkpoint',
-  );
-  _require(
-    _listsEqual(
-      _stringsAt(restored['args'], 'restored args'),
-      _stringsAt(checkpoint['args'], 'checkpoint args'),
-    ),
-    'the restored approval args differ from the checkpoint',
-  );
-  _require(
-    _objectAt(restored['kwargs'], 'restored kwargs').isEmpty &&
-        _objectAt(checkpoint['kwargs'], 'checkpoint kwargs').isEmpty,
-    'the approval carried keyword arguments',
-  );
-  _require(
-    _resultInt(evidence.resume, 'approvalRequestsAtRestore') == 1,
-    'approve:1 was not requested exactly once before the restore',
-  );
-  _require(
-    _intAt(_invocations(evidence.resume)['approve:1'], 'resume approve:1') == 1,
-    'the rebuilt approve callback did not run exactly once',
-  );
-  _require(
-    evidence.offlineAnswer == 'approved',
-    'the offline approval answered ${evidence.offlineAnswer}',
-  );
+  if (name != 'human.approve') {
+    throw _CheckFailure('the restored call is $name');
+  }
+  if (name !=
+      _stringAt(checkpoint['functionName'], 'checkpoint functionName')) {
+    throw const _CheckFailure(
+      'the restored call name differs from the checkpoint',
+    );
+  }
+  if (_intAt(restored['callId'], 'restored callId') !=
+      _intAt(checkpoint['callId'], 'checkpoint callId')) {
+    throw const _CheckFailure(
+      'the restored call id differs from the checkpoint',
+    );
+  }
+  if (!_listsEqual(
+    _stringsAt(restored['args'], 'restored args'),
+    _stringsAt(checkpoint['args'], 'checkpoint args'),
+  )) {
+    throw const _CheckFailure(
+      'the restored approval args differ from the checkpoint',
+    );
+  }
+  if (_objectAt(restored['kwargs'], 'restored kwargs').isNotEmpty ||
+      _objectAt(checkpoint['kwargs'], 'checkpoint kwargs').isNotEmpty) {
+    throw const _CheckFailure('the approval carried keyword arguments');
+  }
+  if (_resultInt(evidence.resume, 'approvalRequestsAtRestore') != 1) {
+    throw const _CheckFailure(
+      'approve:1 was not requested exactly once before the restore',
+    );
+  }
+  if (_intAt(
+        _invocations(evidence.resume)['approve:1'],
+        'resume approve:1',
+      ) !=
+      1) {
+    throw const _CheckFailure(
+      'the rebuilt approve callback did not run exactly once',
+    );
+  }
+  if (evidence.offlineAnswer != 'approved') {
+    throw _CheckFailure(
+      'the offline approval answered ${evidence.offlineAnswer}',
+    );
+  }
 }
 
 void _checkJournalReplay(_Evidence evidence) {
   final requests = evidence.baselineJournal.counts('requests');
   final replays = evidence.baselineJournal.counts('replays');
-  _require(
-    _intAt(requests['search:a'], 'baseline requests search:a') == 2,
-    'baseline search:a requests differ',
-  );
-  _require(
-    _intAt(replays['search:a'], 'baseline replays search:a') == 1,
-    'baseline search:a replays differ',
-  );
+  if (_intAt(requests['search:a'], 'baseline requests search:a') != 2) {
+    throw const _CheckFailure('baseline search:a requests differ');
+  }
+  if (_intAt(replays['search:a'], 'baseline replays search:a') != 1) {
+    throw const _CheckFailure('baseline search:a replays differ');
+  }
   for (final opId in const ['search:b', 'approve:1', 'enrich:1', 'publish:1']) {
-    _require(
-      _intAt(requests[opId], 'baseline requests $opId') == 1,
-      'baseline $opId requests differ',
-    );
-    _require(
-      _intAt(replays[opId], 'baseline replays $opId') == 0,
-      'baseline $opId replays differ',
-    );
+    if (_intAt(requests[opId], 'baseline requests $opId') != 1) {
+      throw _CheckFailure('baseline $opId requests differ');
+    }
+    if (_intAt(replays[opId], 'baseline replays $opId') != 0) {
+      throw _CheckFailure('baseline $opId replays differ');
+    }
   }
   final restartRequests = evidence.restartJournal.counts('requests');
   final restartReplays = evidence.restartJournal.counts('replays');
-  _require(
-    _intAt(restartRequests['search:a'], 'restart requests search:a') == 2,
-    'restart search:a requests differ',
-  );
-  _require(
-    _intAt(restartReplays['search:a'], 'restart replays search:a') == 1,
-    'restart search:a replays differ',
-  );
-  _require(
-    _intAt(restartRequests['approve:1'], 'restart requests approve:1') == 2,
-    'restart approve:1 requests differ',
-  );
-  _require(
-    _intAt(restartReplays['approve:1'], 'restart replays approve:1') == 1,
-    'restart approve:1 replays differ',
-  );
+  if (_intAt(restartRequests['search:a'], 'restart requests search:a') != 2) {
+    throw const _CheckFailure('restart search:a requests differ');
+  }
+  if (_intAt(restartReplays['search:a'], 'restart replays search:a') != 1) {
+    throw const _CheckFailure('restart search:a replays differ');
+  }
+  if (_intAt(restartRequests['approve:1'], 'restart requests approve:1') != 2) {
+    throw const _CheckFailure('restart approve:1 requests differ');
+  }
+  if (_intAt(restartReplays['approve:1'], 'restart replays approve:1') != 1) {
+    throw const _CheckFailure('restart approve:1 replays differ');
+  }
   for (final opId in const ['search:b', 'enrich:1', 'publish:1']) {
-    _require(
-      _intAt(restartRequests[opId], 'restart requests $opId') == 1,
-      'restart $opId requests differ',
-    );
-    _require(
-      _intAt(restartReplays[opId], 'restart replays $opId') == 0,
-      'restart $opId replays differ',
-    );
+    if (_intAt(restartRequests[opId], 'restart requests $opId') != 1) {
+      throw _CheckFailure('restart $opId requests differ');
+    }
+    if (_intAt(restartReplays[opId], 'restart replays $opId') != 0) {
+      throw _CheckFailure('restart $opId replays differ');
+    }
   }
 }
 
 void _checkEffectsOnce(_Evidence evidence) {
   for (final journal in [evidence.baselineJournal, evidence.restartJournal]) {
     final operations = journal.operations;
-    _require(
-      operations.length == _opSpecs.length,
-      'a journal holds ${operations.length} operations',
-    );
+    if (operations.length != _opSpecs.length) {
+      throw _CheckFailure('a journal holds ${operations.length} operations');
+    }
     for (final spec in _opSpecs) {
-      _require(
-        _jsonEquals(operations[spec.id], _specRecord(spec)),
-        'operation ${spec.id} differs from its specification',
-      );
+      if (!_jsonEquals(operations[spec.id], _specRecord(spec))) {
+        throw _CheckFailure(
+          'operation ${spec.id} differs from its specification',
+        );
+      }
     }
     final effects = journal.effects;
-    _require(
-      effects.length == _opSpecs.length,
-      'a journal holds ${effects.length} effect rows',
-    );
+    if (effects.length != _opSpecs.length) {
+      throw _CheckFailure('a journal holds ${effects.length} effect rows');
+    }
   }
 }
 
 void _checkRestoredToolError(_Evidence evidence) {
   final invocations = _invocations(evidence.resume);
-  _require(
-    _intAt(invocations['enrich:1'], 'resume enrich:1') == 1 &&
-        _intAt(invocations['publish:1'], 'resume publish:1') == 1,
-    'the rebuilt enrich and publish callbacks did not each run once',
-  );
+  if (_intAt(invocations['enrich:1'], 'resume enrich:1') != 1 ||
+      _intAt(invocations['publish:1'], 'resume publish:1') != 1) {
+    throw const _CheckFailure(
+      'the rebuilt enrich and publish callbacks did not each run once',
+    );
+  }
   final outcome = _objectAt(
     _objectAt(
       evidence.restartJournal.operations['enrich:1'],
@@ -646,55 +654,51 @@ void _checkRestoredToolError(_Evidence evidence) {
     )['outcome'],
     'the enrich outcome',
   );
-  _require(
-    _stringAt(outcome['kind'], 'enrich outcome kind') == 'exception',
-    'the enrich outcome is not an exception',
-  );
-  _require(
-    _stringAt(outcome['excType'], 'enrich excType') == 'ValueError',
-    'the enrich exception type differs',
-  );
-  _require(
-    _stringAt(outcome['message'], 'enrich message') == 'catalog offline',
-    'the enrich message differs',
-  );
-  _require(
-    _stringAt(
-      evidence.resume['report'],
-      'resume report',
-    ).contains('fallback:catalog offline'),
-    'the resumed report lacks the fallback',
-  );
+  if (_stringAt(outcome['kind'], 'enrich outcome kind') != 'exception') {
+    throw const _CheckFailure('the enrich outcome is not an exception');
+  }
+  if (_stringAt(outcome['excType'], 'enrich excType') != 'ValueError') {
+    throw const _CheckFailure('the enrich exception type differs');
+  }
+  if (_stringAt(outcome['message'], 'enrich message') != 'catalog offline') {
+    throw const _CheckFailure('the enrich message differs');
+  }
+  if (!_stringAt(
+    evidence.resume['report'],
+    'resume report',
+  ).contains('fallback:catalog offline')) {
+    throw const _CheckFailure('the resumed report lacks the fallback');
+  }
 }
 
 void _checkReportMatches(_Evidence evidence) {
-  _require(
-    _stringAt(evidence.baseline['report'], 'baseline report') ==
-        _expectedReport,
-    'the baseline report differs',
-  );
-  _require(
-    _stringAt(evidence.resume['report'], 'resume report') == _expectedReport,
-    'the resumed report differs',
-  );
+  if (_stringAt(evidence.baseline['report'], 'baseline report') !=
+      _expectedReport) {
+    throw const _CheckFailure('the baseline report differs');
+  }
+  if (_stringAt(evidence.resume['report'], 'resume report') !=
+      _expectedReport) {
+    throw const _CheckFailure('the resumed report differs');
+  }
 }
 
 void _checkDumpLimitRetained(_Evidence evidence) {
-  _require(
-    evidence.resume['depth100Rejected'] == true,
-    'depth(100) did not raise in the restored session',
-  );
-  _require(
-    _resultInt(evidence.resume, 'depth40') == 40,
-    'depth(40) did not return 40',
-  );
+  if (evidence.resume['depth100Rejected'] != true) {
+    throw const _CheckFailure(
+      'depth(100) did not raise in the restored session',
+    );
+  }
+  if (_resultInt(evidence.resume, 'depth40') != 40) {
+    throw const _CheckFailure('depth(40) did not return 40');
+  }
 }
 
 void _checkLooseLimitControl(_Evidence evidence) {
-  _require(
-    _resultInt(evidence.resume, 'freshDepth100') == 100,
-    'a fresh destination session did not return depth(100)',
-  );
+  if (_resultInt(evidence.resume, 'freshDepth100') != 100) {
+    throw const _CheckFailure(
+      'a fresh destination session did not return depth(100)',
+    );
+  }
 }
 
 // ── The sessions and pools every child uses ──────────────────────────────────
@@ -766,11 +770,11 @@ Future<Map<String, Object?>> _runBaseline(String directory) async {
         'version': 1,
         'kind': 'baseline',
         ..._stubChecks(agent),
-        'imports': driver.count('import'),
-        'importStubs': driver.count('import_stubs'),
+        'imports': driver.count(_DriverCounter.imports),
+        'importStubs': driver.count(_DriverCounter.importStubs),
         'invocations': Map.of(agent.invocations),
         'batchWidths': [...driver.batchWidths],
-        'setChecks': driver.count('set_checks'),
+        'setChecks': driver.count(_DriverCounter.setChecks),
         'hostPid': pid,
         'workerPid': workerPid,
         'report': _reportText(done),
@@ -807,11 +811,11 @@ Future<Map<String, Object?>> _runPark(String directory) async {
         'version': 1,
         'kind': 'park',
         ..._stubChecks(agent),
-        'imports': driver.count('import'),
-        'importStubs': driver.count('import_stubs'),
+        'imports': driver.count(_DriverCounter.imports),
+        'importStubs': driver.count(_DriverCounter.importStubs),
         'invocations': Map.of(agent.invocations),
         'batchWidths': [...driver.batchWidths],
-        'setChecks': driver.count('set_checks'),
+        'setChecks': driver.count(_DriverCounter.setChecks),
         'hostPid': pid,
         'workerPid': workerPid,
       };
@@ -905,11 +909,11 @@ Future<Map<String, Object?>> _restoredRun(
     'version': 1,
     'kind': 'resume',
     ..._stubChecks(agent),
-    'imports': driver.count('import'),
-    'importStubs': driver.count('import_stubs'),
+    'imports': driver.count(_DriverCounter.imports),
+    'importStubs': driver.count(_DriverCounter.importStubs),
     'invocations': Map.of(agent.invocations),
     'batchWidths': [...driver.batchWidths],
-    'setChecks': driver.count('set_checks'),
+    'setChecks': driver.count(_DriverCounter.setChecks),
     'hostPid': pid,
     'workerPid': workerPid,
     'report': _reportText(done),
@@ -1125,6 +1129,8 @@ _AgentState _buildAgent(_Journal journal) {
 
 // ── The feedStart drive loop every phase runs ────────────────────────────────
 
+enum _DriverCounter { imports, importStubs, setChecks }
+
 /// One feedStart drive loop: it captures searches and counts what it sees.
 final class _Driver {
   _Driver(this.search);
@@ -1132,10 +1138,10 @@ final class _Driver {
   final ExternalFunction search;
   final captures =
       <int, ({List<MontyValue> args, Map<String, MontyValue> kwargs})>{};
-  final counters = <String, int>{};
+  final counters = <_DriverCounter, int>{};
   final batchWidths = <int>[];
 
-  int count(String key) => counters[key] ?? 0;
+  int count(_DriverCounter key) => counters[key] ?? 0;
 
   /// Drives [first] to completion, or to the approval when [stopAtApproval].
   Future<MontySnapshot> drive(
@@ -1191,11 +1197,12 @@ final class _Driver {
   /// module values and stubs. Anything else is unexpected.
   Future<MontySnapshot> _driveOsCall(FunctionSnapshot call) {
     final name = call.functionName;
-    _require(
-      name == 'import' || name == 'import_stubs',
-      'unexpected OS function snapshot: $name',
-    );
-    _bump(counters, name);
+    final counter = switch (name) {
+      'import' => _DriverCounter.imports,
+      'import_stubs' => _DriverCounter.importStubs,
+      _ => throw _CheckFailure('unexpected OS function snapshot: $name'),
+    };
+    counters.update(counter, (count) => count + 1, ifAbsent: () => 1);
 
     return call.resumeAuto();
   }
@@ -1269,7 +1276,11 @@ final class _Driver {
       'the pending call ids do not match the captured searches',
     );
     batchWidths.add(pending.length);
-    _bump(counters, 'set_checks');
+    counters.update(
+      _DriverCounter.setChecks,
+      (count) => count + 1,
+      ifAbsent: () => 1,
+    );
     final values = await Future.wait([
       for (final id in pending) _searchAnswer(id),
     ]);
