@@ -79,11 +79,11 @@ final class _StubScanner {
       if (text == null) _refuse(offset, 'unknown token');
       offset = match.end;
       if (_stringPrefix(text, offset)) {
-        if (text.toLowerCase().contains(RegExp('[ft]'))) {
-          _refuse(start, 'interpolated string requires expression parsing');
-        }
+        final literal =
+            _prefixedLiteral(text, start) ??
+            _refuse(start, 'interpolated string requires expression parsing');
         offset = _stringEnd(offset);
-        yield (text: '<string>', offset: start);
+        yield literal;
       } else {
         yield (text: text, offset: start);
       }
@@ -144,7 +144,7 @@ final class _StubScanner {
         continue;
       }
       if (text.trim().isEmpty) continue;
-      if (text == '<string>') {
+      if (const {'<string>', '<bytes>'}.contains(text)) {
         tokens.add(token);
         continue;
       }
@@ -198,6 +198,8 @@ _StubToken _tokenAt(List<_StubToken> tokens, int index) =>
 
 bool _name(String text) => RegExp(r'^[a-zA-Z_]\w*$').hasMatch(text);
 
+bool _bindingName(String text) => _name(text) && !_stubKeywords.contains(text);
+
 List<_StubToken> _unwrap(List<_StubToken> tokens) {
   if (tokens.isEmpty || !const {'(', '['}.contains(_firstToken(tokens).text)) {
     return tokens;
@@ -246,11 +248,7 @@ extension _StubStatements on _StubScanner {
     List<String> scope,
   ) {
     if (tokens.isEmpty) return null;
-    var body = tokens;
-    if (_firstToken(body).text == 'async') body = body.sublist(1);
-    if (body.isEmpty) {
-      _refuse(_firstToken(tokens).offset, 'incomplete async statement');
-    }
+    final body = _statementBody(tokens);
     final kind = _firstToken(body).text;
     if (kind == 'def' || kind == 'class') {
       return _declaration(body, scope, kind);
@@ -271,7 +269,7 @@ extension _StubStatements on _StubScanner {
     List<String> scope,
     String kind,
   ) {
-    if (body.length < 3 || !_name(_tokenAt(body, 1).text)) {
+    if (body.length < 3 || !_bindingName(_tokenAt(body, 1).text)) {
       _refuse(_firstToken(body).offset, 'incomplete declaration');
     }
     _bind(_tokenAt(body, 1), scope);
@@ -331,15 +329,15 @@ extension _StubStatements on _StubScanner {
       _import(tokens, scope, first);
       return;
     }
-    if (const {'pass', 'break', 'continue'}.contains(first)) return;
-    if (first == 'type' &&
-        tokens.length > 2 &&
-        _name(_tokenAt(tokens, 1).text) &&
-        _find(tokens, '=') > 2) {
-      _bind(_tokenAt(tokens, 1), scope);
+    if (tokens.length == 1 &&
+        const {'pass', 'break', 'continue'}.contains(first)) {
       return;
     }
-    if (const {'match', 'case', 'type', '_'}.contains(first)) {
+    if (first == 'type') {
+      _typeAlias(tokens, scope);
+      return;
+    }
+    if (const {'match', 'case', '_'}.contains(first)) {
       _refuse(_firstToken(tokens).offset, first);
     }
     if (_assignment(tokens, scope)) return;
@@ -349,15 +347,11 @@ extension _StubStatements on _StubScanner {
   void _import(List<_StubToken> tokens, List<String> scope, String first) {
     final start = first == 'import' ? 1 : _find(tokens, 'import') + 1;
     if (start == 0) _refuse(_firstToken(tokens).offset, 'incomplete import');
-    for (final item in _split(_unwrap(tokens.sublist(start)), ',')) {
-      if (item.isEmpty) continue;
-      if (item.any((token) => token.text == '*')) {
-        _refuse(_firstToken(item).offset, 'star import has unknown bindings');
-      }
-      final alias = _find(item, 'as');
-      final name = alias < 0 ? _firstToken(item) : _lastToken(item);
-      if (!_name(name.text)) _refuse(name.offset, 'unknown import binding');
-      _bind(name, scope);
+    for (final item in _split(
+      _importItems(tokens.sublist(start), first),
+      ',',
+    )) {
+      _importBinding(item, scope);
     }
   }
 
@@ -401,10 +395,7 @@ extension _StubStatements on _StubScanner {
   }
 
   void _checkExpression(List<_StubToken> tokens) {
-    if (tokens.length == 1 &&
-        const {'...', '<string>'}.contains(_firstToken(tokens).text)) {
-      return;
-    }
+    if (_stubLiteral(tokens)) return;
     _refuse(
       _firstToken(tokens).offset,
       'unsupported ${_firstToken(tokens).text} statement',
@@ -429,7 +420,7 @@ extension _StubStatements on _StubScanner {
       if (inner.isNotEmpty) _targets(inner, scope);
     } else if (_firstToken(tokens).text == '*') {
       _targets(tokens.sublist(1), scope);
-    } else if (tokens.length == 1 && _name(_firstToken(tokens).text)) {
+    } else if (tokens.length == 1 && _bindingName(_firstToken(tokens).text)) {
       _bind(_firstToken(tokens), scope);
     } else if (_lastToken(tokens).text == ']' ||
         (tokens.length > 2 &&
@@ -441,6 +432,87 @@ extension _StubStatements on _StubScanner {
     }
   }
 }
+
+extension _StubHeaders on _StubScanner {
+  List<_StubToken> _statementBody(List<_StubToken> tokens) {
+    if (_firstToken(tokens).text != 'async') return tokens;
+    final body = tokens.sublist(1);
+    if (body.isEmpty ||
+        !const {'def', 'for', 'with'}.contains(_firstToken(body).text)) {
+      _refuse(_firstToken(tokens).offset, 'unsupported async statement');
+    }
+    return body;
+  }
+
+  void _typeAlias(List<_StubToken> tokens, List<String> scope) {
+    final separator = _find(tokens, '=');
+    if (!_typeAliasValue(tokens, separator)) {
+      _refuse(_firstToken(tokens).offset, 'incomplete type alias');
+    }
+    final name = _tokenAt(tokens, 1);
+    if (!_bindingName(name.text) ||
+        !_typeAliasHeader(tokens.sublist(2, separator))) {
+      _refuse(name.offset, 'unsupported type alias target');
+    }
+    _bind(name, scope);
+  }
+
+  List<_StubToken> _importItems(List<_StubToken> tokens, String kind) {
+    if (kind == 'from') return _fromImportItems(tokens);
+    if (tokens.any((token) => const {'(', ')'}.contains(token.text))) {
+      _refuse(_firstToken(tokens).offset, 'parenthesized import');
+    }
+    return tokens;
+  }
+
+  List<_StubToken> _fromImportItems(List<_StubToken> tokens) {
+    if (tokens.isNotEmpty && _firstToken(tokens).text == '[') {
+      _refuse(_firstToken(tokens).offset, 'square bracket from import');
+    }
+    return _unwrap(tokens);
+  }
+
+  void _importBinding(List<_StubToken> item, List<String> scope) {
+    if (item.isEmpty) return;
+    if (item.any((token) => token.text == '*')) {
+      _refuse(_firstToken(item).offset, 'star import has unknown bindings');
+    }
+    final alias = _find(item, 'as');
+    final name = alias < 0 ? _firstToken(item) : _lastToken(item);
+    if (!_bindingName(name.text)) {
+      _refuse(name.offset, 'unknown import binding');
+    }
+    _bind(name, scope);
+  }
+}
+
+bool _typeAliasHeader(List<_StubToken> tokens) =>
+    tokens.isEmpty || _typeParameters(tokens);
+
+_StubToken? _prefixedLiteral(String prefix, int start) {
+  final lower = prefix.toLowerCase();
+  if (lower.contains(RegExp('[ft]'))) return null;
+
+  return (text: lower.contains('b') ? '<bytes>' : '<string>', offset: start);
+}
+
+bool _typeAliasValue(List<_StubToken> tokens, int separator) =>
+    separator >= 2 &&
+    separator < tokens.length - 1 &&
+    _split(tokens, '=').length == 2;
+
+bool _typeParameters(List<_StubToken> tokens) =>
+    tokens.length > 2 &&
+    _firstToken(tokens).text == '[' &&
+    _unwrap(tokens).length == tokens.length - 2;
+
+bool _stubLiteral(List<_StubToken> tokens) =>
+    _adjacentStrings(tokens) ||
+    (tokens.length == 1 && _firstToken(tokens).text == '...');
+
+bool _adjacentStrings(List<_StubToken> tokens) =>
+    const {'<string>', '<bytes>'}.contains(_firstToken(tokens).text) &&
+    tokens.every((token) => token.text == _firstToken(tokens).text);
 
 int _indent(String source, int offset) {
   var indent = 0;
@@ -483,6 +555,44 @@ int _bracketDelta(String text) =>
 
 bool _lambdaColon(int depth, String text, int lambdas) =>
     depth == 0 && text == ':' && lambdas > 0;
+
+const _stubKeywords = {
+  'False',
+  'None',
+  'True',
+  'and',
+  'as',
+  'assert',
+  'async',
+  'await',
+  'break',
+  'class',
+  'continue',
+  'def',
+  'del',
+  'elif',
+  'else',
+  'except',
+  'finally',
+  'for',
+  'from',
+  'global',
+  'if',
+  'import',
+  'in',
+  'is',
+  'lambda',
+  'nonlocal',
+  'not',
+  'or',
+  'pass',
+  'raise',
+  'return',
+  'try',
+  'while',
+  'with',
+  'yield',
+};
 
 const _stubOperators = {
   '(',
