@@ -306,10 +306,8 @@ Iterable<String> _eagerNames(Object? policy, Iterable<String> all) =>
 ExternalException _noAttribute(String owner, String name) =>
     ExternalException(.attributeError, "$owner has no attribute '$name'");
 
-/// Process-wide default class ids, never evicted, so a class keeps one
-/// identity across sessions (upstream's `type_id_cache`, keyed there by
-/// `module.qualname` and here by the [HostClass]).
-final Map<HostClass<Object>, String> _typeIds = Map.identity();
+/// Default ids stay stable across sessions without retaining the [HostClass].
+final Expando<String> _typeIds = Expando<String>('HostClass default ids');
 
 final Random _random = Random.secure();
 
@@ -368,7 +366,7 @@ final class ClassType<T extends Object> extends MontyValue {
     ExposurePolicies instancePolicies = const ExposurePolicies(),
     Object? Function(String name, Object? value)? convertValue,
     String? id,
-  }) : id = id == null ? _typeIds.putIfAbsent(value, _uuid4) : _checkedId(id),
+  }) : id = id == null ? (_typeIds[value] ??= _uuid4()) : _checkedId(id),
        _policies = _normalized(policies),
        _init = init,
        _instancePolicies = _normalized(instancePolicies),
