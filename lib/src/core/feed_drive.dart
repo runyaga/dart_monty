@@ -356,7 +356,7 @@ MontyComplete _completion(ProtoSession proto, pb.Complete complete) {
 /// Its arguments arena and roots are checked now, as upstream's
 /// `into_call_args` checks them when the frame arrives: one it rejects is a
 /// protocol violation, which ends the session ([lease] is killed). Their
-/// values are built on each read.
+/// values share one reader and are built on the first argument read.
 FunctionSnapshot _callSnapshot(
   SnapshotDriver driver,
   String script,
@@ -364,8 +364,9 @@ FunctionSnapshot _callSnapshot(
   WorkerLease lease,
   HostObjectLookup hosts,
 ) {
+  final ArenaReader reader;
   try {
-    checkCallArgs(call, hosts);
+    reader = checkCallArgs(call, hosts);
   } on MontyCrashedError {
     lease.kill(reason: 'discarded', outcome: 'error');
     rethrow;
@@ -381,8 +382,8 @@ FunctionSnapshot _callSnapshot(
       isOsFunction: false,
       allowEagerAwait: call.allowEagerAwait,
       objectId: call.hasObjectId() ? uuidString(call.objectId.data) : null,
-      arguments: () => callArgs(call, hosts: hosts),
-      keywords: () => callKwargs(call, hosts: hosts),
+      arguments: () => callArgs(call, reader),
+      keywords: () => callKwargs(call, reader),
     ),
   );
 }

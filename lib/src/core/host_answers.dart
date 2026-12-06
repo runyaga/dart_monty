@@ -1192,12 +1192,10 @@ Future<pb.ParentRequest> _functionCall(
   // this driver cannot carry fails the call in Python, and the worker,
   // suspended on it, still gets its answer.
   FutureOr<Object?> invoke() {
-    final args = [for (final a in call.args) reader[a]];
-
     return callHostFunctionForDispatch(
       entry,
-      args,
-      _kwargs(reader, call.kwargs),
+      callArgs(call, reader),
+      callKwargs(call, reader),
     );
   }
 
@@ -1642,8 +1640,8 @@ Future<pb.ParentRequest> _methodCall(
     checkHostMethodName(call.functionName);
     final id = uuidString(call.objectId.data);
     final name = call.functionName;
-    final args = [for (final a in call.args) reader[a]];
-    final kwargs = _kwargs(reader, call.kwargs);
+    final args = callArgs(call, reader);
+    final kwargs = callKwargs(call, reader);
     result = _invoke4(host, objects.callMethod, id, name, args, kwargs);
   } on Object catch (error) {
     return _failed(call.callId, error);
@@ -1842,22 +1840,16 @@ Map<String, MontyValue> _kwargs(ArenaReader reader, List<pb.NodePair> pairs) {
   return kwargs;
 }
 
-/// [call]'s keyword arguments, in order, host objects resolved through
-/// [hosts].
+/// Reads [call]'s keyword arguments through the shared [reader].
 Map<String, MontyValue> callKwargs(
-  pb.FunctionCall call, {
-  required HostObjectLookup hosts,
-}) => _kwargs(ArenaReader(call.values, hosts: hosts), call.kwargs);
+  pb.FunctionCall call,
+  ArenaReader reader,
+) => _kwargs(reader, call.kwargs);
 
-/// [call]'s positional arguments, host objects resolved through [hosts].
-List<MontyValue> callArgs(
-  pb.FunctionCall call, {
-  required HostObjectLookup hosts,
-}) {
-  final reader = ArenaReader(call.values, hosts: hosts);
-
-  return [for (final a in call.args) reader[a]];
-}
+/// Reads [call]'s positional arguments through the shared [reader].
+List<MontyValue> callArgs(pb.FunctionCall call, ArenaReader reader) => [
+  for (final a in call.args) reader[a],
+];
 
 Future<pb.ParentRequest> _osValue(
   int callId,
