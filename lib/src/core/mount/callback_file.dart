@@ -6,6 +6,7 @@ import 'package:dart_monty/src/protocol/python_rules.dart';
 ///
 /// Both callbacks receive the normalized construction path after a rename.
 /// They execute with host privileges.
+/// Callback failures follow the [host exception text rule](https://github.com/runyaga/dart_monty/blob/main/docs/concepts/security.md#host-exception-text).
 final class CallbackFile implements AbstractFile {
   /// Creates a callback file with mutable permissions.
   CallbackFile(this.path, this.read, this.write, {this.permissions = 0x1A4})

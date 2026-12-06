@@ -73,3 +73,32 @@ routing and lifetime.
 
 The worker cdylib also contains the mount service. In the process worker,
 its allocator is separate from the interpreter's process.
+
+## Host exception text
+
+An ordinary Dart error thrown by a host callback reaches Python as `Exception`
+with the error's `toString()` as its message, matching the pydantic-monty 1.6.0
+Python host. Python code can catch the exception and read this text, including
+any host paths, credentials or other details in it. If `toString()` throws,
+the exception has no message. `ExternalException` selects a Python exception
+type and message instead. See [exception mappings](../api/errors.md#externalexception)
+for protocol refusals and other special cases.
+
+A callback callable by untrusted Python code should catch host errors and
+throw an `ExternalException` with a sanitised message. The application chooses
+that message. The library supplies no sanitising policy.
+
+This boundary covers host functions, host return-value conversion, callable
+resolution through `externalLookup`, host object methods and lazy attributes,
+custom `OsHandler` implementations, `CallbackFile` callbacks, custom
+`AbstractFile` implementations, and `ExternalModule` lookups and factories.
+Plain values from `externalLookup` have a separate
+[conversion failure contract](../api/errors.md#externalexception) that
+propagates failures to Dart and finishes the session.
+
+Errors that Python filesystem operations raise through `MountDir`,
+`MountDir.fromSource` and the built-in `OSAccess` tree name only virtual paths.
+Errors from constructing a mount reach Dart, not Python, and can name the host
+path. Custom handlers and file callbacks
+run application code with host privileges and follow the host exception text
+rule above.

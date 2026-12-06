@@ -176,8 +176,7 @@ decline, and return futures only for accepted calls
 
 For `os.getenv`, an absent key must return `args[1]`, including `MontyNone()`
 when the call omits the default. The worker does not apply the default afterward.
-Other Dart throws become Python `Exception`
-([`lib/src/core/host_answers.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/lib/src/core/host_answers.dart)).
+Other Dart throws follow the [host exception text rule](../concepts/security.md#host-exception-text).
 
 ## Open files and routing
 
@@ -252,6 +251,9 @@ policy. Core enforces per-feed mount budgets and overlay lifetime
 application-backed file contents. Its callbacks run host code with host
 permissions. Review the [security contract](https://github.com/runyaga/dart_monty/blob/v0.150.0/lib/unsafe_callback_file.dart)
 before exposing that capability.
+
+Custom OS handlers, `CallbackFile` callbacks and custom `AbstractFile`
+implementations follow the [host exception text rule](../concepts/security.md#host-exception-text).
 
 ## Host directory mounts
 

@@ -9,6 +9,9 @@ Python imports. Register modules with `externalModules` on `withSession` or
 `ExternalModule` return type, either synchronous or asynchronous. Both forms
 use the same live map and factory cache.
 
+Module lookups, factories and host functions follow the
+[host exception text rule](../concepts/security.md#host-exception-text).
+
 See [Run Python from Dart](../getting-started/dart.md) for pool and session
 setup and [Configure execution](../api/pools.md) for session options.
 `withPool` and `withSession` await their callbacks and return their results.

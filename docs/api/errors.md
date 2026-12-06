@@ -138,8 +138,8 @@ Other pages link here.
   that Python exception at the call. `str()` of it is the message, and Python
   can catch it by type. If it escapes, the feed raises `MontySyntaxError` in
   Dart for `SyntaxError` and `MontyRuntimeError` for every other type.
-- Any other Dart throw raises Python `Exception` with its text. Python
-  refusals keep their Python type, a future that declines an OS call raises
+- Host callback failures follow the [host exception text rule](../concepts/security.md#host-exception-text).
+- Python refusals keep their Python type, a future that declines an OS call raises
   `TypeError`, and `TransportFeatureNotYetSupportedException` raises
   `NotImplementedError`.
 - `json.JSONDecodeError` and `tomllib.TOMLDecodeError` are the only types
