@@ -90,17 +90,36 @@ bomb = [0] * 500000
 len(bomb)
 '''
       : _piShardScript;
-  final result = await pool.withSession(
-    limits: limits,
-    (session) => runFeedWithPrints(
-      session,
-      code,
-      inputs: {
-        'seed': MontyInt((slot + 1) * 10007),
-        'samples': MontyInt(samples),
-      },
-    ),
-  );
+  final Map<String, Object?> result;
+  final stopwatch = Stopwatch()..start();
+  try {
+    result = await pool.withSession(
+      limits: limits,
+      (session) => runFeedWithPrints(
+        session,
+        code,
+        inputs: {
+          'seed': MontyInt((slot + 1) * 10007),
+          'samples': MontyInt(samples),
+        },
+      ),
+    );
+  } on Exception catch (error) {
+    stopwatch.stop();
+
+    return {
+      'slot': slot + 1,
+      'poisoned': poison,
+      ...demoFailure(
+        error,
+        error is MontyError
+            ? error.exception.excType
+            : error.runtimeType.toString(),
+        const [],
+        stopwatch,
+      ),
+    };
+  }
 
   // `poisoned` is the requested workload. A slot is a submitted job, not a
   // persistent worker. `seed` and `samples` bind Python names for normal

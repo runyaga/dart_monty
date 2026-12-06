@@ -29,15 +29,17 @@ void main() {
       throw StateError('missing seeded file: notes/readme.txt');
     }
     print('readme: ${utf8.decode(readmeBytes)}');
-    _check(tree.files.containsKey('notes/readme.txt'), 'seeded file');
-    _check(tree.directories.contains('notes'), 'implicit parent');
-    _check(tree.directories.contains('scratch'), 'empty directory');
+    if (!tree.files.containsKey('notes/readme.txt')) {
+      throw StateError('unexpected result: seeded file');
+    }
+    if (!tree.directories.contains('notes')) {
+      throw StateError('unexpected result: implicit parent');
+    }
+    if (!tree.directories.contains('scratch')) {
+      throw StateError('unexpected result: empty directory');
+    }
   } finally {
     // Closing prevents later tree() calls. Returned snapshots stay usable.
     source.close();
   }
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

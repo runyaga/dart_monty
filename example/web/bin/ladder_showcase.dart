@@ -128,20 +128,20 @@ final class _FixtureLoadException implements Exception {
 }
 
 /// Fetches [url]. The browser reports a failed fetch as a foreign object, so
-/// this converts any failure into a [_FixtureLoadException].
+/// this wraps failures other than Dart [Error]s in a [_FixtureLoadException].
 Future<String> _fetchText(String url) async {
   try {
     final response = await _jsFetch(url.toJS).toDart;
 
     return (await response.text().toDart).toDart;
   } on Object catch (error) {
+    if (error is Error) rethrow;
     throw _FixtureLoadException('$error');
   }
 }
 
-/// The result of one fixture. `skip` is reported by the tier loop and has no
-/// value here.
-enum _FixtureStatus { pass, warn, fail, xfail, xpass }
+/// The result of one fixture.
+enum _FixtureStatus { pass, warn, fail, xfail, xpass, skip }
 
 typedef _FixtureResult = ({_FixtureStatus status, String detail});
 
@@ -266,12 +266,16 @@ bool _valuesMatch(Object? actual, Object? expected) =>
 /// FILE name (e.g. `tier_07_advanced.json`) so the key matches
 /// known_failures.txt (`tier_file:test_name`). `ok` is false only for hard
 /// failures. A warn, xfail, xpass or skip counts as passing for the gate.
-void _emitLadderResult(String tierFile, String name, String status) {
+void _emitLadderResult(
+  String tierFile,
+  String name,
+  _FixtureStatus status,
+) {
   final tier = tierFile.split('/').last;
   final payload = jsonEncode({
     'tier': tier,
     'name': name,
-    'ok': status != 'fail',
+    'ok': status != _FixtureStatus.fail,
   });
   // print() is the headless gate's transport (dart2js -> console.log).
   // ignore: avoid_print
@@ -333,19 +337,22 @@ Future<void> _runLadder(_LadderRunner runner) async {
           fixture.id.toJS,
           fixture.name.toJS,
           fixture.code.toJS,
-          'skip'.toJS,
+          _FixtureStatus.skip.name.toJS,
           (fixture.nativeOnly
                   ? 'Skipped (native only)'
                   : 'Skipped (unsupported Python form: del/globals)')
               .toJS,
         );
-        _emitLadderResult(file, fixture.name, 'skip');
+        _emitLadderResult(file, fixture.name, _FixtureStatus.skip);
         continue;
       }
 
       final (:status, :detail) = await runner.runFixture(fixture);
 
       switch (status) {
+        case _FixtureStatus.skip:
+          totalSkipped++;
+          totalPassed++;
         case _FixtureStatus.pass:
           totalPassed++;
         case _FixtureStatus.warn:
@@ -367,7 +374,7 @@ Future<void> _runLadder(_LadderRunner runner) async {
         status.name.toJS,
         detail.toJS,
       );
-      _emitLadderResult(file, fixture.name, status.name);
+      _emitLadderResult(file, fixture.name, status);
     }
   }
 
@@ -396,10 +403,10 @@ void _reportTierLoadError(int tier, String file, Exception error) {
     0.toJS,
     'Tier load error'.toJS,
     ''.toJS,
-    'fail'.toJS,
+    _FixtureStatus.fail.name.toJS,
     'Failed to load $file: $error'.toJS,
   );
-  _emitLadderResult(file, 'Tier load error', 'fail');
+  _emitLadderResult(file, 'Tier load error', _FixtureStatus.fail);
 }
 
 /// Runs each executed fixture on the shared pool, on a fresh session.
@@ -416,7 +423,10 @@ final class _LadderRunner {
           status: _FixtureStatus.xfail,
           detail: 'xfail: $reason',
         ),
-        _ => (
+        _FixtureStatus.pass ||
+        _FixtureStatus.xfail ||
+        _FixtureStatus.xpass ||
+        _FixtureStatus.skip => (
           status: _FixtureStatus.xpass,
           detail: 'xpass: expected failure did not occur',
         ),

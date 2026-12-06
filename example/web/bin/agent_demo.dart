@@ -196,7 +196,7 @@ final class _AgentController {
       keep = next is FunctionSnapshot;
 
       return response;
-    } on Object catch (error) {
+    } on Exception catch (error) {
       _pendingCall = null;
       return _errorResponse(error);
     } finally {
@@ -241,12 +241,17 @@ final class _AgentController {
     await _closeSession();
     _prints.clear();
 
-    return _runOnNewSession(
-      (session) => session.loadSnapshot(
-        bytes,
-        printCallback: (_, text) => _prints.add(text),
-      ),
-    );
+    try {
+      return await _runOnNewSession(
+        (session) => session.loadSnapshot(
+          bytes,
+          printCallback: (_, text) => _prints.add(text),
+        ),
+      );
+      // Library defect: no dump-kind reader, wrong-kind loads throw StateError.
+    } on Object catch (error) {
+      return {'ok': false, 'error': formatDemoError(error)};
+    }
   }
 }
 
@@ -254,7 +259,7 @@ PythonException _actionException(String name) {
   for (final value in PythonException.values) {
     if (value.name == name) return value;
   }
-  throw StateError('unknown action exception type: $name');
+  throw FormatException('unknown action exception type: $name');
 }
 
 // Tab 2: HostClass policies, nested ExternalModule and .pyi type checking.
@@ -301,16 +306,6 @@ HostClass<_Wallet> _buildWalletClass(
   construct: (args, kw) => _constructWallet(args, kw, wireLog),
 );
 
-/// Keyword arguments are not part of the declared interface.
-void _rejectKeywords(String name, Map<String, MontyValue> kwargs) {
-  if (kwargs.isNotEmpty) {
-    throw ExternalException(
-      PythonException.typeError,
-      '$name() takes no keyword arguments',
-    );
-  }
-}
-
 MontyInt _mutateWallet(
   _Wallet wallet,
   List<MontyValue> args,
@@ -319,8 +314,7 @@ MontyInt _mutateWallet(
   List<Map<String, Object?>> wireLog,
 ) {
   final op = sign > 0 ? 'deposit' : 'withdraw';
-  _rejectKeywords(op, kwargs);
-  if (args case [MontyInt(value: final delta)]) {
+  if (args case [MontyInt(value: final delta)] when kwargs.isEmpty) {
     if (delta <= 0) {
       throw ExternalException(
         PythonException.valueError,
@@ -336,7 +330,10 @@ MontyInt _mutateWallet(
 
     return MontyInt(wallet.balance);
   }
-  throw ExternalException(PythonException.typeError, '$op(amount: int)');
+  throw ExternalException(
+    PythonException.typeError,
+    kwargs.isNotEmpty ? '$op() takes no keyword arguments' : '$op(amount: int)',
+  );
 }
 
 _Wallet _constructWallet(
@@ -344,11 +341,10 @@ _Wallet _constructWallet(
   Map<String, MontyValue> kwargs,
   List<Map<String, Object?>> wireLog,
 ) {
-  _rejectKeywords('Wallet', kwargs);
   if (args case [
     MontyString(value: final owner),
     MontyInt(value: final balance),
-  ]) {
+  ] when kwargs.isEmpty) {
     wireLog.add({
       'dir': 'Py -> Dart',
       'target': 'Wallet($owner, $balance)',
@@ -357,9 +353,11 @@ _Wallet _constructWallet(
 
     return _Wallet(owner, balance);
   }
-  throw const ExternalException(
+  throw ExternalException(
     PythonException.typeError,
-    'Wallet(owner: str, balance: int)',
+    kwargs.isNotEmpty
+        ? 'Wallet() takes no keyword arguments'
+        : 'Wallet(owner: str, balance: int)',
   );
 }
 
@@ -368,11 +366,10 @@ ExternalModule _buildBillingModule(
 ) => ExternalModule(
   {
     'apply_discount': ExternalFunction('apply_discount', (args, kw) {
-      _rejectKeywords('apply_discount', kw);
       if (args case [
         MontyInt(value: final amount),
         MontyInt(value: final pct),
-      ]) {
+      ] when kw.isEmpty) {
         final discounted = (amount * (100 - pct)) ~/ 100;
         wireLog.add({
           'dir': 'Py -> Dart',
@@ -382,9 +379,11 @@ ExternalModule _buildBillingModule(
 
         return MontyInt(discounted);
       }
-      throw const ExternalException(
+      throw ExternalException(
         PythonException.typeError,
-        'apply_discount(amount: int, pct: int)',
+        kw.isNotEmpty
+            ? 'apply_discount() takes no keyword arguments'
+            : 'apply_discount(amount: int, pct: int)',
       );
     }),
     // Nested module for the preset's `import billing.rates`. It supplies

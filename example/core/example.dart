@@ -37,7 +37,9 @@ Future<void> main(List<String> args) async {
       // checks below compare the wrapped values with expected ones.
       final pow = await session.feedRun('2 ** 10');
       print('2**10 = ${pow.dartValue}');
-      _check(pow == const MontyInt(1024), '2 ** 10');
+      if (pow != const MontyInt(1024)) {
+        throw StateError('unexpected result: 2 ** 10');
+      }
 
       // ── 2. Inputs: chain programs ─────────────────────────────────────────
       // A value from one run becomes a Python variable in the next. inputs
@@ -50,7 +52,9 @@ Future<void> main(List<String> args) async {
         inputs: {'squares': squares},
       );
       print('sum of squares 0-9 = ${total.dartValue}');
-      _check(total == const MontyInt(285), 'sum(squares)');
+      if (total != const MontyInt(285)) {
+        throw StateError('unexpected result: sum(squares)');
+      }
 
       // ── 3. Externals ──────────────────────────────────────────────────────
       // Calling an undefined Python name directly suspends execution. feedRun
@@ -78,7 +82,9 @@ Future<void> main(List<String> args) async {
         },
       );
       print(shout.dartValue);
-      _check(shout == const MontyString('HELLO'), 'shout');
+      if (shout != const MontyString('HELLO')) {
+        throw StateError('unexpected result: shout');
+      }
 
       final fetched = await session.feedRun(
         'fetch(1) + fetch(2)',
@@ -99,7 +105,9 @@ Future<void> main(List<String> args) async {
         },
       );
       print('fetch(1) + fetch(2) = ${fetched.dartValue}');
-      _check(fetched == const MontyInt(30), 'fetch');
+      if (fetched != const MontyInt(30)) {
+        throw StateError('unexpected result: fetch');
+      }
 
       // ── 4. State persists across feeds ────────────────────────────────────
       // These definition and assignment feeds return MontyNone, which is
@@ -110,7 +118,9 @@ Future<void> main(List<String> args) async {
       await session.feedRun('result = fib(10)');
       final fib = await session.feedRun('result');
       print('fib(10) = ${fib.dartValue}');
-      _check(fib == const MontyInt(55), 'fib(10)');
+      if (fib != const MontyInt(55)) {
+        throw StateError('unexpected result: fib(10)');
+      }
 
       // ── 5. VFS: sandboxed in-memory filesystem ────────────────────────────
       // Writes update the MemoryFile instances passed in, so Dart reads
@@ -140,14 +150,9 @@ Path("/data/output.txt").write_text(text.upper())
         BytesFileContent() => throw StateError('expected text file content'),
       };
       print(outputText);
-      _check(
-        outputText == 'HELLO FROM DART',
-        'VFS write',
-      );
+      if (outputText != 'HELLO FROM DART') {
+        throw StateError('unexpected result: VFS write');
+      }
     }),
   );
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

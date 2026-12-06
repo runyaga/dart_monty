@@ -138,17 +138,16 @@ Future<Map<String, Object?>> runFeedWithPrints(
   } on MontyError catch (error) {
     stopwatch.stop();
 
-    return _failure(error, error.exception.excType, prints, stopwatch);
-  } on Object catch (error) {
-    // A caught failure, including library ArgumentError and StateError,
-    // reaches the page as data when its error text formats.
+    return demoFailure(error, error.exception.excType, prints, stopwatch);
+  } on Exception catch (error) {
     stopwatch.stop();
 
-    return _failure(error, error.runtimeType.toString(), prints, stopwatch);
+    return demoFailure(error, error.runtimeType.toString(), prints, stopwatch);
   }
 }
 
-Map<String, Object?> _failure(
+/// The result map for a failed demo run, with the keys of a successful one.
+Map<String, Object?> demoFailure(
   Object error,
   String errorType,
   List<String> prints,
@@ -168,9 +167,7 @@ Future<JSString> _encodeResult(
     final payload = await action();
 
     return jsonEncode(payload, toEncodable: (value) => '$value').toJS;
-  } on Object catch (error) {
-    // A caught failure reaches the JS caller as a JSON response when its
-    // error text formats and encodes.
+  } on Exception catch (error) {
     return jsonEncode({'ok': false, 'error': formatDemoError(error)}).toJS;
   }
 }

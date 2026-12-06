@@ -129,7 +129,12 @@ final class _SnapshotsController {
       return {'ok': false, 'error': 'Invalid snapshot bytes: $error'};
     }
 
-    return _restoreBytes(bytes);
+    try {
+      return await _restoreBytes(bytes);
+      // Library defect: no dump-kind reader, wrong-kind loads throw StateError.
+    } on Object catch (error) {
+      return {'ok': false, 'error': formatDemoError(error)};
+    }
   }
 
   /// Recreates the pool and an empty active session. Saved checkpoint bytes
@@ -163,14 +168,20 @@ final class _SnapshotsController {
       return {'ok': false, 'error': 'Select a checkpoint first'};
     }
 
-    Future<Map<String, Object?>> runBranch(String code) => _pool.withSession(
-      limits: _demoLimits,
-      (branch) async {
-        await branch.loadSession(bytes);
+    Future<Map<String, Object?>> runBranch(String code) async {
+      try {
+        return await _pool.withSession(
+          limits: _demoLimits,
+          (branch) async {
+            await branch.loadSession(bytes);
 
-        return runFeedWithPrints(branch, code);
-      },
-    );
+            return runFeedWithPrints(branch, code);
+          },
+        );
+      } on Exception catch (error) {
+        return {'ok': false, 'error': formatDemoError(error)};
+      }
+    }
 
     final (branchA, branchB) = await (runBranch(codeA), runBranch(codeB)).wait;
 

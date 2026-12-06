@@ -100,7 +100,9 @@ Future<void> main() async {
         },
       );
       print('user.name = $name');
-      _check(name == const MontyString('Alice'), 'user.name');
+      if (name != const MontyString('Alice')) {
+        throw StateError('unexpected result: user.name');
+      }
 
       // dataclasses is supplied by the interpreter. type is a Python builtin.
       final shape = await session.feedRun(
@@ -122,10 +124,9 @@ import dataclasses
           (typeName, isDataclass, currentAge),
         _ => throw StateError('expected [str, bool, int], got $shape'),
       };
-      _check(
-        typeName == 'User' && isDataclass && currentAge == 30,
-        'dataclass shape',
-      );
+      if (!(typeName == 'User' && isDataclass && currentAge == 30)) {
+        throw StateError('unexpected result: dataclass shape');
+      }
 
       // ── Python calls back into Dart ─────────────────────────────────────
       print('\n── calling a Dart method from Python ──');
@@ -144,8 +145,12 @@ import dataclasses
           (returned, current),
         _ => throw StateError('expected (int, int), got $age'),
       };
-      _check(returnedAge == 31 && updatedAge == 31, 'birthday ran in Dart');
-      _check(alice.age == 31, 'the wrapped object changed');
+      if (!(returnedAge == 31 && updatedAge == 31)) {
+        throw StateError('unexpected result: birthday ran in Dart');
+      }
+      if (alice.age != 31) {
+        throw StateError('unexpected result: the wrapped object changed');
+      }
 
       // ── The class itself: constructing from the sandbox ─────────────────
       print('\n── constructing a Dart class from Python ──');
@@ -156,7 +161,9 @@ import dataclasses
         },
       );
       print('User("Bob", 7).name = $made');
-      _check(made == const MontyString('Bob'), 'constructed in Dart');
+      if (made != const MontyString('Bob')) {
+        throw StateError('unexpected result: constructed in Dart');
+      }
 
       // ── Identity survives the round trip ────────────────────────────────
       print('\n── round trip ──');
@@ -169,14 +176,14 @@ import dataclasses
       // This prints ClassInstance(User, id: <wrapper ID>), and the ID varies.
       // back.dartValue is the original alice object.
       print('user came back as $back');
-      _check(identical(back, instance), 'the same wrapper returns');
-      _check(identical(back.dartValue, alice), 'it wraps the same Dart object');
+      if (!identical(back, instance)) {
+        throw StateError('unexpected result: the same wrapper returns');
+      }
+      if (!identical(back.dartValue, alice)) {
+        throw StateError('unexpected result: it wraps the same Dart object');
+      }
     }),
   );
 
   print('\nDEMO OK host_dataclasses');
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }
