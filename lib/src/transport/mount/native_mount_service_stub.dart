@@ -9,6 +9,7 @@ NativeMountService platformNativeMountService() =>
     const _NativeMountServiceStub();
 
 /// The browser's mount service, which refuses every operation.
+// Divergence: C-1: A native host directory stays unavailable in the browser, where a source mount serves the sandbox instead (upstream crates/monty-fs/src/mount_table.rs:279 at 1.5.0)
 final class _NativeMountServiceStub implements NativeMountService {
   /// Creates the service without touching the host.
   const _NativeMountServiceStub();
@@ -20,17 +21,14 @@ final class _NativeMountServiceStub implements NativeMountService {
     required String mode,
     required int? writeBytesLimit,
     required int memoryUsageLimit,
-  }) => _unsupported();
+  }) => throw _browserMountUnavailable();
 
   @override
-  NativeMountTable beginFeed(List<NativeMountRoot> roots) => _unsupported();
+  NativeMountTable beginFeed(List<NativeMountRoot> roots) =>
+      throw _browserMountUnavailable();
 
   @override
-  String get lookupRoute => _unsupported();
-
-  // Refuses before inspecting any host input.
-  // Divergence: C-1: A native host directory stays unavailable in the browser, where a source mount serves the sandbox instead (upstream crates/monty-fs/src/mount_table.rs:279 at 1.5.0)
-  Never _unsupported() => throw _browserMountUnavailable();
+  String get lookupRoute => throw _browserMountUnavailable();
 }
 
 NativeMountUnavailableException _browserMountUnavailable() =>

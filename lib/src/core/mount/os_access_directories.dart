@@ -42,7 +42,9 @@ final class _OsAccessDirectories {
     if (parent is! _Directory) throw StateError('Expected parent directory');
     final dest = tree.lookup(target);
     final targetParent = tree.parent(target);
-    if (targetParent is! _Directory) _missingRenameTarget(path, target);
+    if (targetParent is! _Directory) {
+      throw _fsError(.fileNotFoundError, path, target);
+    }
     _checkRenameTarget(source, dest, path, target);
     _remove(parent, fileName(path));
     targetParent.children[fileName(target)] = source;
@@ -52,9 +54,6 @@ final class _OsAccessDirectories {
     return const MontyNone();
   }
 }
-
-Never _missingRenameTarget(String path, String target) =>
-    throw _fsError(.fileNotFoundError, path, target);
 
 void _removeEmptyDirectory(_OsAccessTree tree, String path) {
   final dir = tree.directory(path);

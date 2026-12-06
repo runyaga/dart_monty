@@ -290,7 +290,9 @@ MontyFileHandle _resolveOpenCall(
   String mode,
 ) {
   final parsed = parseFileMode(mode);
-  final canonical = parsed.canonical ?? _invalidFileMode(parsed.error, mode);
+  final canonical =
+      parsed.canonical ??
+      (throw ExternalException(.valueError, parsed.error ?? mode));
   final handle = MontyFileHandle(path, canonical);
   final entry = tree.lookup(path);
   if (canonical.startsWith('r')) {
@@ -307,9 +309,6 @@ MontyFileHandle _resolveOpenCall(
 FileContent _emptyFileContent(String mode) => mode.contains('b')
     ? BytesFileContent(Uint8List(0))
     : const TextFileContent('');
-
-Never _invalidFileMode(String? error, String mode) =>
-    throw ExternalException(.valueError, error ?? mode);
 
 const _fileHandlePathError = ExternalException(
   .typeError,

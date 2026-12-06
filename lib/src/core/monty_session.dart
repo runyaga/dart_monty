@@ -292,7 +292,7 @@ final class _LeasedSession implements MontySession {
         // Woken by a close, or by the running feed suspending: this call
         // cannot run, and the next waiter learns the same.
         _handOff();
-        _refused(finished: _hold.isFinished, pending: pending);
+        throw _hold.isFinished ? _finishedError() : pending();
       }
     }
     // The call's own outcome: the body's, unless a close while a host
@@ -456,13 +456,6 @@ HostAnswers _checkMountedHost(
     rethrow;
   }
 }
-
-/// Throws what a call refused its turn learns: the session is finished,
-/// or a suspension waits ([pending] words it).
-Never _refused({
-  required bool finished,
-  required StateError Function() pending,
-}) => throw finished ? _finishedError() : pending();
 
 StateError _pendingInstallError() => StateError(
   'install_dependencies called while a suspension is awaiting an answer',

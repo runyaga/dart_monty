@@ -10,11 +10,11 @@ final class SuccessfulValueCache<T> {
       _value = loaded;
       _resolved = true;
     }
-    return _value as T;
+    return _value;
   }
 
   final T Function() _loader;
 
-  T? _value;
+  late T _value;
   bool _resolved = false;
 }

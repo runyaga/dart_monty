@@ -36,30 +36,29 @@ final class WorkerManifest {
       throw const WorkerManifestError._('targets must be a map.');
     }
     final targets = <String, WorkerTarget>{};
-    for (final entry in rawTargets.entries) {
-      if (entry.key is! String) {
+    for (final MapEntry(:key, :value) in rawTargets.entries) {
+      if (key is! String) {
         throw const WorkerManifestError._('targets keys must be strings.');
       }
-      final targetKey = entry.key as String;
-      if (!_supportedTargets.contains(targetKey)) {
-        throw WorkerManifestError._('targets.$targetKey is unsupported.');
+      if (!_supportedTargets.contains(key)) {
+        throw WorkerManifestError._('targets.$key is unsupported.');
       }
-      final target = _stringMap(entry.value, 'targets.$targetKey');
+      final target = _stringMap(value, 'targets.$key');
       final worker = target['worker'];
       if (worker is! Map) {
-        throw WorkerManifestError._('targets.$targetKey.worker must be a map.');
+        throw WorkerManifestError._('targets.$key.worker must be a map.');
       }
       final library = target['library'];
       if (target.containsKey('library') && library is! Map) {
         throw WorkerManifestError._(
-          'targets.$targetKey.library must be a map.',
+          'targets.$key.library must be a map.',
         );
       }
-      targets[targetKey] = WorkerTarget(
-        worker: _artifact(worker, 'targets.$targetKey.worker'),
+      targets[key] = WorkerTarget(
+        worker: _artifact(worker, 'targets.$key.worker'),
         library: !target.containsKey('library')
             ? null
-            : _artifact(library, 'targets.$targetKey.library'),
+            : _artifact(library, 'targets.$key.library'),
       );
     }
 
@@ -309,11 +308,11 @@ Map<String, Object?> _stringMap(Object? value, String key) {
     throw WorkerManifestError._('$key must be a map.');
   }
   final mapped = <String, Object?>{};
-  for (final entry in value.entries) {
-    if (entry.key is! String) {
+  for (final MapEntry(key: mapKey, value: field) in value.entries) {
+    if (mapKey is! String) {
       throw WorkerManifestError._('$key keys must be strings.');
     }
-    mapped[entry.key as String] = entry.value;
+    mapped[mapKey] = field;
   }
 
   return mapped;
