@@ -90,6 +90,7 @@ final class FrozenHostBindings {
       stubModules.add('__main__');
     }
     final selected = callablePaths.values;
+    namespace._checkHints(callablePaths);
     final conversion = HostValueConversion(
       acceptsCallable: (reference, shape) => selected.any(
         (function) =>
@@ -100,42 +101,6 @@ final class FrozenHostBindings {
     final values = _prepareDefaults(callablePaths, conversion);
     _prepareFunctions(callablePaths, conversion, values);
     _modules.addAll(namespace.freeze(_functions, conversion));
-  }
-
-  void _prepareFunctions(
-    Map<String, ExternalFunction> callablePaths,
-    HostValueConversion conversion,
-    Map<HostParameter<Object?>, Object?> values,
-  ) {
-    final createBinder = createHostArgumentBinderFactory(values: values);
-    for (final entry in callablePaths.entries) {
-      final function = entry.value;
-      final executable = HostExecutable.of(function);
-      _shapes[entry.key] = executable.shape;
-      final binder = createBinder(
-        function.name,
-        executable.shape.parameters,
-      );
-      _functions[entry.key] = ExternalFunction(entry.key, (
-        args,
-        kwargs,
-      ) {
-        final bound = binder(args, kwargs);
-        final arguments = [
-          for (final parameter in executable.shape.parameters)
-            _boundArgument(parameter, bound, conversion),
-        ];
-        final result = executable.invoke(
-          _Invocation('${++_invocations}'),
-          arguments,
-        );
-        return conversion.encode(
-          executable.shape.result,
-          result,
-          path: entry.key,
-        );
-      }, docstring: function.docstring);
-    }
   }
 
   /// Renders the global declaration projection sent with Configure.
@@ -172,6 +137,12 @@ final class FrozenHostBindings {
   final stubModules = <String>{};
 
   final _shapes = <String, HostCallableShape>{};
+
+  static final _declarations = Expando<HostCallableShape>();
+
+  /// Finds the callable shape shared by dispatch, stubs and hints.
+  static HostCallableShape? declarationOf(Object? value) =>
+      value is ExternalFunction ? _declarations[value] : null;
 
   final _modules = <String, ExternalModule>{};
 
@@ -419,4 +390,68 @@ final class _HostStubCollision extends HostStubCollision {
 
   @override
   String toString() => 'HostStubCollision: $path: $reason';
+}
+
+extension on FrozenHostBindings {
+  void _prepareFunctions(
+    Map<String, ExternalFunction> callablePaths,
+    HostValueConversion conversion,
+    Map<HostParameter<Object?>, Object?> values,
+  ) {
+    final createBinder = createHostArgumentBinderFactory(values: values);
+    for (final entry in callablePaths.entries) {
+      final function = entry.value;
+      final executable = HostExecutable.of(function);
+      _shapes[entry.key] = executable.shape;
+      final binder = createBinder(function.name, executable.shape.parameters);
+      _functions[entry.key] = ExternalFunction(entry.key, (args, kwargs) {
+        final bound = binder(args, kwargs);
+        final arguments = [
+          for (final parameter in executable.shape.parameters)
+            _boundArgument(parameter, bound, conversion),
+        ];
+        final result = executable.invoke(
+          _Invocation('${++_invocations}'),
+          arguments,
+        );
+        return conversion.encode(
+          executable.shape.result,
+          result,
+          path: entry.key,
+        );
+      }, docstring: function.docstring);
+      FrozenHostBindings._declarations[_functions[entry.key] ??
+              (throw StateError('Missing callable adapter'))] =
+          executable.shape;
+    }
+  }
+}
+
+extension on _ModuleNamespace {
+  Set<String> _hintNames(String prefix) => {
+    for (final MapEntry(:key, :value) in symbols.entries)
+      if (key.startsWith(prefix) &&
+          !key.substring(prefix.length).contains('.') &&
+          value is! HostAttribute &&
+          (prefix.isNotEmpty || value is! ExternalModule))
+        key.substring(prefix.length),
+  };
+
+  void _checkHints(Map<String, ExternalFunction> callablePaths) {
+    for (final entry in callablePaths.entries) {
+      final prefix = _hintPrefix(entry.key);
+      HostExecutable.of(entry.value, hintNames: _hintNames(prefix));
+    }
+    for (final entry in symbols.entries) {
+      if (entry.value case final HostAttribute attribute) {
+        final prefix = entry.key.substring(0, entry.key.lastIndexOf('.') + 1);
+        HostModuleDeclaration.checkHints(attribute.type, _hintNames(prefix));
+      }
+    }
+  }
+
+  String _hintPrefix(String path) {
+    if (symbols[path] case final String target) return _hintPrefix(target);
+    return path.substring(0, path.lastIndexOf('.') + 1);
+  }
 }

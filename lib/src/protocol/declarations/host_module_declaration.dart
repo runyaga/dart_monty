@@ -13,6 +13,7 @@ final class HostAttribute {
         'Descriptor representation differs from $T',
       );
     }
+    _validateHintAnnotation(type);
     _validateDefaultValue(type, value, name);
     return HostAttribute._(name, type, value);
   }
@@ -100,6 +101,10 @@ final class HostModuleDeclaration {
   /// Rejects a duplicate namespace registration.
   static Never duplicate(String path) => throw _DuplicateHostDeclaration(path);
 
+  /// Checks annotation names against the frozen stub namespace.
+  static const void Function(HostType<Object?>, Set<String>) checkHints =
+      _HostModuleDeclarationHints.checkHints;
+
   /// Rejects invalid checkout namespace data.
   static Never invalid(String path, String reason) =>
       throw InvalidHostDeclaration._(path, reason);
@@ -137,4 +142,9 @@ final class _DuplicateHostDeclaration extends DuplicateHostDeclaration {
 
   @override
   String toString() => 'DuplicateHostDeclaration: $path: $reason';
+}
+
+extension _HostModuleDeclarationHints on HostModuleDeclaration {
+  static void checkHints(HostType<Object?> type, Set<String> names) =>
+      _validateBindingHint(type, names, type.annotation);
 }

@@ -255,21 +255,19 @@ Object? _decodeLiteral(
   String path,
   HostValueConversion context,
 ) {
-  if (!type.literals.any((literal) => literal._matchesLiteral(value))) {
+  if (!type.literals.any(
+    (literal) => hostLiteralIdentity(literal) == hostLiteralIdentity(value),
+  )) {
     _conversionFailure(path, type);
   }
   return _decode(_elementType(type), value, path, context);
 }
 
-extension _HostLiteralMatching on MontyValue {
-  bool _matchesLiteral(MontyValue value) {
-    final sameType = switch ((this, value)) {
-      (MontyInt() || MontyBigInt(), MontyInt() || MontyBigInt()) => true,
-      _ => runtimeType == value.runtimeType,
-    };
-    return sameType && this == value;
-  }
-}
+/// Literal equality uses Python types and values, with one integer type.
+(Type, MontyValue) hostLiteralIdentity(MontyValue literal) => (
+  literal is MontyBigInt ? MontyInt : literal.runtimeType,
+  literal,
+);
 
 HostUnion _decodeUnion(
   HostType<Object?> type,
@@ -590,6 +588,10 @@ MontyValue _encodeNominal(
     ),
   ]);
 }
+
+/// Reads the sole element descriptor for conversion and hint rendering.
+const HostType<Object?> Function(HostType<Object?>) hostHintElementType =
+    _elementType;
 
 HostType<Object?> _elementType(HostType<Object?> type) =>
     switch (type.arguments) {

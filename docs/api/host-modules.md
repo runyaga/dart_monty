@@ -230,13 +230,15 @@ for routing order.
 
 ## Host type hints
 
-The host answers `typing.get_type_hints` without inspecting annotation metadata.
+The host answers `typing.get_type_hints` from declared callable shapes.
+Declared callable hints describe the implementation parameters and return type.
 The wire target determines the result (`lib/src/core/host_answers_type_hints.dart:5`):
 
 | Target | Result |
 | --- | --- |
 | Class ID, including an unknown ID | `{}` |
-| Function name resolved to `ExternalFunction`, BoundMethod or Dart Function | `{}` |
+| Function name resolved to a declared host callable | Declared parameter and return hints |
+| Function name resolved to a raw `ExternalFunction`, BoundMethod or Dart Function | `{}` |
 | Function name resolved to `ClassType` | `NameError`: `name 'Any' is not defined` |
 | Function name resolved to `ClassInstance` | `NameError`: `name 'KW_ONLY' is not defined` |
 | Function name resolved to another host value | `TypeError`: the value is not a module, class, method, or function |

@@ -97,6 +97,12 @@ void main() {
       expect(() => _decode(floating, wire), throwsA(_failure('value')));
     }
     expect(_decode(floating, const MontyFloat(1)), 1.0);
+    final zero = HostTypes.literal(HostTypes.floatValue, [0.0]);
+    final negativeZero = _decode(zero, const MontyFloat(-0));
+    expect(negativeZero, 0.0);
+    expect(negativeZero.isNegative, isTrue);
+    final bigInteger = HostTypes.literal(HostTypes.bigInt, [BigInt.one]);
+    expect(_decode(bigInteger, const MontyInt(1)), BigInt.one);
     final boolean = HostTypes.literal(HostTypes.boolean, [true]);
     expect(_decode(boolean, const MontyBool(true)), isTrue);
     expect(
@@ -108,7 +114,7 @@ void main() {
   test('nominal codec versions require an exact integer tag', () {
     final codec = _BoxCodec();
     final type = HostTypes.nominal<_Box, List<int>>(
-      'tools.Box',
+      'Box',
       payload: HostTypes.list(HostTypes.intValue),
       codec: codec,
       codecId: 'box',
@@ -322,7 +328,7 @@ void main() {
   test('nominal identity and payload validate before codec entry', () {
     final codec = _BoxCodec();
     final type = HostTypes.nominal<_Box, List<int>>(
-      'tools.Box',
+      'Box',
       payload: HostTypes.list(HostTypes.intValue),
       codec: codec,
       codecId: 'box',

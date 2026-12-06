@@ -94,7 +94,8 @@ String _aliasStub(String local, String target) {
   return 'from $owner import $name as $local';
 }
 
-const _stubImports = 'from typing import Any, Callable, Literal, overload';
+const _stubImports =
+    'from typing import Any, Callable, Literal, Optional, Union, overload';
 
 String _functionStub(String name, HostCallableShape shape) => [
   for (final alternative in shape.overloads) ...[

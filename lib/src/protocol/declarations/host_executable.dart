@@ -39,12 +39,10 @@ final class HostExecutable {
   static final _entries = Expando<HostExecutable>();
 
   /// Finds a binder-produced executable, or rejects a raw function.
-  static HostExecutable of(ExternalFunction function) =>
-      _entries[function] ??
-      (throw InvalidHostDeclaration._(
-        function.name,
-        'Expected declared callable',
-      ));
+  static HostExecutable of(
+    ExternalFunction function, {
+    Set<String>? hintNames,
+  }) => _checkExecutableHints(_declaredExecutable(function), hintNames);
 
   /// The validated implementation signature.
   final HostCallableShape shape;
@@ -149,3 +147,19 @@ Object? _decodeArgument(
   (value ?? (throw StateError('Missing argument'))) as MontyValue,
   path: path,
 );
+
+HostExecutable _declaredExecutable(ExternalFunction function) =>
+    HostExecutable._entries[function] ??
+    (throw InvalidHostDeclaration._(
+      function.name,
+      'Expected declared callable',
+    ));
+
+HostExecutable _checkExecutableHints(
+  HostExecutable executable,
+  Set<String>? names,
+) {
+  if (names != null) _validateBindingHints(executable.shape, names);
+
+  return executable;
+}

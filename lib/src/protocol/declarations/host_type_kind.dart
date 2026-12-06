@@ -212,18 +212,7 @@ final class HostTypes {
 
   /// A scalar descriptor constrained to an ordered set of literal values.
   static HostType<T> literal<T>(HostType<T> base, List<T> values) {
-    const scalarKinds = {
-      HostTypeKind.intValue,
-      HostTypeKind.bigInt,
-      HostTypeKind.floatValue,
-      HostTypeKind.boolean,
-      HostTypeKind.string,
-      HostTypeKind.bytes,
-      HostTypeKind.none,
-    };
-    if (!scalarKinds.contains(base.kind)) {
-      throw ArgumentError.value(base, 'base', 'Must be scalar');
-    }
+    _checkLiteralBase(base, values);
     if (values.isEmpty) {
       throw ArgumentError.value(values, 'values', 'Must be nonempty');
     }
@@ -256,11 +245,7 @@ final class HostTypes {
 
   /// A callable descriptor without a handler or receiver.
   static HostType<ExternalFunction> callable(HostCallableShape declaration) =>
-      HostType._(
-        HostTypeKind.callable,
-        'Callable[..., ${declaration.result.annotation}]',
-        callableShape: declaration,
-      );
+      _callableType(declaration);
 
   /// A nominal identity retaining its codec without invoking it.
   static HostType<T> nominal<T, P>(
@@ -345,4 +330,46 @@ final class HostUnion {
 
   /// The value represented by that descriptor.
   final Object? value;
+}
+
+void _checkLiteralValues<T>(List<T> values) {
+  // NaN literal identities differ between annotation evaluations.
+  if (values.any((value) => value is double && value.isNaN)) {
+    throw const InvalidHostDeclaration._(
+      'literal',
+      'NaN literals are unsupported',
+    );
+  }
+}
+
+HostType<ExternalFunction> _callableType(HostCallableShape declaration) {
+  final annotation = declaration.result.annotation;
+  if (annotation == 'Literal' || annotation == 'Optional') {
+    throw InvalidHostDeclaration._(
+      annotation,
+      'Unsupported annotation: Callable[..., $annotation]',
+    );
+  }
+
+  return HostType._(
+    HostTypeKind.callable,
+    'Callable[..., $annotation]',
+    callableShape: declaration,
+  );
+}
+
+void _checkLiteralBase<T>(HostType<T> base, List<T> values) {
+  const scalarKinds = {
+    HostTypeKind.intValue,
+    HostTypeKind.bigInt,
+    HostTypeKind.floatValue,
+    HostTypeKind.boolean,
+    HostTypeKind.string,
+    HostTypeKind.bytes,
+    HostTypeKind.none,
+  };
+  if (!scalarKinds.contains(base.kind)) {
+    throw ArgumentError.value(base, 'base', 'Must be scalar');
+  }
+  _checkLiteralValues(values);
 }

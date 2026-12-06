@@ -87,18 +87,23 @@ void main() {
     );
   });
 
-  test('non-finite float literals use Python expressions and retain tags', () {
+  test('infinite float literals use Python expressions and retain tags', () {
     final literal = HostTypes.literal(HostTypes.floatValue, [
       double.infinity,
       double.negativeInfinity,
-      double.nan,
     ]);
     expect(
       literal.annotation,
-      'Literal[float("inf"), float("-inf"), float("nan")]',
+      'Literal[float("inf"), float("-inf")]',
     );
     expect(literal.literals[0], const MontyFloat(double.infinity));
     expect(literal.literals[1], const MontyFloat(double.negativeInfinity));
-    expect((literal.literals[2] as MontyFloat).value.isNaN, isTrue);
+  });
+
+  test('NaN literals reject at construction', () {
+    expect(
+      () => HostTypes.literal(HostTypes.floatValue, [double.nan]),
+      throwsA(isA<InvalidHostDeclaration>()),
+    );
   });
 }

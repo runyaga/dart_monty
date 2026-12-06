@@ -110,15 +110,15 @@ void main() {
   test('nominal metadata exposes codec ID and version without callbacks', () {
     const codec = _StringCodec();
     final nominal = HostTypes.nominal(
-      'example.Label',
+      'Label',
       payload: HostTypes.string,
       codec: codec,
       codecId: 'label',
       codecVersion: 2,
     );
     expect(nominal.kind, HostTypeKind.nominal);
-    expect(nominal.annotation, 'example.Label');
-    expect(nominal.qualifiedName, 'example.Label');
+    expect(nominal.annotation, 'Label');
+    expect(nominal.qualifiedName, 'Label');
     expect(nominal.codecId, 'label');
     expect(nominal.codecVersion, 2);
     expect(nominal.arguments.single, same(HostTypes.string));

@@ -8,11 +8,13 @@ import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
+import 'package:dart_monty/src/core/host_bindings.dart';
 import 'package:dart_monty/src/core/mount/mount_dir.dart';
 import 'package:dart_monty/src/protocol/arena_nodes.dart'
     show rustDebug, uuidString;
 import 'package:dart_monty/src/protocol/arena_reader.dart';
 import 'package:dart_monty/src/protocol/arena_writer.dart';
+import 'package:dart_monty/src/protocol/declarations/host_default.dart';
 import 'package:dart_monty/src/protocol/frame_scan.dart' show parseRustMessage;
 import 'package:dart_monty/src/protocol/host_objects.dart';
 import 'package:dart_monty/src/protocol/monty_error.dart'
@@ -33,6 +35,7 @@ import 'package:dart_monty/src/transport/telemetry/telemetry_recorder.dart';
 part 'host_answers_imports.dart';
 part 'host_answers_mounts.dart';
 part 'host_answers_type_hints.dart';
+part 'host_declaration_hints.dart';
 
 /// A direct module or a lazily invoked module factory.
 final class ModuleRegistration {

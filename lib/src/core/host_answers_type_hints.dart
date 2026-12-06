@@ -81,7 +81,19 @@ pb.ParentRequest _functionHints(HostAnswers host, pb.OsCall call) {
 }
 
 // Upstream 1.5.0 monty-python/src/type_hints.rs:21-48.
-pb.ParentRequest _hintValue(HostAnswers host, int callId, Object? entry) {
+pb.ParentRequest _hintValue(
+  HostAnswers host,
+  int callId,
+  Object? entry,
+) {
+  final declaration = FrozenHostBindings.declarationOf(entry);
+
+  return declaration == null
+      ? _rawHintValue(host, callId, entry)
+      : _declaredHintValue(host, callId, declaration);
+}
+
+pb.ParentRequest _rawHintValue(HostAnswers host, int callId, Object? entry) {
   if (entry is ClassType || entry is ClassInstance) {
     return _raises(
       callId,
@@ -93,7 +105,7 @@ pb.ParentRequest _hintValue(HostAnswers host, int callId, Object? entry) {
     );
   }
   if (entry is ExternalFunction || entry is BoundMethod || entry is Function) {
-    // Divergence: C-18: get_type_hints() on an external function returns an empty dict, because a Dart host function carries no Python annotations (upstream crates/monty-python/src/external.rs:198 at 1.5.0)
+    // Divergence: C-18: get_type_hints() returns declared parameter and return hints for a declared host callable. Raw callables return an empty dict because they carry no Python annotations (upstream crates/monty-python/src/external.rs:198 at 1.5.0)
     return _emptyHints(host, callId);
   }
 
@@ -107,6 +119,12 @@ pb.ParentRequest _hintValue(HostAnswers host, int callId, Object? entry) {
     ),
   );
 }
+
+pb.ParentRequest _declaredHintValue(
+  HostAnswers host,
+  int callId,
+  HostCallableShape declaration,
+) => resumeValue(callId, _declarationHints(declaration), objects: host.objects);
 
 final class _HostAnswersTypeHints {
   final Set<Object> _open = Set.identity();

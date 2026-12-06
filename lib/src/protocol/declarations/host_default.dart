@@ -145,6 +145,10 @@ final class HostCallableShape {
   }) : parameters = List.unmodifiable(parameters),
        overloads = List.unmodifiable(overloads) {
     _validateParameters(this.parameters);
+    _validateHintAnnotation(result);
+    for (final parameter in this.parameters) {
+      _validateHintAnnotation(parameter.type);
+    }
   }
 
   /// Parameters in Python signature order.
