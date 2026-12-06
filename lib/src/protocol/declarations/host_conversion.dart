@@ -3,19 +3,31 @@ part of 'host_default.dart';
 /// Internal descriptor conversion for adapters before handler entry.
 final class HostValueConversion {
   /// Uses checkout membership and receiver checks without invoking references.
-  const HostValueConversion({
-    required bool Function(ExternalFunction, HostCallableShape) acceptsCallable,
-  }) : _acceptsCallable = acceptsCallable,
-       _allowCoercion = true;
+  const HostValueConversion({required this.acceptsCallable})
+    : validateCallable = null,
+      _allowCoercion = true,
+      _readRawWrappers = false;
 
-  HostValueConversion._exact(HostValueConversion context)
-    : _acceptsCallable = context._acceptsCallable,
-      _allowCoercion = false;
+  /// Retains checkout reference validation and wrapper conversion policy.
+  HostValueConversion.checked(
+    HostValueConversion context, {
+    required this.validateCallable,
+    required bool allowCoercion,
+    required bool readRawWrappers,
+  }) : acceptsCallable = context.acceptsCallable,
+       _allowCoercion = allowCoercion,
+       _readRawWrappers = readRawWrappers;
+
+  static final _wrapperReads = Expando<Iterable<Object?> Function(Object)>();
 
   final bool _allowCoercion;
+  final bool _readRawWrappers;
 
   /// Validates a reference against its declared shape and checkout receiver.
-  final bool Function(ExternalFunction, HostCallableShape) _acceptsCallable;
+  final bool Function(ExternalFunction, HostCallableShape) acceptsCallable;
+
+  /// Validates raw and declared references against checkout slots.
+  final void Function(Object)? validateCallable;
 
   /// Checks and encodes a host result through its descriptor.
   MontyValue encode<T>(HostType<T> type, T value, {String path = ''}) {
@@ -26,6 +38,23 @@ final class HostValueConversion {
     }
   }
 }
+
+/// Attaches checkout receiver validation to [conversion]'s wrapper reads.
+void readHostWrappersWith(
+  HostValueConversion conversion,
+  Iterable<Object?> Function(Object) read,
+) => HostValueConversion._wrapperReads[conversion.acceptsCallable] = read;
+
+/// Reads eager wrapper children within the caller's invocation scope.
+Iterable<Object?> hostWrapperChildren(Object value) => switch (value) {
+  final ClassInstance<Object> wrapper => [
+    wrapper.classType,
+    ...wrapper.eagerAttributes(cache: true).values,
+  ],
+  final ClassType<Object> wrapper =>
+    wrapper.eagerAttributes(cache: true).values,
+  _ => const [],
+};
 
 extension _HostValueDecoding on HostValueConversion {
   /// Converts a complete argument before an adapter enters its handler.
@@ -82,9 +111,9 @@ Object? _decode(
       value is MontyNone
           ? null
           : _decode(_elementType(type), value, path, context),
-    HostTypeKind.omittable => _elementType(type)._present(
-      _decode(_elementType(type), value, path, context),
-    ),
+    HostTypeKind.omittable => _elementType(
+      type,
+    )._present(_decode(_elementType(type), value, path, context)),
     HostTypeKind.literal => _decodeLiteral(type, value, path, context),
     HostTypeKind.union => _decodeUnion(type, value, path, context),
     HostTypeKind.nominal => _decodeNominal(type, value, path, context),
@@ -98,9 +127,9 @@ Object? _decodeContainer(
   String path,
   HostValueConversion context,
 ) => switch ((type.kind, value)) {
-  (HostTypeKind.list, MontyList(:final items)) => _elementType(type)._list(
-    _decodeItems(type, items, path, context),
-  ),
+  (HostTypeKind.list, MontyList(:final items)) => _elementType(
+    type,
+  )._list(_decodeItems(type, items, path, context)),
   (HostTypeKind.set, MontySet(:final items)) => _decodeSet(
     type,
     items,
@@ -204,13 +233,13 @@ Object? _decodeScalar(
   String path,
   HostValueConversion context,
 ) => switch ((type.kind, input)) {
-  (HostTypeKind.any, _) => input,
+  (HostTypeKind.any, _) => _validateAny(input, context),
   (HostTypeKind.none, MontyNone()) => (),
   (HostTypeKind.boolean, MontyBool(value: final Object scalar)) ||
   (HostTypeKind.string, MontyString(value: final Object scalar)) ||
   (HostTypeKind.bytes, MontyBytes(value: final Object scalar)) => scalar,
   (HostTypeKind.callable, final ExternalFunction reference)
-      when context._acceptsCallable(
+      when context.acceptsCallable(
         reference,
         type.callableShape ?? (throw StateError('Missing callable shape')),
       ) =>
@@ -288,7 +317,7 @@ final class _UnionDecoder {
   _ConversionFailure? _nestedFailure;
 
   HostUnion decode() {
-    final exact = _attempt(HostValueConversion._exact(context), exact: true);
+    final exact = _attempt(_exactConversion(context), exact: true);
     if (exact != null) return exact;
     if (context._allowCoercion) {
       final coerced = _attempt(context, exact: false);
@@ -343,23 +372,10 @@ Object? _decodeNominal(
   String path,
   HostValueConversion context,
 ) {
-  if (value is! MontyDict) _conversionFailure(path, type);
-  final fields = <MontyValue, MontyValue>{
-    for (final (k, v) in value.pairs) k: v,
-  };
-  final version = fields[const MontyString('__codec_version__')];
-  if (fields[const MontyString('__host_type__')] !=
-          MontyString(
-            type.qualifiedName ?? (throw StateError('Missing qualifiedName')),
-          ) ||
-      fields[const MontyString('__codec_id__')] !=
-          MontyString(type.codecId ?? (throw StateError('Missing codecId'))) ||
-      version is! MontyInt ||
-      version.value != type.codecVersion) {
-    _conversionFailure(path, type);
+  if (value is ClassInstance<Object>) {
+    return _decodeClassInstance(type, value, path);
   }
-  final payload = fields[const MontyString('payload')];
-  if (payload == null) _conversionFailure('$path.payload', type);
+  final payload = _nominalPayload(type, value, path);
   final decoded = _decode(
     _elementType(type),
     payload,
@@ -495,13 +511,13 @@ MontyValue _encodeScalar(
   String path,
   HostValueConversion context,
 ) => switch ((type.kind, input)) {
-  (HostTypeKind.any, final MontyValue value) => value,
+  (HostTypeKind.any, final MontyValue value) => _validateAny(value, context),
   (HostTypeKind.none, ()) => const MontyNone(),
   (HostTypeKind.boolean, final bool value) => MontyBool(value),
   (HostTypeKind.string, final String value) => MontyString(value),
   (HostTypeKind.bytes, final Uint8List value) => MontyBytes(value),
   (HostTypeKind.callable, final ExternalFunction reference)
-      when context._acceptsCallable(
+      when context.acceptsCallable(
         reference,
         type.callableShape ?? (throw StateError('Missing callable shape')),
       ) =>
@@ -598,3 +614,99 @@ HostType<Object?> _elementType(HostType<Object?> type) =>
       [final element] => element,
       _ => throw StateError('Expected one descriptor argument'),
     };
+
+MontyValue _validateAny(MontyValue value, HostValueConversion context) =>
+    ClassTypeDeclarationInternal.withEagerReads(() {
+      visitHostValues(value, (current) {
+        if (_isCallableReference(current)) {
+          context.validateCallable?.call(current);
+        }
+      }, wrapperChildren: (wrapper) => _anyWrapperChildren(wrapper, context));
+      return value;
+    });
+
+Iterable<Object?> _anyWrapperChildren(
+  Object value,
+  HostValueConversion context,
+) {
+  if (!context._readRawWrappers && _rawWrapper(value)) return const [];
+  return _wrapperReader(context)?.call(value) ?? hostWrapperChildren(value);
+}
+
+bool _isCallableReference(Object value) => switch (value) {
+  ExternalFunction() || BoundMethod() => true,
+  _ => false,
+};
+
+Iterable<Object?> Function(Object)? _wrapperReader(
+  HostValueConversion context,
+) {
+  final checkout = Zone.current[HostInvocation._callableCheckKey] as Object?;
+  return HostValueConversion._wrapperReads[context.acceptsCallable] ??
+      HostValueConversion._wrapperReads[checkout ?? context.acceptsCallable];
+}
+
+bool _rawWrapper(Object value) =>
+    (value is ClassInstance || value is ClassType) &&
+    !isDeclaredHostWrapper(value);
+
+Object _decodeClassInstance(
+  HostType<Object?> type,
+  ClassInstance<Object> value,
+  String path,
+) {
+  final declared = value.classType.value.type;
+  if (!HostClassDeclaration.sameClassResult(declared, type) ||
+      !type._accepts(value.value)) {
+    _conversionFailure(path, type);
+  }
+  return value.value;
+}
+
+final _memberConversion = HostValueConversion.checked(
+  const HostValueConversion(acceptsCallable: HostInvocation._acceptsCallable),
+  validateCallable: HostInvocation._validateCallable,
+  allowCoercion: true,
+  readRawWrappers: true,
+);
+
+HostValueConversion _exactConversion(HostValueConversion context) =>
+    HostValueConversion.checked(
+      context,
+      validateCallable: context.validateCallable,
+      allowCoercion: false,
+      readRawWrappers: context._readRawWrappers,
+    );
+
+MontyValue _nominalPayload(
+  HostType<Object?> type,
+  MontyValue value,
+  String path,
+) {
+  if (value is! MontyDict) _conversionFailure(path, type);
+  final fields = <MontyValue, MontyValue>{
+    for (final (k, v) in value.pairs) k: v,
+  };
+  _checkNominalFields(type, fields, path);
+  final payload = fields[const MontyString('payload')];
+  if (payload == null) _conversionFailure('$path.payload', type);
+  return payload;
+}
+
+void _checkNominalFields(
+  HostType<Object?> type,
+  Map<MontyValue, MontyValue> fields,
+  String path,
+) {
+  final version = fields[const MontyString('__codec_version__')];
+  if (fields[const MontyString('__host_type__')] !=
+          MontyString(
+            type.qualifiedName ?? (throw StateError('Missing qualifiedName')),
+          ) ||
+      fields[const MontyString('__codec_id__')] !=
+          MontyString(type.codecId ?? (throw StateError('Missing codecId'))) ||
+      version is! MontyInt ||
+      version.value != type.codecVersion) {
+    _conversionFailure(path, type);
+  }
+}

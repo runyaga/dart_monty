@@ -45,9 +45,8 @@ final class ModuleRegistration {
       _factory = null;
 
   /// Registers a factory whose successful result is cached per session.
-  const ModuleRegistration.factory(
-    FutureOr<ExternalModule> Function() factory,
-  ) : _module = null,
+  const ModuleRegistration.factory(FutureOr<ExternalModule> Function() factory)
+    : _module = null,
       _factory = factory;
 
   final ExternalModule? _module;
@@ -107,10 +106,8 @@ typedef _MountRoute = List<int>? Function(List<int>);
 FutureOr<T> Function(List<MontyValue>, Map<String, MontyValue>) coroutine<T>(
   FutureOr<T> Function(List<MontyValue>, Map<String, MontyValue>) function,
 ) {
-  FutureOr<T> marked(
-    List<MontyValue> args,
-    Map<String, MontyValue> kwargs,
-  ) => function(args, kwargs);
+  FutureOr<T> marked(List<MontyValue> args, Map<String, MontyValue> kwargs) =>
+      function(args, kwargs);
   _coroutines[marked] = true;
 
   return marked;
@@ -137,10 +134,7 @@ typedef OsCallParts = (String, List<MontyValue>, Map<String, MontyValue>);
 ///
 /// Throws [FormatException] for a payload [_checkOsCall] rejects, and for a
 /// `getenv` default that cannot be built.
-OsCallParts osCallParts(
-  pb.OsCall call, {
-  required HostObjectLookup hosts,
-}) {
+OsCallParts osCallParts(pb.OsCall call, {required HostObjectLookup hosts}) {
   final reader = _checkOsCall(call, hosts: hosts);
   if (reader != null) {
     // The default is any value, a host object's included.
@@ -171,10 +165,7 @@ void _validateOsCall(pb.OsCall call, HostObjectLookup hosts) {
 /// Throws [FormatException] with upstream's message (monty-proto 1.2.0
 /// `convert/os_call.rs:43-52` and `convert/os_call.rs:203-216`) for the
 /// first failure.
-ArenaReader? _checkOsCall(
-  pb.OsCall call, {
-  required HostObjectLookup hosts,
-}) {
+ArenaReader? _checkOsCall(pb.OsCall call, {required HostObjectLookup hosts}) {
   final kind = call.whichCall();
   if (kind == pb.OsCall_Call.notSet) {
     throw const FormatException('missing required field OsCall.call');
@@ -255,17 +246,11 @@ void _checkGetTypeHints(pb.OsCall_GetTypeHints hints) {
   }
 }
 
-OsCallParts _onPath(String name, String path) => (
-  name,
-  [_path(path)],
-  _noKwargs,
-);
+OsCallParts _onPath(String name, String path) =>
+    (name, [_path(path)], _noKwargs);
 
-OsCallParts _sleep(String name, double seconds) => (
-  name,
-  [MontyFloat(seconds)],
-  _noKwargs,
-);
+OsCallParts _sleep(String name, double seconds) =>
+    (name, [MontyFloat(seconds)], _noKwargs);
 
 MontyValue _path(String path) => MontyPath(normalizeVirtualPath(path));
 
@@ -310,11 +295,8 @@ final Map<pb.OsCall_Call, OsCallParts Function(pb.OsCall)> _osCalls = {
     [_path(c.appendBytes.path), _bytes(c.appendBytes.data)],
     _noKwargs,
   ),
-  pb.OsCall_Call.open: (c) => (
-    'open',
-    [_path(c.open.path), MontyString(c.open.mode)],
-    _noKwargs,
-  ),
+  pb.OsCall_Call.open: (c) =>
+      ('open', [_path(c.open.path), MontyString(c.open.mode)], _noKwargs),
   pb.OsCall_Call.createExclusive: (c) => (
     'Path.create_exclusive',
     [_path(c.createExclusive.path), MontyString(c.createExclusive.mode)],
@@ -328,28 +310,16 @@ final Map<pb.OsCall_Call, OsCallParts Function(pb.OsCall)> _osCalls = {
       'exist_ok': MontyBool(c.mkdir.existOk),
     },
   ),
-  pb.OsCall_Call.rename: (c) => (
-    'Path.rename',
-    [_path(c.rename.src), _path(c.rename.dst)],
-    _noKwargs,
-  ),
+  pb.OsCall_Call.rename: (c) =>
+      ('Path.rename', [_path(c.rename.src), _path(c.rename.dst)], _noKwargs),
   pb.OsCall_Call.getEnviron: (_) => ('os.environ', const [], _noKwargs),
   pb.OsCall_Call.dateToday: (_) => ('date.today', const [], _noKwargs),
-  pb.OsCall_Call.dateTimeNow: (c) => (
-    'datetime.now',
-    [_zoneOrNone(c.dateTimeNow)],
-    _noKwargs,
-  ),
-  pb.OsCall_Call.urandom: (c) => (
-    'os.urandom',
-    [MontyInt(c.urandom.size.toInt())],
-    _noKwargs,
-  ),
-  pb.OsCall_Call.time: (c) => (
-    'time.time',
-    [MontyString(c.time.caller)],
-    _noKwargs,
-  ),
+  pb.OsCall_Call.dateTimeNow: (c) =>
+      ('datetime.now', [_zoneOrNone(c.dateTimeNow)], _noKwargs),
+  pb.OsCall_Call.urandom: (c) =>
+      ('os.urandom', [MontyInt(c.urandom.size.toInt())], _noKwargs),
+  pb.OsCall_Call.time: (c) =>
+      ('time.time', [MontyString(c.time.caller)], _noKwargs),
   pb.OsCall_Call.sleep: (c) => _sleep('time.sleep', c.sleep.seconds),
   pb.OsCall_Call.systemSleep: (c) =>
       _sleep('system.sleep', c.systemSleep.seconds),
@@ -403,9 +373,7 @@ final Map<pb.OsCall_Call, OsCallParts Function(pb.OsCall)> _osCalls = {
       'follow_symlinks': MontyBool(c.scan.followSymlinks),
       'pattern': c.scan.pattern.isEmpty
           ? const MontyNone()
-          : MontyList([
-              for (final part in c.scan.pattern) MontyString(part),
-            ]),
+          : MontyList([for (final part in c.scan.pattern) MontyString(part)]),
       'case_sensitive': c.scan.hasCaseSensitive()
           ? MontyBool(c.scan.caseSensitive)
           : const MontyNone(),
@@ -607,22 +575,19 @@ final class HostAnswers {
   /// sleep is waited by the parent. Null for an event that is no suspension
   /// this side can answer, a `ResolveFutures` with no coroutine started
   /// included.
-  Future<pb.ParentRequest?> answer(pb.ChildEvent event) async =>
-      switch (event.whichKind()) {
-        pb.ChildEvent_Kind.nameLookup => lookup(
-          event.nameLookup.name,
-          objectId: event.nameLookup.hasObjectId()
-              ? uuidString(event.nameLookup.objectId.data)
-              : null,
-        ),
-        pb.ChildEvent_Kind.functionCall => await call(event.functionCall),
-        pb.ChildEvent_Kind.osCall => await osCall(
-          event.osCall,
-          parentSleeps: true,
-        ),
-        pb.ChildEvent_Kind.resolveFutures when _hasPending => await settle(),
-        _ => null,
-      };
+  Future<pb.ParentRequest?> answer(pb.ChildEvent event) async => switch (event
+      .whichKind()) {
+    pb.ChildEvent_Kind.nameLookup => lookup(
+      event.nameLookup.name,
+      objectId: event.nameLookup.hasObjectId()
+          ? uuidString(event.nameLookup.objectId.data)
+          : null,
+    ),
+    pb.ChildEvent_Kind.functionCall => await call(event.functionCall),
+    pb.ChildEvent_Kind.osCall => await osCall(event.osCall, parentSleeps: true),
+    pb.ChildEvent_Kind.resolveFutures when _hasPending => await settle(),
+    _ => null,
+  };
 
   /// Answers the host function call [call]. One with an object id is a
   /// method call on that host object.
@@ -633,33 +598,8 @@ final class HostAnswers {
   /// Throws [MontyCrashedError] ([protocolError]) for an arguments arena
   /// upstream rejects when the frame arrives, before anything else: the
   /// caller discards the worker.
-  Future<pb.ParentRequest> call(pb.FunctionCall call) async {
-    final reader = checkCallArgs(call, objects.lookup);
-    if (call.hasObjectId()) return _methodCall(this, call, reader);
-    final name = call.functionName;
-    if (name.contains('.')) return _moduleCall(this, call, reader, name);
-    final MontyValue? entry;
-    try {
-      entry = _externalLookup[name];
-    } on Object catch (error) {
-      return _resume(
-        call.callId,
-        pb.ExtFunctionResult(error: raisedFrom(error)),
-      );
-    }
-    if (entry == null) {
-      return _resume(call.callId, pb.ExtFunctionResult(notFound: name));
-    }
-    if (entry is! ExternalFunction) {
-      // Upstream calls the entry, whatever it is.
-      return _resume(
-        call.callId,
-        pb.ExtFunctionResult(error: _notCallable(entry)),
-      );
-    }
-
-    return _functionCall(this, call, reader, entry);
-  }
+  Future<pb.ParentRequest> call(pb.FunctionCall call) =>
+      ClassTypeDeclarationInternal.withEagerReads(() => _hostCall(this, call));
 
   /// Answers a lookup of [name]: with [objectId], a lazy attribute of that
   /// host object. Otherwise [_externalLookup]'s entry. A host function
@@ -700,10 +640,7 @@ final class HostAnswers {
     final index = encodingInput(() => writer.add(entry));
 
     return pb.ParentRequest(
-      resumeNameLookup: pb.ResumeNameLookup(
-        values: writer.arena,
-        value: index,
-      ),
+      resumeNameLookup: pb.ResumeNameLookup(values: writer.arena, value: index),
     );
   }
 
@@ -971,9 +908,7 @@ final class HostModules {
     final entry = lookup;
     final nameError = moduleNameError(name);
     if (nameError != null) {
-      return _RefusedModule(
-        raisedException('ValueError', nameError, const {}),
-      );
+      return _RefusedModule(raisedException('ValueError', nameError, const {}));
     }
     if (entry is! ModuleRegistration) {
       return _RefusedModule(_invalidEntry(name, entry));
@@ -1344,10 +1279,9 @@ Future<List<(String, Object?)>> _awaitedBatch(
   List<(String, Future<Object?>)> staged,
 ) async {
   if (staged.isEmpty) return const [];
-  final values = await Future.wait<Object?>(
-    [for (final (_, future) in staged) future],
-    eagerError: true,
-  );
+  final values = await Future.wait<Object?>([
+    for (final (_, future) in staged) future,
+  ], eagerError: true);
   final results = values.iterator;
   final pairs = <(String, Object?)>[];
   for (final (name, _) in staged) {
@@ -1479,10 +1413,8 @@ pb.ParentRequest _importValue(
 /// No failure escapes: the error is converted defensively, so an error
 /// whose own text cannot be read is answered without a message, as
 /// upstream's `exception_arg` gives none when `str()` fails.
-pb.ParentRequest _importFailure(int callId, Object error) => _resume(
-  callId,
-  pb.ExtFunctionResult(error: _importError(error)),
-);
+pb.ParentRequest _importFailure(int callId, Object error) =>
+    _resume(callId, pb.ExtFunctionResult(error: _importError(error)));
 
 /// The Python exception the conversion of a module's attributes answers
 /// with.
@@ -1596,16 +1528,7 @@ Future<pb.ParentRequest> _moduleLeaf(
   if (!attrs.containsKey(leaf)) {
     return _resume(call.callId, pb.ExtFunctionResult(notFound: name));
   }
-  final entry = attrs[leaf];
-  if (entry is! ExternalFunction) {
-    // Upstream calls the attribute, whatever it is.
-    return _resume(
-      call.callId,
-      pb.ExtFunctionResult(error: _notCallableValue(entry)),
-    );
-  }
-
-  return _functionCall(host, call, reader, entry);
+  return _callEntry(host, call, reader, attrs[leaf], _notCallableValue);
 }
 
 /// The module the components [rest] name below [module], or null when the
@@ -1668,7 +1591,11 @@ Future<pb.ParentRequest> _methodAnswer(
 
 /// A lazy attribute [name] of the host object [id]: its value, undefined
 /// when it is not exposed, or the exception reading it raised.
-pb.ParentRequest _attribute(HostObjects objects, String id, String name) {
+pb.ParentRequest _attributeWithEagerReads(
+  HostObjects objects,
+  String id,
+  String name,
+) {
   pb.ResumeNameLookup answer;
   try {
     final value = objects.lookupLazyAttr(id, name);
@@ -1722,20 +1649,16 @@ final class _Outcome {
 /// A settled answer as the wire carries it: a value or a raised exception.
 final class ExternalAnswer {
   /// The call returned [value].
-  const ExternalAnswer.value(
-    Object? value, {
-    bool parity = false,
-  }) : _value = value,
-       _parity = parity,
-       _error = null;
+  const ExternalAnswer.value(Object? value, {bool parity = false})
+    : _value = value,
+      _parity = parity,
+      _error = null;
 
   /// The call raised [error].
-  const ExternalAnswer.error(
-    pb.RaisedException error, {
-    bool parity = false,
-  }) : _error = error,
-       _parity = parity,
-       _value = null;
+  const ExternalAnswer.error(pb.RaisedException error, {bool parity = false})
+    : _error = error,
+      _parity = parity,
+      _value = null;
 
   /// The value, when the call returned one: a [MontyValue], a host
   /// object's wrapper included.
@@ -1948,16 +1871,13 @@ const Map<Type, String> _hostTypeNames = {
 
 /// Returns TypeError for a host value that is not callable.
 // Divergence: C-7: A builtin type called by lookup name raises TypeError because Dart cannot execute Python builtins on the host (upstream crates/monty-proto/src/python/decode.rs:138 at 1.5.0)
-pb.RaisedException _notCallable(MontyValue entry) => raisedException(
-  'TypeError',
-  switch (entry) {
-    MontyStdTypeProxy(kind: .type, :final name) =>
-      "builtin type '$name' cannot be called from externalLookup by name; "
-          'read the name first',
-    _ => "'${_typeName(entry)}' object is not callable",
-  },
-  const {},
-);
+pb.RaisedException _notCallable(MontyValue entry) =>
+    raisedException('TypeError', switch (entry) {
+      MontyStdTypeProxy(kind: .type, :final name) =>
+        "builtin type '$name' cannot be called from externalLookup by name; "
+            'read the name first',
+      _ => "'${_typeName(entry)}' object is not callable",
+    }, const {});
 
 /// The exception a call to the raw host value [entry] raises: CPython's
 /// `TypeError` for a value that is not callable.
@@ -2176,3 +2096,70 @@ void _visitCallables(
     }
   }
 }
+
+Future<pb.ParentRequest> _declaredClassCall(
+  HostAnswers host,
+  pb.FunctionCall call,
+  ArenaReader reader,
+  ClassType<Object> wrapper,
+) {
+  host.objects.register(wrapper);
+  return _functionCall(
+    host,
+    call,
+    reader,
+    ExternalFunction(
+      wrapper.value.name,
+      (args, kwargs) =>
+          host.objects.callMethod(wrapper.id, '__call__', args, kwargs),
+    ),
+  );
+}
+
+Future<pb.ParentRequest> _callEntry<T>(
+  HostAnswers host,
+  pb.FunctionCall call,
+  ArenaReader reader,
+  T entry,
+  pb.RaisedException Function(T) notCallable,
+) async {
+  if (entry case final ClassType<Object> wrapper
+      when wrapper.value.type != null) {
+    return _declaredClassCall(host, call, reader, wrapper);
+  }
+  if (entry is! ExternalFunction) {
+    return _resume(
+      call.callId,
+      pb.ExtFunctionResult(error: notCallable(entry)),
+    );
+  }
+  return _functionCall(host, call, reader, entry);
+}
+
+Future<pb.ParentRequest> _hostCall(
+  HostAnswers host,
+  pb.FunctionCall call,
+) async {
+  final reader = checkCallArgs(call, host.objects.lookup);
+  if (call.hasObjectId()) return _methodCall(host, call, reader);
+  final name = call.functionName;
+  if (name.contains('.')) return _moduleCall(host, call, reader, name);
+  final MontyValue? entry;
+  try {
+    entry = host._externalLookup[name];
+  } on Object catch (error) {
+    return _resume(
+      call.callId,
+      pb.ExtFunctionResult(error: raisedFrom(error)),
+    );
+  }
+  if (entry == null) {
+    return _resume(call.callId, pb.ExtFunctionResult(notFound: name));
+  }
+  return _callEntry(host, call, reader, entry, _notCallable);
+}
+
+pb.ParentRequest _attribute(HostObjects objects, String id, String name) =>
+    ClassTypeDeclarationInternal.withEagerReads(
+      () => _attributeWithEagerReads(objects, id, name),
+    );

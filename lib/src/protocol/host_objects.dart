@@ -33,6 +33,7 @@ export 'package:dart_monty/src/protocol/values/monty_value.dart'
         ClassInstance,
         ClassInstanceInternal,
         ClassType,
+        ClassTypeDeclarationInternal,
         ClassTypeInternal,
         ExposurePolicies,
         ExposurePolicy,
@@ -43,6 +44,11 @@ export 'package:dart_monty/src/protocol/values/monty_value.dart'
 /// `InstanceStore`). Never part of a dump: a loaded session starts empty.
 @internal
 final class HostObjects {
+  /// Enters checkout dispatch for declared members.
+  HostObjects({this.invocationScope});
+
+  final Object? Function(MontyValue?, Object? Function())? invocationScope;
+
   final Map<String, MontyValue> _objects = {};
 
   /// The wrapper registered under [id], or null.
@@ -52,7 +58,7 @@ final class HostObjects {
   /// wrapper replaces the entry. An id bound to a different object is
   /// refused with `ValueError`.
   void register(MontyValue wrapper) {
-    final id = _idOf(wrapper);
+    final id = BoundMethodInternal(wrapper).receiverId;
     _checkNoAlias(id, wrapper);
     _objects[id] = wrapper;
   }
@@ -75,26 +81,25 @@ final class HostObjects {
   /// The value a lazy attribute [name] of the object [id] resolves to.
   /// Null when it is not exposed (an underscore name, an unknown id, or an
   /// `AttributeError` from the wrapper). Any other throw propagates.
-  Object? lookupLazyAttr(String id, String name) {
-    if (name.startsWith('_')) return null;
-    try {
-      return switch (this[id]) {
-        final ClassInstance<Object> w => _orNone(
-          w.lookupLazyAttr(name),
-        ),
-        final ClassType<Object> w => _orNone(w.lookupLazyAttr(name)),
-        _ => null,
-      };
-    } on ExternalException catch (e) {
-      if (e.excType == .attributeError) return null;
-      rethrow;
-    }
-  }
+  Object? lookupLazyAttr(String id, String name) => switch (invocationScope) {
+    final scope? => scope(this[id], () => _lookupLazyAttr(id, name)),
+    null => _lookupLazyAttr(id, name),
+  };
 
   /// Calls method [name] on the object [id]. An underscore name other than
   /// `__call__` is refused before any lookup. An unknown id raises
   /// `RuntimeError`.
   FutureOr<Object?> callMethod(
+    String id,
+    String name,
+    List<MontyValue> args,
+    Map<String, MontyValue> kwargs,
+  ) => switch (invocationScope) {
+    final scope? => scope(this[id], () => _callMethod(id, name, args, kwargs)),
+    null => _callMethod(id, name, args, kwargs),
+  };
+
+  Object? _callMethod(
     String id,
     String name,
     List<MontyValue> args,
@@ -109,6 +114,36 @@ final class HostObjects {
       'a dump into a fresh session',
     ),
   };
+}
+
+/// Throws `AttributeError` for a method name upstream never dispatches: one
+/// starting with `_`, other than `__call__`.
+@internal
+void checkHostMethodName(String name) {
+  if (name.startsWith('_') && name != '__call__') {
+    throw ExternalException(
+      PythonException.attributeError,
+      "host method '$name' is not exposed",
+    );
+  }
+}
+
+Object _orNone(Object? value) => value ?? const MontyNone();
+
+extension on HostObjects {
+  Object? _lookupLazyAttr(String id, String name) {
+    if (name.startsWith('_')) return null;
+    try {
+      return switch (this[id]) {
+        final ClassInstance<Object> w => _orNone(w.lookupLazyAttr(name)),
+        final ClassType<Object> w => _orNone(w.lookupLazyAttr(name)),
+        _ => null,
+      };
+    } on ExternalException catch (e) {
+      if (e.excType == .attributeError) return null;
+      rethrow;
+    }
+  }
 
   /// The wrapper registered under [id], or null.
   MontyValue? _call(String id) => this[id];
@@ -126,21 +161,3 @@ final class HostObjects {
     }
   }
 }
-
-/// Throws `AttributeError` for a method name upstream never dispatches: one
-/// starting with `_`, other than `__call__`.
-@internal
-void checkHostMethodName(String name) {
-  if (name.startsWith('_') && name != '__call__') {
-    throw ExternalException(
-      PythonException.attributeError,
-      "host method '$name' is not exposed",
-    );
-  }
-}
-
-String _idOf(Object wrapper) => wrapper is ClassInstance<Object>
-    ? wrapper.id
-    : (wrapper as ClassType<Object>).id;
-
-Object _orNone(Object? value) => value ?? const MontyNone();

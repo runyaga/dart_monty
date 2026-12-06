@@ -252,25 +252,25 @@ int _mixElementHash(int hash) {
 
 /// Calls [f] on every child of the graph node [v].
 void _forEachChild(Object v, void Function(Object) f) {
-  switch (v) {
-    case MontyList(:final items) ||
-        MontyTuple(:final items) ||
-        MontySet(:final items) ||
-        MontyFrozenSet(:final items) ||
-        MontyNamedTuple(:final items):
-      items.forEach(f);
-    case MontyDict(:final pairs):
-      for (final (k, x) in pairs) {
-        f(k);
-        f(x);
-      }
-    case MontyClassProxy(:final attrs):
-      // Its class compares by name and dataclass flag only (a class type
-      // is an equality leaf), so only the attributes each name keeps are
-      // children here.
-      _survivors(attrs).values.forEach(f);
+  if (v is MontyClassProxy) {
+    // Equality compares the class separately and keeps the last attribute.
+    _survivors(v.attrs).values.forEach(f);
+  } else {
+    _valueChildren(v).forEach(f);
   }
 }
+
+Iterable<MontyValue> _valueChildren(Object value) => switch (value) {
+  MontyList(:final items) ||
+  MontyTuple(:final items) ||
+  MontySet(:final items) ||
+  MontyFrozenSet(:final items) ||
+  MontyNamedTuple(:final items) => items,
+  MontyDict(:final pairs) => [
+    for (final (key, item) in pairs) ...[key, item],
+  ],
+  _ => const [],
+};
 
 /// Computes a node's hash from its children's, through [child].
 abstract class _Hasher {
@@ -1887,3 +1887,57 @@ MontySet _buildSet(
 
   return set;
 }
+
+/// Whether [value] is a [ClassType] or [ClassInstance] backed by a declaration.
+bool isDeclaredHostWrapper(Object value) => switch (value) {
+  ClassInstance(:final classType) => classType.value.type != null,
+  ClassType(value: final declared) => declared.type != null,
+  _ => false,
+};
+
+/// Visits each identity once, including children supplied by the caller.
+void visitHostValues(
+  Object? root,
+  void Function(Object) visit, {
+  Iterable<Object?> Function(Object)? wrapperChildren,
+}) {
+  final seen = Zone.current[_walkKey] as Set<Object>? ?? Set<Object>.identity();
+  runZoned(() {
+    final pending = <Object?>[root];
+    while (pending.isNotEmpty) {
+      final value = pending.removeLast();
+      if (value == null || !seen.add(value)) continue;
+      visit(value);
+      pending.addAll(_children(value, wrapperChildren));
+    }
+  }, zoneValues: {_walkKey: seen});
+}
+
+final _walkKey = Object();
+
+Iterable<Object?> _children(
+  Object value,
+  Iterable<Object?> Function(Object)? wrappers,
+) => switch (value) {
+  ClassInstance<Object>() ||
+  ClassType<Object>() => wrappers?.call(value) ?? const [],
+  ExternalModule(:final Map<String, Object?> attrs) ||
+  MontyClassTypeProxy(:final Map<String, Object?> attrs) => attrs.values,
+  MontyClassProxy(:final attrs, :final classType) => [
+    classType,
+    ...attrs.values,
+  ],
+  _ => _containerChildren(value),
+};
+
+Iterable<Object?> _containerChildren(Object value) => switch (value) {
+  final MontyValue item => _valueChildren(item),
+  final Map<Object?, Object?> items => [...items.keys, ...items.values],
+  _ => _sequenceChildren(value),
+};
+
+Iterable<Object?> _sequenceChildren(Object value) => switch (value) {
+  final List<Object?> items => items,
+  final Set<Object?> items => items,
+  _ => const [],
+};

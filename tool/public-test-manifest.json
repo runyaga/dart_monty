@@ -776,6 +776,11 @@
     },
     {
       "dependencies": [],
+      "path": "lib/src/protocol/arena_writer.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "lib/src/protocol/declarations/host_conversion.dart",
       "role": "support"
     },
@@ -1555,6 +1560,7 @@
     },
     {
       "dependencies": [
+        "lib/src/protocol/arena_writer.dart",
         "lib/src/protocol/declarations/host_conversion.dart",
         "lib/src/protocol/declarations/host_conversion_error.dart",
         "lib/src/protocol/declarations/host_default.dart",

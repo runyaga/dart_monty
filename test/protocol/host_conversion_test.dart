@@ -3,6 +3,7 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:dart_monty/src/protocol/arena_writer.dart';
 import 'package:dart_monty/src/protocol/declarations/host_default.dart';
 import 'package:dart_monty/src/protocol/declarations/host_optional.dart';
 import 'package:dart_monty/src/protocol/monty_snapshot.dart';
@@ -32,6 +33,39 @@ Matcher _resultFailure(String path) => isA<HostCallbackContractError>().having(
 );
 
 void main() {
+  const eager = ExposurePolicies(eagerAttrs: ExposurePolicy.allPublic());
+
+  test('any preserves main raw wrappers without reading getters', () {
+    var reads = 0;
+    final type = ClassType(
+      HostClass<Object>(
+        'Raw',
+        attributes: {'constant': () => ++reads},
+        instance: (
+          fields: {'field': (_) => ++reads},
+          properties: {},
+          methods: {},
+        ),
+      ),
+      policies: eager,
+    );
+    final instance = ClassInstance(Object(), classType: type, policies: eager);
+    for (final value in <MontyValue>[type, instance]) {
+      expect(_conversion.encode(HostTypes.any, value), same(value));
+      expect(_decode(HostTypes.any, value), same(value));
+    }
+    expect(reads, 0);
+  });
+
+  test('raw class getter failure precedes missing registry as on main', () {
+    final failure = StateError('raw getter');
+    final type = ClassType(
+      HostClass<Object>('Raw', attributes: {'constant': () => throw failure}),
+      policies: eager,
+    );
+    expect(() => ArenaWriter().add(type), throwsA(same(failure)));
+  });
+
   test('contract errors expose immutable inspection data', () {
     try {
       _conversion.encode(

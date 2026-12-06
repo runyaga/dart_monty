@@ -70,7 +70,7 @@ final class _ModuleNamespace {
     HostValueConversion conversion,
   ) {
     final resolver = _ModuleResolver(symbols, functions, conversion);
-    for (final path in modules.keys) {
+    for (final path in symbols.keys) {
       final dot = path.lastIndexOf('.');
       if (dot >= 0 && !modules.containsKey(path.substring(0, dot))) {
         HostModuleDeclaration.invalid(path, 'Missing parent module');
@@ -97,13 +97,45 @@ String _aliasStub(String local, String target) {
 const _stubImports =
     'from typing import Any, Callable, Literal, Optional, Union, overload';
 
-String _functionStub(String name, HostCallableShape shape) => [
-  for (final alternative in shape.overloads) ...[
-    '@overload',
-    _signatureStub(name, alternative, isAsync: shape.isAsync),
-  ],
-  _signatureStub(name, shape, isAsync: shape.isAsync),
-].join('\n');
+String _functionStub(String name, HostCallableShape shape) =>
+    _CallableStub(name, shape).render();
+
+final class _CallableStub {
+  const _CallableStub(
+    this.name,
+    this.shape, {
+    this.receiver,
+    this.resultAnnotation,
+  });
+  final String name;
+  final HostCallableShape shape;
+  final String? receiver;
+  final String? resultAnnotation;
+
+  String render() => [
+    for (final alternative in shape.overloads) ...[
+      '@overload',
+      _signature(alternative),
+    ],
+    _signature(shape),
+  ].join('\n');
+
+  String _signature(HostCallableShape signature) {
+    final stub = _signatureStub(name, signature, isAsync: shape.isAsync);
+    final withReceiver = receiver == null
+        ? stub
+        : stub.replaceFirst(
+            '(',
+            '($receiver${signature.parameters.isEmpty ? '' : ', '}',
+          );
+    return resultAnnotation == null
+        ? withReceiver
+        : withReceiver.replaceFirst(
+            '-> ${signature.result.annotation}:',
+            '-> $resultAnnotation:',
+          );
+  }
+}
 
 String _signatureStub(
   String name,
@@ -201,6 +233,8 @@ final class _ModuleResolver {
         value = functions[path] ?? resolve(target);
       case final ExternalFunction _:
         value = functions[path];
+      case final ClassType<Object> wrapper:
+        value = wrapper;
       case final HostAttribute attribute:
         value = conversion.encode(
           attribute.type,
@@ -218,14 +252,10 @@ final class _ModuleResolver {
   }
 
   ExternalModule _module(String path, ExternalModule module) {
-    final attrs = <String, Object?>{
-      '__doc__': ?module.docstring,
-    };
+    final attrs = <String, Object?>{'__doc__': ?module.docstring};
     final prefix = '$path.';
     for (final name in symbols.keys.where(
-      (symbolName) =>
-          symbolName.startsWith(prefix) &&
-          !symbolName.substring(prefix.length).contains('.'),
+      (symbolName) => _isDirectChild(symbolName, prefix),
     )) {
       attrs[name.substring(prefix.length)] = resolve(name);
     }
@@ -233,19 +263,12 @@ final class _ModuleResolver {
     if (all != null) {
       for (final name in all) {
         if (!attrs.containsKey(name)) {
-          HostModuleDeclaration.invalid(
-            '$path.$name',
-            'Unresolved export',
-          );
+          HostModuleDeclaration.invalid('$path.$name', 'Unresolved export');
         }
       }
       attrs['__all__'] = all;
     }
-    return freezeDeclaredModule(
-      module,
-      attrs,
-      _moduleStubs(module),
-    );
+    return freezeDeclaredModule(module, attrs, _moduleStubs(module, symbols));
   }
 }
 
@@ -270,8 +293,8 @@ String _parameterStub(HostParameter<Object?> parameter) {
   return '$prefix${parameter.name}: ${parameter.type.annotation}$fallback';
 }
 
-String _moduleStubs(ExternalModule module) => [
-  _stubImports,
+String _moduleStubs(ExternalModule module, Map<String, Object> symbols) => [
+  ..._moduleClassPrelude(module, symbols),
   for (final function in module.functions)
     _functionStub(function.name, HostExecutable.of(function).shape),
   for (final attribute in module.attributes)
@@ -283,3 +306,24 @@ String _moduleStubs(ExternalModule module) => [
   if (module.all case final all?)
     '__all__ = ${all.map((name) => "'$name'").toList()}',
 ].join('\n');
+
+Iterable<String> _moduleClassPrelude(
+  ExternalModule module,
+  Map<String, Object> symbols,
+) sync* {
+  yield _stubImports;
+  if (symbols.values.any((value) => value is ClassType<Object>)) {
+    yield 'from typing import Never';
+  }
+  final prefix = '${module.name}.';
+  for (final entry in symbols.entries) {
+    if (entry.value case final ClassType<Object> wrapper) {
+      if (_isDirectChild(entry.key, prefix)) {
+        yield _classStub(wrapper, name: null);
+      }
+    }
+  }
+}
+
+bool _isDirectChild(String name, String prefix) =>
+    name.startsWith(prefix) && !name.substring(prefix.length).contains('.');

@@ -229,7 +229,7 @@ final class ArenaWriter {
     }
     // A class wrapper registers at each meeting, before its node is reused.
     if (child is ClassType<Object>) {
-      return _enterHostClass(_HostClass.of(child), open, stack);
+      return _enterHostClass(_hostClass(child), open, stack);
     }
     // A module is not an ordinary value: it enters the sandbox through
     // `external_modules` only. It is refused before the memo is consulted,
@@ -376,8 +376,11 @@ final class ArenaWriter {
         'Circular reference detected',
       );
     }
-    final type = _HostClass.of(w.classType, overwrite: false);
-    final attrs = _raising(w, w.eagerAttributes);
+    final type = _invocationScope(
+      w.classType,
+      () => _HostClass.of(w.classType, overwrite: false),
+    );
+    final attrs = _invocationScope(w, () => _raising(w, w.eagerAttributes));
     objects.register(w);
     open.add(w);
     stack.add(
@@ -730,7 +733,16 @@ ArgumentError _hashabilityRefusal(
 }
 
 /// Encodes one root and restores the enclosing root's refusal policy.
-int _run(ArenaWriter writer, Object? value, {required bool parity}) {
+int _run(ArenaWriter writer, Object? value, {required bool parity}) =>
+    ClassTypeDeclarationInternal.withEagerReads(
+      () => _runWithEagerReads(writer, value, parity: parity),
+    );
+
+int _runWithEagerReads(
+  ArenaWriter writer,
+  Object? value, {
+  required bool parity,
+}) {
   final enclosingParity = writer._parity;
   writer._parity = parity;
   try {
@@ -1287,3 +1299,16 @@ pb.RaisedException? _boundaryError(Object error) => switch (error) {
     ),
   _ => null,
 };
+
+extension on ArenaWriter {
+  T _invocationScope<T>(MontyValue wrapper, T Function() read) {
+    final scope = _host(wrapper).invocationScope;
+    return scope == null ? read() : scope(wrapper, read) as T;
+  }
+}
+
+extension on ArenaWriter {
+  _HostClass _hostClass(ClassType<Object> child) => child.value.type == null
+      ? _HostClass.of(child)
+      : _invocationScope(child, () => _HostClass.of(child));
+}

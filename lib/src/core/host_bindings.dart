@@ -1,16 +1,17 @@
 import 'dart:collection';
 
 import 'package:collection/collection.dart';
-
 import 'package:dart_monty/src/core/host_answers.dart'
     show HostModules, ModuleRegistration;
 import 'package:dart_monty/src/core/host_argument_binder.dart';
 import 'package:dart_monty/src/protocol/declarations/host_default.dart';
+import 'package:dart_monty/src/protocol/host_objects.dart';
 import 'package:dart_monty/src/protocol/values/monty_value.dart';
 
 export 'package:dart_monty/src/protocol/declarations/host_default.dart'
     show DuplicateHostDeclaration;
 
+part 'host_binding_classes.dart';
 part 'host_binding_modules.dart';
 part 'host_stub_symbols.dart';
 
@@ -20,8 +21,12 @@ final class HostBindings {
   HostBindings({
     List<ExternalFunction> functions = const [],
     List<ExternalModule> modules = const [],
+    List<ClassType<Object>> classes = const [],
+    List<ClassInstance<Object>> receivers = const [],
     Map<String, ExternalModule Function()> moduleFactories = const {},
-  }) : functions = List.unmodifiable(functions),
+  }) : classes = List.unmodifiable(classes),
+       receivers = List.unmodifiable(receivers),
+       functions = List.unmodifiable(functions),
        modules = List.unmodifiable(modules),
        moduleFactories = Map.unmodifiable(moduleFactories) {
     final names = <String>{};
@@ -31,15 +36,16 @@ final class HostBindings {
         HostModuleDeclaration.duplicate(function.name);
       }
     }
-    final namespace = _ModuleNamespace(this.modules);
-    for (final name in namespace.symbols.keys) {
-      if (!names.add(name)) HostModuleDeclaration.duplicate(name);
-    }
-    for (final path in this.moduleFactories.keys) {
-      HostModuleDeclaration.checkPath(path);
-      if (!names.add(path)) HostModuleDeclaration.duplicate(path);
-    }
+    _validateClassNames(this.classes, this.receivers, names);
+    _validateModuleNames(this.modules, names);
+    _validateFactoryNames(this.moduleFactories.keys, names);
   }
+
+  /// The declared class views exported into their nominal namespace.
+  final List<ClassType<Object>> classes;
+
+  /// The registered receivers and their class views.
+  final List<ClassInstance<Object>> receivers;
 
   /// The declared modules selected for each checkout.
   final List<ExternalModule> modules;
@@ -84,32 +90,50 @@ final class FrozenHostBindings {
   FrozenHostBindings(HostBindings? bindings) {
     final namespace = _checkoutNamespace(bindings);
     stubModules.addAll(namespace.modules.keys);
+    _prepareClassNames(bindings);
     _slots.addAll(namespace.symbols.keys);
     final callablePaths = _callablePaths(bindings, namespace);
     if (_slots.isNotEmpty || callablePaths.isNotEmpty) {
       stubModules.add('__main__');
     }
-    final selected = callablePaths.values;
+    _prepareReferences(callablePaths);
     namespace._checkHints(callablePaths);
-    final conversion = HostValueConversion(
-      acceptsCallable: (reference, shape) => selected.any(
-        (function) =>
-            identical(function, reference) &&
-            identical(HostExecutable.of(function).shape, shape),
-      ),
-    );
-    final values = _prepareDefaults(callablePaths, conversion);
-    _prepareFunctions(callablePaths, conversion, values);
+    final conversion = _valueConversion();
+    _checkReceivers(callablePaths.values, bindings);
+    final shapePaths = _shapePaths(callablePaths, bindings);
+    _memberShapes.addAll(shapePaths.keys);
+    _initializeDefaults(shapePaths, conversion);
+    _prepareFunctions(callablePaths, conversion);
     _modules.addAll(namespace.freeze(_functions, conversion));
   }
 
+  final _views = <ClassType<Object>>{};
+  final _classes = <String, ClassType<Object>>{};
+  final _memberShapes = <HostCallableShape>{};
+  final _defaultValues = Map<HostParameter<Object?>, Object?>.identity();
+  late final HostValueConversion _conversion;
+  late final Map<String, ({Object? value, bool supplied})> Function(
+    List<Object?>,
+    Map<String, Object?>,
+  )
+  Function(String, List<HostParameter<Object?>>)
+  _createBinder = createHostArgumentBinderFactory(
+    values: _defaultValues,
+  );
+  final _pipelines = <(String, HostCallableShape), _HostPipeline>{};
+
+  final _references = Map<ExternalFunction, String>.identity();
+
+  /// The checkout registry enters declared member dispatch.
+  late final objects = HostObjects(invocationScope: _scope);
+
   /// Renders the global declaration projection sent with Configure.
   String stubs(String? manual) {
-    if (_slots.isEmpty) return manual ?? '';
+    if (_hasNoDeclarations) return manual ?? '';
     checkStubs(manual, uri: 'host:manual');
     return [
       ?manual,
-      _stubImports,
+      ..._classStubs(),
       for (final entry in _functions.entries.where(
         (candidate) => !candidate.key.contains('.'),
       ))
@@ -187,7 +211,7 @@ final class FrozenHostBindings {
   Map<String, MontyValue> lookup(Map<String, MontyValue> raw) {
     if (_slots.isEmpty) return raw;
     check(raw);
-    return _DeclaredLookup(_functions, raw, _slots);
+    return _DeclaredLookup({..._functions, ..._classes}, raw, _slots);
   }
 
   /// Rejects feed registrations before execution.
@@ -198,7 +222,7 @@ final class FrozenHostBindings {
       if (_slots.contains(entry.key)) {
         throw _FrozenHostDeclaration(entry.key);
       }
-      _checkValue(value, _functions);
+      _checkValue(value, {..._functions, ..._classes});
     }
   }
 }
@@ -212,7 +236,7 @@ final class _Invocation implements HostCall {
 final class _DeclaredLookup extends MapBase<String, MontyValue> {
   _DeclaredLookup(this.declared, this.raw, this.slots);
   final Set<String> slots;
-  final Map<String, ExternalFunction> declared;
+  final Map<String, MontyValue> declared;
   final Map<String, MontyValue> raw;
 
   @override
@@ -236,18 +260,12 @@ final class _DeclaredLookup extends MapBase<String, MontyValue> {
   MontyValue? remove(Object? key) => throw _FrozenHostDeclaration('$key');
 }
 
-void _checkValue(Object? root, Map<String, ExternalFunction> declared) {
-  final pending = <Object?>[root];
-  final visited = HashSet<Object>.identity();
-  while (pending.isNotEmpty) {
-    final value = pending.removeLast();
-    if (value == null || !visited.add(value)) continue;
-    if (value is ExternalFunction && declared.containsKey(value.name)) {
-      throw _FrozenHostDeclaration(value.name);
-    }
-    _pendingValues(value, pending);
-  }
-}
+void _checkValue(Object? root, Map<String, MontyValue> declared) =>
+    visitHostValues(root, (value) {
+      if (value is ExternalFunction && declared.containsKey(value.name)) {
+        throw _FrozenHostDeclaration(value.name);
+      }
+    });
 
 /// Manual stub text claims a declared symbol.
 final class HostStubCollision implements Exception {
@@ -292,19 +310,19 @@ Map<String, ExternalFunction> _callablePaths(
 }
 
 Map<HostParameter<Object?>, Object?> _prepareDefaults(
-  Map<String, ExternalFunction> callablePaths,
+  Map<HostCallableShape, String> shapePaths,
   HostValueConversion conversion,
 ) {
   final recipes = Map<HostDefault<Object?>, Object?>.identity();
   final values = Map<HostParameter<Object?>, Object?>.identity();
-  for (final entry in callablePaths.entries) {
-    for (final parameter in HostExecutable.of(entry.value).shape.parameters) {
+  for (final entry in shapePaths.entries) {
+    for (final parameter in entry.key.parameters) {
       final marker = parameter.defaultValue;
       if (marker == null) continue;
       values[parameter] = HostExecutable.defaultValue(
         parameter,
         conversion,
-        entry.key,
+        entry.value,
         recipes,
       );
     }
@@ -324,27 +342,6 @@ Object? _boundArgument(
       : HostExecutable.omitted(parameter, argument.value);
 }
 
-void _pendingValues(Object value, List<Object?> pending) {
-  switch (value) {
-    case MontyDict(:final pairs):
-      for (final (key, item) in pairs) {
-        pending
-          ..add(key)
-          ..add(item);
-      }
-    case ExternalModule(attrs: final Map<String, Object?> attributes) ||
-        MontyClassProxy(attrs: final Map<String, Object?> attributes) ||
-        MontyClassTypeProxy(attrs: final Map<String, Object?> attributes):
-      pending.addAll(attributes.values);
-    case final Map<Object?, Object?> items:
-      pending
-        ..addAll(items.keys)
-        ..addAll(items.values);
-    default:
-      pending.addAll(_sequenceValues(value));
-  }
-}
-
 _ModuleNamespace _checkoutNamespace(HostBindings? bindings) {
   final namespace = _ModuleNamespace([
     ...?bindings?.modules,
@@ -359,23 +356,7 @@ _ModuleNamespace _checkoutNamespace(HostBindings? bindings) {
     }
     namespace.symbols[function.name] = function;
   }
-  namespace.resolveCallables();
-  return namespace;
-}
-
-Iterable<Object?> _sequenceValues(Object value) {
-  switch (value) {
-    case MontyList(items: final Iterable<Object?> children) ||
-        MontyTuple(items: final Iterable<Object?> children) ||
-        MontyNamedTuple(items: final Iterable<Object?> children) ||
-        MontySet(items: final Iterable<Object?> children) ||
-        MontyFrozenSet(items: final Iterable<Object?> children) ||
-        (List<Object?>() && final Iterable<Object?> children) ||
-        (Set<Object?>() && final Iterable<Object?> children):
-      return children;
-    default:
-      return const [];
-  }
+  return _resolveNamespace(namespace, bindings);
 }
 
 final class _FrozenHostDeclaration extends FrozenHostDeclaration {
@@ -392,28 +373,40 @@ final class _HostStubCollision extends HostStubCollision {
   String toString() => 'HostStubCollision: $path: $reason';
 }
 
+typedef _HostPipeline =
+    Object? Function(
+      HostExecutable executable,
+      List<MontyValue> args,
+      Map<String, MontyValue> kwargs,
+    );
+
+extension on FrozenHostBindings {
+  _HostPipeline _pipeline(String name, HostCallableShape shape) =>
+      _pipelines.putIfAbsent((name, shape), () {
+        final binder = _createBinder(name, shape.parameters);
+        return (executable, args, kwargs) {
+          final bound = binder(args, kwargs);
+          final arguments = [
+            for (final parameter in shape.parameters)
+              _boundArgument(parameter, bound, _conversion),
+          ];
+          return executable.invoke(_Invocation('${++_invocations}'), arguments);
+        };
+      });
+}
+
 extension on FrozenHostBindings {
   void _prepareFunctions(
     Map<String, ExternalFunction> callablePaths,
     HostValueConversion conversion,
-    Map<HostParameter<Object?>, Object?> values,
   ) {
-    final createBinder = createHostArgumentBinderFactory(values: values);
     for (final entry in callablePaths.entries) {
       final function = entry.value;
       final executable = HostExecutable.of(function);
       _shapes[entry.key] = executable.shape;
-      final binder = createBinder(function.name, executable.shape.parameters);
+      final invoke = _pipeline(function.name, executable.shape);
       _functions[entry.key] = ExternalFunction(entry.key, (args, kwargs) {
-        final bound = binder(args, kwargs);
-        final arguments = [
-          for (final parameter in executable.shape.parameters)
-            _boundArgument(parameter, bound, conversion),
-        ];
-        final result = executable.invoke(
-          _Invocation('${++_invocations}'),
-          arguments,
-        );
+        final result = invoke(executable, args, kwargs);
         return conversion.encode(
           executable.shape.result,
           result,
@@ -430,8 +423,7 @@ extension on FrozenHostBindings {
 extension on _ModuleNamespace {
   Set<String> _hintNames(String prefix) => {
     for (final MapEntry(:key, :value) in symbols.entries)
-      if (key.startsWith(prefix) &&
-          !key.substring(prefix.length).contains('.') &&
+      if (_isDirectChild(key, prefix) &&
           value is! HostAttribute &&
           (prefix.isNotEmpty || value is! ExternalModule))
         key.substring(prefix.length),
@@ -454,4 +446,200 @@ extension on _ModuleNamespace {
     if (symbols[path] case final String target) return _hintPrefix(target);
     return path.substring(0, path.lastIndexOf('.') + 1);
   }
+}
+
+extension on FrozenHostBindings {
+  String _callableReference(Object reference) {
+    if (reference is BoundMethod) {
+      _checkBoundReceiver(reference);
+      return reference.name;
+    }
+    final function = reference as ExternalFunction;
+    final path = _references[function];
+    HostInvocation.checkRegistered(function, path != null);
+    if (path != null) return path;
+    final adapter = _functions[function.name];
+    if (_slots.contains(function.name) && !identical(adapter, function)) {
+      throw _FrozenHostDeclaration(function.name);
+    }
+    return function.name;
+  }
+
+  bool get _hasNoDeclarations => _slots.isEmpty && _views.isEmpty;
+
+  Iterable<String> _classStubs() sync* {
+    yield _stubImports;
+    if (_views.isNotEmpty) yield 'from typing import Never';
+    for (final wrapper in _views) {
+      yield _classStub(
+        wrapper,
+        name: _classes.containsValue(wrapper)
+            ? wrapper.value.name
+            : '_${wrapper.value.name}View_${wrapper.id.replaceAll('-', '')}',
+      );
+    }
+  }
+
+  void _prepareClassNames(HostBindings? bindings) {
+    for (final wrapper in bindings?.classes ?? <ClassType<Object>>[]) {
+      final path = _classPath(wrapper);
+      if (!path.contains('.')) _classes[path] = wrapper;
+    }
+  }
+
+  void _prepareReferences(
+    Map<String, ExternalFunction> callablePaths,
+  ) {
+    for (final entry in callablePaths.entries) {
+      _references.putIfAbsent(entry.value, () => entry.key);
+    }
+  }
+
+  Map<HostCallableShape, String> _shapePaths(
+    Map<String, ExternalFunction> callablePaths,
+    HostBindings? bindings,
+  ) {
+    _views.addAll({
+      ...?bindings?.classes,
+      for (final receiver in bindings?.receivers ?? <ClassInstance<Object>>[])
+        receiver.classType,
+    });
+    return {
+      for (final entry in callablePaths.entries)
+        HostExecutable.of(entry.value).shape: entry.key,
+      for (final wrapper in _views)
+        for (final shape in wrapper.declarationShapes)
+          shape: _classPath(wrapper),
+    };
+  }
+}
+
+extension on FrozenHostBindings {
+  void _checkBoundReceiver(BoundMethod reference) {
+    if (isDeclaredHostWrapper(reference.receiver) &&
+        !identical(objects[reference.receiverId], reference.receiver)) {
+      HostInvocation.unregistered(reference.name);
+    }
+  }
+}
+
+void _validateClassNames(
+  List<ClassType<Object>> classes,
+  List<ClassInstance<Object>> receivers,
+  Set<String> names,
+) {
+  _validateClasses(classes, receivers);
+  for (final wrapper in classes) {
+    final path = _classPath(wrapper);
+    if (!names.add(path)) HostModuleDeclaration.duplicate(path);
+  }
+}
+
+String _classPath(ClassType<Object> wrapper) =>
+    wrapper.value.type?.qualifiedName ??
+    (throw StateError('Missing class path'));
+
+_ModuleNamespace _resolveNamespace(
+  _ModuleNamespace namespace,
+  HostBindings? bindings,
+) {
+  for (final wrapper in bindings?.classes ?? <ClassType<Object>>[]) {
+    namespace._put(_classPath(wrapper), wrapper);
+  }
+  namespace.resolveCallables();
+  return namespace;
+}
+
+extension on FrozenHostBindings {
+  Object? _scope(MontyValue? wrapper, Object? Function() body) {
+    final view = switch (wrapper) {
+      ClassInstance(:final classType) => classType,
+      final ClassType<Object> type => type,
+      _ => null,
+    };
+    if (view != null && view.value.type != null && !_views.contains(view)) {
+      HostInvocation.unregistered(view.value.name);
+    }
+    return HostInvocation.scope(
+      body,
+      _dispatchMember,
+      acceptsCallable: _conversion.acceptsCallable,
+      validateCallable: _conversion.validateCallable,
+    );
+  }
+}
+
+void _checkReceivers(
+  Iterable<ExternalFunction> functions,
+  HostBindings? bindings,
+) {
+  for (final function in functions) {
+    final receiver = HostExecutable.of(function).receiver;
+    if (receiver != null &&
+        !(bindings?.receivers.contains(receiver) ?? false)) {
+      HostInvocation.unregistered(function.name);
+    }
+  }
+}
+
+extension on FrozenHostBindings {
+  HostValueConversion _valueConversion() {
+    final conversion = HostValueConversion.checked(
+      HostValueConversion(
+        acceptsCallable: _acceptsCallable,
+      ),
+      allowCoercion: true,
+      readRawWrappers: false,
+      validateCallable: _callableReference,
+    );
+    readHostWrappersWith(conversion, _wrapperChildren);
+
+    return conversion;
+  }
+}
+
+void _validateModuleNames(List<ExternalModule> modules, Set<String> names) {
+  final namespace = _ModuleNamespace(modules);
+  for (final name in namespace.symbols.keys) {
+    if (!names.add(name)) HostModuleDeclaration.duplicate(name);
+  }
+}
+
+void _validateFactoryNames(Iterable<String> paths, Set<String> names) {
+  for (final path in paths) {
+    HostModuleDeclaration.checkPath(path);
+    if (!names.add(path)) HostModuleDeclaration.duplicate(path);
+  }
+}
+
+extension on FrozenHostBindings {
+  void _initializeDefaults(
+    Map<HostCallableShape, String> shapePaths,
+    HostValueConversion conversion,
+  ) {
+    final values = _prepareDefaults(shapePaths, conversion);
+    _conversion = conversion;
+    _defaultValues.addAll(values);
+  }
+}
+
+extension on FrozenHostBindings {
+  bool _acceptsCallable(ExternalFunction reference, HostCallableShape shape) {
+    try {
+      _callableReference(reference);
+      return identical(HostInvocation.shapeOf(reference), shape);
+    } on FrozenHostDeclaration {
+      return false;
+    } on UndeclaredHostCallable {
+      return false;
+    }
+  }
+
+  Iterable<Object?> _wrapperChildren(Object value) => switch (_scope(
+    value as MontyValue,
+    () => hostWrapperChildren(value),
+  )) {
+    final Iterable<Object?> children => children,
+    _ => throw StateError('Wrapper children were not read'),
+  };
 }

@@ -43,6 +43,17 @@ module factories that run once per checkout. Pass it as `hostBindings` when a
 session is checked out. A module's typed non-callable values are `HostAttribute`
 entries built with `HostAttribute.value`.
 
+`HostClass.declared` declares a host class with a nominal `type`, an optional
+`HostConstructor` and a list of `HostMember` entries. `HostSignature.bindConstructor`
+binds the constructor. `HostMember.field`, `HostMember.property` and
+`HostMember.fieldParameter` declare data attributes, and
+`HostSignature.bindMethod`, `bindClassMethod` and `bindStaticMethod` declare
+callable members. Each member's `kind` is a `HostMemberKind`. Pass the class
+views as `HostBindings.classes` and registered instances as
+`HostBindings.receivers`. A bound method whose declared receiver is not
+registered with the checkout raises `UndeclaredHostCallable` when it crosses
+into Python.
+
 `HostBindings` rejects two registrations for one namespace slot with
 `DuplicateHostDeclaration`. A feed that replaces a declared symbol raises
 `FrozenHostDeclaration`, and manual stub text that claims a declared symbol

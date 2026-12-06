@@ -25,12 +25,98 @@ final class HostClass<T extends Object> extends _HostClassMembers<T> {
     super.construct,
   });
 
+  /// Declares a class with typed constructor and instance members.
+  factory HostClass.declared(
+    String name, {
+    required HostType<T> type,
+    HostConstructor<T>? constructor,
+    List<HostMember<T>> members = const [],
+    List<HostAttribute> attributes = const [],
+    String? docstring,
+    bool isDataclass = false,
+  }) {
+    final declaration = HostClassDeclaration<T>(
+      name,
+      type,
+      constructor,
+      members,
+      attributes,
+      docstring,
+      isDataclass,
+    );
+    final result = HostClass<T>(
+      name,
+      isDataclass: isDataclass,
+      construct: constructor == null ? null : declaration.construct,
+      attributes: {
+        for (final item in attributes) item.name: () => item.dartValue,
+      },
+      instance: (
+        fields: {
+          for (final member in members)
+            if (member.kind == HostMemberKind.field)
+              member.name: (self) => declaration.read(self, member),
+        },
+        properties: {
+          for (final member in members)
+            if (member.kind == HostMemberKind.property)
+              member.name: (self) => declaration.read(self, member),
+        },
+        methods: {
+          for (final member in members)
+            if (member.kind == HostMemberKind.method)
+              member.name: (self, args, kwargs) =>
+                  declaration.call(self, member, args, kwargs),
+        },
+      ),
+    );
+    _classDeclarations[result] = declaration;
+    return result;
+  }
+
+  /// The nominal descriptor, absent for raw classes.
+  HostType<T>? get type => _declaration?.type;
+
+  /// The declared constructor.
+  HostConstructor<T>? get constructor => _declaration?.constructor;
+
+  /// The immutable declared instance members.
+  List<HostMember<T>> get members => _declaration?.members ?? const [];
+
+  /// The immutable declared class attributes.
+  List<HostAttribute> get attributes => _declaration?.attributes ?? const [];
+
+  /// The declared class documentation.
+  String? get docstring => _declaration?.docstring;
+
+  /// Returns an exposed instance method bound to this receiver.
+  // The positional parameter name is fixed by the package export golden.
+  // ignore: avoid-shadowing
+  ExternalFunction bind(ClassInstance<T> receiver, String name) {
+    final declaration = _declaration;
+    if (!identical(receiver.classType.value, this) ||
+        declaration == null ||
+        !receiver.classType.instanceExposure.allowedMethods.exposes(
+          name,
+        )) {
+      HostModuleDeclaration.invalid(
+        name,
+        'Incompatible or denied receiver view',
+      );
+    }
+    final function = declaration.bind(receiver.value, name);
+    HostInvocation.attachReceiver(function, receiver);
+    return function;
+  }
+
   /// The Python-visible class name, such as `Point`.
   final String name;
 
   /// Whether the class is a dataclass in the sandbox.
   final bool isDataclass;
 }
+
+final _classDeclarations = Expando<HostClassDeclaration<Object>>();
 
 /// A host function as a value: a Python callable named [name].
 ///
@@ -78,8 +164,6 @@ final class ExternalFunction extends MontyValue {
       Map<String, MontyValue> kwargs,
     )
     fn, {
-    // Public callers outside dart_monty/lib pass this parameter.
-    // ignore: never-passed-parameters
     this.docstring,
   }) : _callback = fn;
 
@@ -130,7 +214,9 @@ final class ExternalFunction extends MontyValue {
 /// Dart closure has no `__name__`, so the name travels with it).
 final class BoundMethod {
   /// The method read under [name].
-  const BoundMethod._(this.name, this._function);
+  const BoundMethod._(this.name, this._function, this._receiver);
+
+  final MontyValue _receiver;
 
   /// The attribute name it was read under.
   final String name;
@@ -199,6 +285,13 @@ final class ExposurePolicy {
     (false, null) => 'ExposurePolicy.none()',
     (false, final names?) => 'ExposurePolicy.named($names)',
   };
+}
+
+/// Internal exposure queries for declaration projections.
+extension ExposurePolicyInternal on ExposurePolicy {
+  /// Whether the policy exposes a public member or an explicitly named member.
+  bool exposes(String name) =>
+      _all ? !name.startsWith('_') : (_names?.contains(name) ?? false);
 }
 
 const ListEquality<String> _nameEquality = ListEquality<String>();
@@ -366,11 +459,11 @@ final class ClassType<T extends Object> extends MontyValue {
     ExposurePolicies instancePolicies = const ExposurePolicies(),
     Object? Function(String name, Object? value)? convertValue,
     String? id,
-  }) : id = id == null ? (_typeIds[value] ??= _uuid4()) : _checkedId(id),
+  }) : id = _classViewId(value, id),
        _policies = _normalized(policies),
        _init = init,
        _instancePolicies = _normalized(instancePolicies),
-       _convert = convertValue;
+       _convert = _classConversion(value, init, convertValue);
 
   /// The class.
   final HostClass<T> value;
@@ -412,25 +505,27 @@ final class ClassType<T extends Object> extends MontyValue {
   /// `'all'` skips a constant that holds a function, as upstream's
   /// `_is_class_machinery` skips callables. A name listed explicitly is
   /// read whatever it holds.
-  Map<String, Object?> _eagerAttributes() {
-    final all = _policies.eagerAttrs == 'all';
+  Map<String, Object?> _eagerAttributes({bool cache = false}) =>
+      _readEagerAttributes(this, () {
+        final all = _policies.eagerAttrs == 'all';
 
-    return _convertAll(this, [
-      for (final name in _eagerNames(
-        _policies.eagerAttrs,
-        value._attributes.keys,
-      ))
-        if (_attribute(name) case final read when !all || read is! BoundMethod)
-          (name, read),
-    ]);
-  }
+        return _convertAll(this, [
+          for (final name in _eagerNames(
+            _policies.eagerAttrs,
+            value._attributes.keys,
+          ))
+            if (_exposedAttribute(name) case final read
+                when !all || read is! BoundMethod)
+              (name, read),
+        ]);
+      }, cache: cache || value._declaration != null);
 
   /// A lazy class attribute. Raises `AttributeError` when [name] is not
   /// exposed.
   Object? _lookupLazyAttr(String name) {
     if (!_allows(_policies.lazyAttrs, name)) throw _error(name);
 
-    return _convertValue(name, _attribute(name));
+    return _convertValue(name, _exposedAttribute(name));
   }
 
   /// Calls the class: `__call__` constructs, any other name is a
@@ -441,8 +536,8 @@ final class ClassType<T extends Object> extends MontyValue {
     Map<String, MontyValue> kwargs,
   ) {
     if (name == '__call__') return _construct(args, kwargs);
-    final method = value._methods[name];
-    if (method == null || !_allows(_policies.allowedMethods, name)) {
+    final method = _classMethod(this, name);
+    if (method == null || !_policyExposes(_policies.allowedMethods, name)) {
       throw _error(name);
     }
 
@@ -472,13 +567,13 @@ final class ClassType<T extends Object> extends MontyValue {
 
   /// The hook: [item] as it crosses for member [name]. Unchanged by
   /// default.
-  Object? _convertValue(String name, Object? item) =>
-      _convert == null ? item : _convert(name, item);
+  Object? _convertValue(String name, Object? item, {Object? receiver}) =>
+      _convertDeclaredValue(this, name, item, receiver ?? this);
 
   /// What `getattr` on the class finds: a constant, else a classmethod,
   /// else an instance method (the plain function, sent by name).
   Object? _attribute(String name) => switch (value._attributes[name]) {
-    final read? => _named(name, read()),
+    final read? => _named(this, name, read()),
     null => _classMethodAttribute(this, name),
   };
 
@@ -515,12 +610,12 @@ final class ClassInstance<T extends Object> extends MontyValue {
   ClassInstance(
     this.value, {
     required this.classType,
-    ExposurePolicies policies = const ExposurePolicies(),
+    ExposurePolicies? policies,
     // Public callers outside dart_monty/lib pass this parameter.
     // ignore: never-passed-parameters
     String? id,
   }) : id = id == null ? _uuid4() : _checkedId(id),
-       _policies = _normalized(policies);
+       _policies = _instanceViewPolicies(classType, policies);
 
   /// The instance.
   final T value;
@@ -554,17 +649,17 @@ final class ClassInstance<T extends Object> extends MontyValue {
 
   /// The attributes sent with the instance: `'all'` sends every public
   /// field, a list exactly those names, each through `convertValue`.
-  Map<String, Object?> _eagerAttributes() => _convertAll(this, [
-    for (final name in _eagerNames(_policies.eagerAttrs, _members.fields.keys))
-      (name, _attribute(name)),
-  ]);
+  Map<String, Object?> _eagerAttributes({bool cache = false}) =>
+      _instanceAttributes(this, cache);
 
   /// A lazy attribute. Raises `AttributeError` when [name] is not exposed. Any
   /// other throw is raised in the sandbox.
   Object? _lookupLazyAttr(String name) {
-    if (!_allows(_policies.lazyAttrs, name)) throw _error(name);
+    if (!classType._policyExposes(_policies.lazyAttrs, name)) {
+      throw _error(name);
+    }
 
-    return _convertValue(name, _attribute(name));
+    return _convertValue(name, _exposedAttribute(name));
   }
 
   /// Calls method [name] on [value]. `__call__` is always refused on an
@@ -589,7 +684,9 @@ final class ClassInstance<T extends Object> extends MontyValue {
         "'${classType.value.name}' object is not callable",
       );
     }
-    if (!_allows(policy, name)) throw _error(name);
+    if (!classType._policyExposes(policy, name)) {
+      throw _error(name);
+    }
     // Under 'all' only a method the class defines qualifies; what is
     // called is still what the attribute resolves to.
     if (policy == 'all' && _method(name) == null) throw _error(name);
@@ -599,13 +696,13 @@ final class ClassInstance<T extends Object> extends MontyValue {
 
   /// Converts [item] through the class hook.
   Object? _convertValue(String name, Object? item) =>
-      classType._convertValue(name, item);
+      classType._convertValue(name, item, receiver: this);
 
   /// A method defined on the class: an instance method bound to [value],
   /// or a classmethod or staticmethod, as `getattr` finds them.
   _HostMethod? _method(String name) => switch (_members.methods[name]) {
     final m? => (args, kwargs) => m(value, args, kwargs),
-    null => classType.value._methods[name],
+    null => _classMethod(classType, name),
   };
 
   /// The attribute [name] as a callable: a method it holds, or
@@ -623,25 +720,39 @@ final class ClassInstance<T extends Object> extends MontyValue {
   /// methods (bound), then its class's constants.
   Object? _attribute(String name) {
     final read = _members.fields[name] ?? _members.properties[name];
-    if (read != null) return _named(name, read(value));
-    if (_method(name) case final method?) return BoundMethod._(name, method);
+    if (read != null) return _named(this, name, read(value));
+    if (_method(name) case final method?) {
+      return BoundMethod._(name, method, this);
+    }
     final constant = classType.value._attributes[name];
 
-    return _named(name, (constant ?? (throw _error(name)))());
+    return _named(this, name, (constant ?? (throw _error(name)))());
   }
 
   ExternalException _error(String name) =>
       _noAttribute("'${classType.value.name}' object", name);
 }
 
+Object? _originalMemberValue(
+  Object? item,
+  Object? converted,
+  Object receiver,
+) =>
+    item is BoundMethod &&
+        converted is BoundMethod &&
+        identical(converted._receiver, receiver)
+    ? converted
+    : item;
+
 Object _classMethodAttribute<T extends Object>(
   ClassType<T> type,
   String name,
-) => switch (type.value._methods[name]) {
-  final method? => BoundMethod._(name, method),
+) => switch (_classMethod(type, name)) {
+  final method? => BoundMethod._(name, method, type),
   null when type.value._instance.methods.containsKey(name) => BoundMethod._(
     name,
     (args, kwargs) => throw type._unbound(name),
+    type,
   ),
   null => throw type._error(name),
 };
@@ -649,17 +760,15 @@ Object _classMethodAttribute<T extends Object>(
 /// [raw], every value read first, then each through [wrapper]'s hook, as
 /// upstream's `get_eager_attrs` reads them all before converting: a name
 /// listed twice is read and converted twice, and the later value is kept.
-Map<String, Object?> _convertAll(
-  Object wrapper,
-  List<(String, Object?)> raw,
-) => {
-  for (final (key, value) in raw)
-    key: switch (wrapper) {
-      ClassInstance() => wrapper._convertValue(key, value),
-      ClassType() => wrapper._convertValue(key, value),
-      _ => value,
-    },
-};
+Map<String, Object?> _convertAll(Object wrapper, List<(String, Object?)> raw) =>
+    {
+      for (final (key, value) in raw)
+        key: switch (wrapper) {
+          ClassInstance() => wrapper._convertValue(key, value),
+          ClassType() => wrapper._convertValue(key, value),
+          _ => value,
+        },
+    };
 
 /// [result] through [wrapper]'s hook once it is known: a future's value
 /// after it completes.
@@ -710,8 +819,8 @@ String _otherTypeName(Object value) => switch (value) {
 /// [value], a function held by attribute [name] named after it, so it
 /// crosses as a function as upstream sends any callable (a Dart closure has
 /// no `__name__`. The attribute name stands in).
-Object? _named(String name, Object? value) =>
-    value is _HostMethod ? BoundMethod._(name, value) : value;
+Object? _named(MontyValue receiver, String name, Object? value) =>
+    value is _HostMethod ? BoundMethod._(name, value, receiver) : value;
 
 T _wrappedValue<T extends Object>(Object wrapper) =>
     (switch (wrapper) {
@@ -722,11 +831,39 @@ T _wrappedValue<T extends Object>(Object wrapper) =>
         })
         as T;
 
+final _eagerReadKey = Object();
+
+R _withEagerReads<R>(R Function() read) => Zone.current[_eagerReadKey] == null
+    ? runZoned(read, zoneValues: {_eagerReadKey: _EagerReads()})
+    : read();
+
+final class _EagerReads {
+  final attributes = Map<Object, Map<String, Object?>>.identity();
+}
+
+Map<String, Object?> _readEagerAttributes(
+  Object wrapper,
+  Map<String, Object?> Function() read, {
+  required bool cache,
+}) => _withEagerReads(() {
+  final context = Zone.current[_eagerReadKey] as _EagerReads;
+  final existing = context.attributes[wrapper];
+  if (existing != null) return existing;
+  if (!cache) return read();
+  final result = <String, Object?>{};
+  // Publish the snapshot before getters so recursive reads reuse it.
+  context.attributes[wrapper] = result;
+  result.addAll(read());
+
+  return result;
+});
+
 /// [ClassType]'s dispatch members, which the session calls. The public show
 /// list leaves this extension out.
 extension ClassTypeInternal<T extends Object> on ClassType<T> {
   /// The eager class attributes, converted.
-  Map<String, Object?> eagerAttributes() => _eagerAttributes();
+  Map<String, Object?> eagerAttributes({bool cache = false}) =>
+      _eagerAttributes(cache: cache);
 
   /// A lazy class attribute by [name].
   Object? lookupLazyAttr(String name) => _lookupLazyAttr(name);
@@ -743,7 +880,8 @@ extension ClassTypeInternal<T extends Object> on ClassType<T> {
 /// show list leaves this extension out.
 extension ClassInstanceInternal<T extends Object> on ClassInstance<T> {
   /// The eager instance attributes, converted.
-  Map<String, Object?> eagerAttributes() => _eagerAttributes();
+  Map<String, Object?> eagerAttributes({bool cache = false}) =>
+      _eagerAttributes(cache: cache);
 
   /// A lazy instance attribute by [name].
   Object? lookupLazyAttr(String name) => _lookupLazyAttr(name);
@@ -870,3 +1008,205 @@ final _hostCallbacks =
     Expando<
       FutureOr<MontyValue> Function(List<MontyValue>, Map<String, MontyValue>)
     >();
+
+/// Receiver metadata used by checkout serialization.
+@internal
+extension BoundMethodInternal on Object {
+  /// The wrapper that supplies this method.
+  MontyValue get receiver => (this as BoundMethod)._receiver;
+
+  /// The receiver registration key.
+  String get receiverId =>
+      _idOf(this is BoundMethod ? (this as BoundMethod)._receiver : this);
+}
+
+extension<T extends Object> on HostClass<T> {
+  HostClassDeclaration<T>? get _declaration =>
+      _classDeclarations[this] as HostClassDeclaration<T>?;
+}
+
+Object? _convertDeclaredValue<T extends Object>(
+  ClassType<T> wrapper,
+  String name,
+  Object? item,
+  Object receiver,
+) {
+  final convert = wrapper._convert;
+  final converted = convert == null ? item : convert(name, item);
+  final declaration = wrapper.value._declaration;
+  final encoded =
+      declaration?.convert(
+        name,
+        converted,
+        original: _originalMemberValue(item, converted, receiver),
+      ) ??
+      converted;
+  if (encoded is BoundMethod) return encoded;
+  if (declaration != null && _returnsClass(declaration, name)) {
+    return ClassInstance(
+      (converted ?? (throw StateError('Missing class method result'))) as T,
+      classType: wrapper,
+    );
+  }
+  return encoded;
+}
+
+bool _returnsClass<T extends Object>(
+  HostClassDeclaration<T> declaration,
+  String name,
+) => declaration.members.any(
+  (member) =>
+      member.name == name &&
+      member.kind == HostMemberKind.classMethod &&
+      HostClassDeclaration.sameClassResult(
+        member.shape?.result,
+        declaration.type,
+      ),
+);
+
+extension<T extends Object> on ClassType<T> {
+  Object? _exposedAttribute(String name) {
+    if (value.type != null &&
+        (_declaredMethod(name) != null ||
+            value._instance.methods.containsKey(name)) &&
+        !classExposure.allowedMethods.exposes(name)) {
+      throw _error(name);
+    }
+
+    return _attribute(name);
+  }
+
+  _HostMethod? _declaredMethod(String name) {
+    final declaration = value._declaration;
+    if (declaration == null) return null;
+    for (final member in declaration.members) {
+      if (member.name == name &&
+          (member.kind == HostMemberKind.classMethod ||
+              member.kind == HostMemberKind.staticMethod)) {
+        return (args, kwargs) =>
+            declaration.callClass(this, member, args, kwargs);
+      }
+    }
+    return null;
+  }
+}
+
+extension<T extends Object> on ClassInstance<T> {
+  Object? _exposedAttribute(String name) {
+    if (classType.value.type != null) {
+      final data =
+          _members.fields.containsKey(name) ||
+          _members.properties.containsKey(name);
+      if (!data) {
+        if (_method(name) != null) {
+          if (!_typedPolicy(_policies.allowedMethods).exposes(name)) {
+            throw _error(name);
+          }
+        } else if (!classType.classExposure.lazyAttrs.exposes(name) &&
+            !classType.classExposure.eagerAttrs.exposes(name)) {
+          throw _error(name);
+        }
+      }
+    }
+
+    return _attribute(name);
+  }
+}
+
+String _classViewId(HostClass<Object> value, String? id) {
+  if (id != null) return _checkedId(id);
+  return value.type == null ? (_typeIds[value] ??= _uuid4()) : _uuid4();
+}
+
+Object? Function(String, Object?)? _classConversion(
+  HostClass<Object> value,
+  bool init,
+  Object? Function(String, Object?)? convert,
+) {
+  if (value.type != null && init && value.constructor == null) {
+    HostModuleDeclaration.invalid(value.name, 'Missing declared constructor');
+  }
+  return convert;
+}
+
+_Policies _instanceViewPolicies(
+  ClassType<Object> type,
+  ExposurePolicies? policies,
+) {
+  final normalized = _normalized(
+    policies ??
+        (type.value.type == null
+            ? const ExposurePolicies()
+            : _typedPolicies(type._instancePolicies)),
+  );
+  _checkInstancePolicies(type, policies);
+  return normalized;
+}
+
+void _checkInstancePolicies(
+  ClassType<Object> type,
+  ExposurePolicies? policies,
+) {
+  if (type.value.type != null &&
+      policies != null &&
+      policies != _typedPolicies(type._instancePolicies)) {
+    HostModuleDeclaration.invalid(
+      type.value.name,
+      'Instance policy differs from class view',
+    );
+  }
+}
+
+Map<String, Object?> _instanceEagerAttributes<T extends Object>(
+  ClassInstance<T> wrapper,
+) => _convertAll(wrapper, [
+  for (final name in _eagerNames(
+    wrapper._policies.eagerAttrs,
+    wrapper._members.fields.keys,
+  ))
+    (name, wrapper._exposedAttribute(name)),
+]);
+
+extension on ClassType<Object> {
+  bool _policyExposes(Object? policy, String name) => value.type == null
+      ? _allows(policy, name)
+      : _typedPolicy(policy).exposes(name);
+}
+
+/// Declared class metadata consumed by checkout and serialization.
+@internal
+extension ClassTypeDeclarationInternal<T extends Object> on ClassType<T> {
+  /// Whether this view permits construction.
+  bool get allowsConstruction => _init;
+
+  /// The instance exposure used by declaration projections.
+  ExposurePolicies get instanceExposure => _typedPolicies(_instancePolicies);
+
+  /// The class exposure used by declaration projections.
+  ExposurePolicies get classExposure => _typedPolicies(_policies);
+
+  /// The declared signatures consumed by checkout and member hint projection.
+  Iterable<HostCallableShape> get declarationShapes =>
+      value._declaration?.shapes ?? const [];
+
+  /// Shares validated eager attribute snapshots during one serialization.
+  static R withEagerReads<R>(R Function() read) => _withEagerReads(read);
+}
+
+Map<String, Object?> _instanceAttributes<T extends Object>(
+  ClassInstance<T> wrapper,
+  bool cache,
+) => _readEagerAttributes(
+  wrapper,
+  () => _instanceEagerAttributes(wrapper),
+  cache: cache || wrapper.classType.value._declaration != null,
+);
+
+_HostMethod? _classMethod<T extends Object>(
+  ClassType<T> wrapper,
+  String name,
+) => wrapper._declaredMethod(name) ?? wrapper.value._methods[name];
+
+String _idOf(Object wrapper) => wrapper is ClassInstance<Object>
+    ? wrapper.id
+    : (wrapper as ClassType<Object>).id;

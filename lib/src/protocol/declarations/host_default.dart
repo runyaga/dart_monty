@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -9,6 +10,7 @@ import 'package:dart_monty/src/protocol/values/double_text.dart';
 import 'package:dart_monty/src/protocol/values/monty_value.dart';
 
 part 'host_executable.dart';
+part 'host_class_declaration.dart';
 part 'host_module_declaration.dart';
 part 'host_conversion.dart';
 part 'host_conversion_error.dart';

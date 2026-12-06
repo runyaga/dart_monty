@@ -44,7 +44,10 @@ HostCallableShape
 HostCallbackContractError
 HostClass
 HostCodec
+HostConstructor
 HostDefault
+HostMember
+HostMemberKind
 HostOptional
 HostParameter
 HostParameterKind
@@ -234,10 +237,12 @@ final class FrozenHostDeclaration implements Exception
   FrozenHostDeclaration.reason: getter -> String
   FrozenHostDeclaration.sourceLocations: getter -> List<String>
 final class HostBindings
+  HostBindings.classes: final field List<ClassType<Object>>
   HostBindings.functions: final field List<ExternalFunction>
   HostBindings.moduleFactories: final field Map<String, ExternalModule Function()>
   HostBindings.modules: final field List<ExternalModule>
-  HostBindings.new: constructor({List<ExternalFunction> functions = const [], List<ExternalModule> modules = const [], Map<String, ExternalModule Function()> moduleFactories = const {}})
+  HostBindings.new: constructor({List<ExternalFunction> functions = const [], List<ExternalModule> modules = const [], List<ClassType<Object>> classes = const [], List<ClassInstance<Object>> receivers = const [], Map<String, ExternalModule Function()> moduleFactories = const {}})
+  HostBindings.receivers: final field List<ClassInstance<Object>>
 final class HostStubCollision implements Exception
   HostStubCollision.actual: getter -> String?
   HostStubCollision.expected: getter -> String?
@@ -475,6 +480,9 @@ abstract interface class HostCodec<T, P>
   HostCodec.decode: abstract method(P payload) -> T
   HostCodec.encode: abstract method(T value) -> P
   HostCodec.new: constructor()
+final class HostConstructor<R>
+  HostConstructor.docstring: getter -> String?
+  HostConstructor.shape: getter -> HostCallableShape
 final class HostDefault<T>
   HostDefault.id: getter -> String?
   HostDefault.isRecipe: getter -> bool
@@ -482,6 +490,23 @@ final class HostDefault<T>
   HostDefault.value: const constructor(T value)
   HostDefault.value: getter -> T
   HostDefault.version: getter -> int?
+final class HostMember<T extends Object>
+  HostMember.docstring: final field String?
+  HostMember.field: static method<T extends Object, V>(String name, HostType<V> type, V Function(T) get) -> HostMember<T>
+  HostMember.fieldParameter: static method<T extends Object, V>(HostParameter<V> parameter, V Function(T) get) -> HostMember<T>
+  HostMember.kind: final field HostMemberKind
+  HostMember.name: final field String
+  HostMember.parameter: final field HostParameter<Object?>?
+  HostMember.property: static method<T extends Object, V>(String name, HostType<V> type, V Function(T) get) -> HostMember<T>
+  HostMember.shape: final field HostCallableShape?
+  HostMember.valueType: final field HostType<Object?>?
+enum HostMemberKind
+  HostMemberKind.classMethod: static const enum value #3 HostMemberKind
+  HostMemberKind.field: static const enum value #0 HostMemberKind
+  HostMemberKind.method: static const enum value #2 HostMemberKind
+  HostMemberKind.property: static const enum value #1 HostMemberKind
+  HostMemberKind.staticMethod: static const enum value #4 HostMemberKind
+  HostMemberKind.values: static const field List<HostMemberKind>
 final class HostParameter<T>
   HostParameter.defaultValue: final field HostDefault<T>?
   HostParameter.keywordOnly: const constructor(String name, HostType<T> type, {HostDefault<T>? defaultValue})
@@ -505,6 +530,10 @@ final class HostParameters<A>
   HostParameters.varArgs: method<T>(String name, HostType<T> type) -> HostParameters<(A, List<T>)>
   HostParameters.varKeywords: method<T>(String name, HostType<T> type) -> HostParameters<(A, Map<String, T>)>
 final class HostSignature<A, R>
+  HostSignature.bindClassMethod: method<T extends Object>(String name, HostType<T> receiver, R Function(HostCall, ClassType<T>, A) handler, {String? docstring}) -> HostMember<T>
+  HostSignature.bindConstructor: method(R Function(HostCall, A) handler, {String? docstring}) -> HostConstructor<R>
+  HostSignature.bindMethod: method<T extends Object>(String name, HostType<T> receiver, R Function(HostCall, T, A) handler, {String? docstring}) -> HostMember<T>
+  HostSignature.bindStaticMethod: method<T extends Object>(String name, HostType<T> owner, R Function(HostCall, A) handler, {String? docstring}) -> HostMember<T>
   HostSignature.bindSync: method(String name, R Function(HostCall, A) handler, {String? docstring}) -> ExternalFunction
   HostSignature.empty: static method() -> HostParameters<()>
   HostSignature.parameter: static method<T>(HostParameter<T> parameter) -> HostParameters<T>
@@ -845,7 +874,7 @@ final class ClassInstance<T extends Object> extends MontyValue
   ClassInstance.classType: final field ClassType<T>
   ClassInstance.dartValue: getter -> T
   ClassInstance.id: final field String
-  ClassInstance.new: constructor(T value, {required ClassType<T> classType, ExposurePolicies policies = const ExposurePolicies(), String? id})
+  ClassInstance.new: constructor(T value, {required ClassType<T> classType, ExposurePolicies? policies, String? id})
   ClassInstance.toDart: method() -> T
   ClassInstance.toString: method() -> String
   ClassInstance.value: final field T
@@ -901,9 +930,16 @@ final class ExternalModule extends MontyValue
   ExternalModule.toDart: method() -> ExternalModule
   ExternalModule.toString: method() -> String
 final class HostClass<T extends Object> extends _HostClassMembers<T>
+  HostClass.attributes: getter -> List<HostAttribute>
+  HostClass.bind: method(ClassInstance<T> receiver, String name) -> ExternalFunction
+  HostClass.constructor: getter -> HostConstructor<T>?
+  HostClass.declared: factory constructor(String name, {required HostType<T> type, HostConstructor<T>? constructor, List<HostMember<T>> members = const [], List<HostAttribute> attributes = const [], String? docstring, bool isDataclass = false})
+  HostClass.docstring: getter -> String?
   HostClass.isDataclass: final field bool
+  HostClass.members: getter -> List<HostMember<T>>
   HostClass.name: final field String
   HostClass.new: const constructor(String name, {bool isDataclass = false, ({Map<String, Object? Function(T)> fields, Map<String, FutureOr@dart:async<Object?> Function(T, List<MontyValue>, Map<String, MontyValue>)> methods, Map<String, Object? Function(T)> properties}) instance = const (fields: <String, Never>{}, properties: <String, Never>{}, methods: <String, Never>{}), Map<String, Object? Function()> attributes = const {}, Map<String, FutureOr@dart:async<Object?> Function(List<MontyValue>, Map<String, MontyValue>)> methods = const {}, T Function(List<MontyValue>, Map<String, MontyValue>)? construct})
+  HostClass.type: getter -> HostType<T>?
 final class MontyBigInt extends MontyValue
   MontyBigInt.==: operator(Object other) -> bool
   MontyBigInt.dartValue: getter -> BigInt

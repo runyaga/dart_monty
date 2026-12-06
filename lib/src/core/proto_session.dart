@@ -57,7 +57,8 @@ const String _driverVersion = '1.6.0';
 /// [close] must be called: it is what ends the worker.
 final class ProtoSession {
   ProtoSession._(this._channel, this._config, this.modules, this.bindings)
-    : externalModules = modules.externalModules {
+    : objects = bindings.objects,
+      externalModules = modules.externalModules {
     final bridge = telemetryBridge;
     final channel = _channel;
     if (bridge != null && channel is TelemetryChannel) {
@@ -71,7 +72,7 @@ final class ProtoSession {
 
   /// The host objects sent into this session, by id: the registry its
   /// inputs, answers and results resolve through. A load empties it.
-  final HostObjects objects = HostObjects();
+  final HostObjects objects;
 
   /// The session's host modules: the mapping the host gave and the factory
   /// results cached for it.
@@ -297,10 +298,7 @@ final class ProtoSession {
     }
     final pb.ChildEvent event;
     try {
-      event = await _channel.turn(
-        request,
-        onPrint: _printIn(recorder, sink),
-      );
+      event = await _channel.turn(request, onPrint: _printIn(recorder, sink));
     } on Object {
       sink.rethrowFailure();
       rethrow;
@@ -639,11 +637,9 @@ extension on ProtoSession {
 /// How one [ProtoSession.feed] runs.
 final class FeedOptions {
   /// The options. See each field.
-  const FeedOptions({
-    bool collectPrints = true,
-    bool Function()? abandoned,
-  }) : _collectPrints = collectPrints,
-       _abandoned = abandoned;
+  const FeedOptions({bool collectPrints = true, bool Function()? abandoned})
+    : _collectPrints = collectPrints,
+      _abandoned = abandoned;
 
   /// Whether [FeedResult.prints] lists everything printed.
   final bool _collectPrints;

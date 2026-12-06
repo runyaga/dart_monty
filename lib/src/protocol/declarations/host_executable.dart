@@ -35,7 +35,11 @@ final class UndeclaredHostCallable implements Exception {
 
 /// Internal executable metadata retained without changing raw functions.
 final class HostExecutable {
-  const HostExecutable._(this.shape, this.invoke);
+  const HostExecutable._(this.shape, this.invoke, [this.receiver]);
+
+  /// The receiver retained by a bound instance method.
+  final Object? receiver;
+
   static final _entries = Expando<HostExecutable>();
 
   /// Finds a binder-produced executable, or rejects a raw function.
@@ -162,4 +166,94 @@ HostExecutable _checkExecutableHints(
   if (names != null) _validateBindingHints(executable.shape, names);
 
   return executable;
+}
+
+/// Checkout invocation context for declared callable and member dispatch.
+final class HostInvocation {
+  /// Attaches receiver identity without changing the implementation shape.
+  static void attachReceiver(ExternalFunction function, Object receiver) {
+    final executable = HostExecutable.of(function);
+    HostExecutable._entries[function] = HostExecutable._(
+      executable.shape,
+      executable.invoke,
+      receiver,
+    );
+  }
+
+  /// Rejects a declared reference outside its registered checkout.
+  static Never unregistered(String path) => throw _UndeclaredHostCallable(path);
+
+  /// Inspects callable metadata without treating a raw reference as declared.
+  static HostCallableShape? shapeOf(ExternalFunction function) =>
+      HostExecutable._entries[function]?.shape;
+
+  /// Rejects a declared reference absent from the checkout.
+  static void checkRegistered(ExternalFunction function, bool registered) {
+    if (!registered && shapeOf(function) != null) {
+      throw _UndeclaredHostCallable(function.name);
+    }
+  }
+
+  static final _dispatchKey = Object();
+  static final _callableCheckKey = Object();
+  static final _callableValidateKey = Object();
+
+  /// Validates a callable through the current checkout.
+  static void _validateCallable(Object reference) {
+    final validate =
+        Zone.current[_callableValidateKey] as void Function(Object)?;
+    validate?.call(reference);
+  }
+
+  /// Checks callable identity through the current checkout.
+  static bool _acceptsCallable(
+    ExternalFunction function,
+    HostCallableShape shape,
+  ) {
+    final check =
+        Zone.current[_callableCheckKey]
+            as bool Function(ExternalFunction, HostCallableShape)?;
+    try {
+      return check?.call(function, shape) ?? false;
+    } on UndeclaredHostCallable {
+      return false;
+    }
+  }
+
+  /// Runs wrapper dispatch with the checkout-owned binder.
+  static V scope<V>(
+    V Function() body,
+    Object? Function(
+      ExternalFunction,
+      List<MontyValue>,
+      Map<String, MontyValue>,
+    )
+    dispatch, {
+    required bool Function(ExternalFunction, HostCallableShape) acceptsCallable,
+    required void Function(Object)? validateCallable,
+  }) => runZoned(
+    body,
+    zoneValues: {
+      _dispatchKey: dispatch,
+      _callableCheckKey: acceptsCallable,
+      _callableValidateKey: validateCallable,
+    },
+  );
+
+  /// Dispatches a declared member only inside its registered checkout.
+  static Object? _dispatch(
+    ExternalFunction function,
+    List<MontyValue> args,
+    Map<String, MontyValue> kwargs,
+  ) {
+    final callback =
+        Zone.current[_dispatchKey]
+            as Object? Function(
+              ExternalFunction,
+              List<MontyValue>,
+              Map<String, MontyValue>,
+            )?;
+    if (callback == null) throw _UndeclaredHostCallable(function.name);
+    return callback(function, args, kwargs);
+  }
 }

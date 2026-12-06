@@ -40,6 +40,66 @@ final class HostSignature<A, R> {
     return function;
   }
 
+  /// Binds a constructor with this argument product.
+  HostConstructor<R> bindConstructor(
+    R Function(HostCall, A) handler, {
+    String? docstring,
+  }) => HostConstructor._(bindSync('__call__', handler, docstring: docstring));
+
+  /// Binds an instance method with an explicit receiver descriptor.
+  HostMember<T> bindMethod<T extends Object>(
+    String name,
+    HostType<T> receiver,
+    R Function(HostCall, T, A) handler, {
+    String? docstring,
+  }) {
+    _checkType<T>(receiver, name);
+    final prototype = bindSync(name, (_, _) => throw StateError('Receiver'));
+    return HostMember._(
+      name,
+      HostMemberKind.method,
+      receiver,
+      HostExecutable.of(prototype).shape,
+      null,
+      null,
+      docstring,
+      null,
+      (self) => bindSync(
+        name,
+        (call, args) => handler(call, self, args),
+        docstring: docstring,
+      ),
+    );
+  }
+
+  /// Binds a class method with its registered class view.
+  HostMember<T> bindClassMethod<T extends Object>(
+    String name,
+    HostType<T> receiver,
+    R Function(HostCall, ClassType<T>, A) handler, {
+    String? docstring,
+  }) => _bindClassMember(
+    name,
+    receiver,
+    HostMemberKind.classMethod,
+    handler,
+    docstring,
+  );
+
+  /// Binds a static method with an explicit owner descriptor.
+  HostMember<T> bindStaticMethod<T extends Object>(
+    String name,
+    HostType<T> owner,
+    R Function(HostCall, A) handler, {
+    String? docstring,
+  }) => _bindClassMember(
+    name,
+    owner,
+    HostMemberKind.staticMethod,
+    (call, _, args) => handler(call, args),
+    docstring,
+  );
+
   /// Starts an empty callback argument product.
   static HostParameters<()> empty() => HostParameters._(const [], (_) => ());
 
@@ -72,3 +132,32 @@ HostParameters<T> _start<T>(HostParameter<Object?> parameter) =>
     HostParameters._([
       parameter,
     ], (values) => _requiredProductValue<T>(values, 0));
+
+extension<A, R> on HostSignature<A, R> {
+  HostMember<T> _bindClassMember<T extends Object>(
+    String name,
+    HostType<T> owner,
+    HostMemberKind kind,
+    R Function(HostCall, ClassType<T>, A) handler,
+    String? docstring,
+  ) {
+    _checkType<T>(owner, name);
+    final prototype = bindSync(name, (_, _) => throw StateError('Receiver'));
+    return HostMember._(
+      name,
+      kind,
+      owner,
+      HostExecutable.of(prototype).shape,
+      null,
+      null,
+      docstring,
+      null,
+      null,
+      classMethod: (view) => bindSync(
+        name,
+        (call, args) => handler(call, view, args),
+        docstring: docstring,
+      ),
+    );
+  }
+}
