@@ -12,7 +12,8 @@
 ///
 /// Idle `session.dump()` bytes need `loadSession`. Suspended snapshot bytes
 /// need `loadSnapshot`, as in the visualizer demo. The `.monty` files of the
-/// two demos are not interchangeable and the wrong loader throws `StateError`.
+/// two demos are not interchangeable. The wrong loader throws
+/// `MontyRuntimeError`.
 /// See https://github.com/runyaga/dart_monty/blob/main/docs/concepts/snapshots.md.
 library;
 
@@ -131,8 +132,7 @@ final class _SnapshotsController {
 
     try {
       return await _restoreBytes(bytes);
-      // Library defect: no dump-kind reader, wrong-kind loads throw StateError.
-    } on Object catch (error) {
+    } on MontyError catch (error) {
       return {'ok': false, 'error': formatDemoError(error)};
     }
   }

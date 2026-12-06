@@ -243,13 +243,22 @@ final class _AgentController {
 
     try {
       return await _runOnNewSession(
-        (session) => session.loadSnapshot(
-          bytes,
-          printCallback: (_, text) => _prints.add(text),
-        ),
+        (session) async {
+          final snapshot = await session.loadSnapshot(
+            bytes,
+            printCallback: (_, text) => _prints.add(text),
+          );
+          if (snapshot is! FunctionSnapshot) {
+            throw const FormatException(
+              'Agent demo accepts only FunctionSnapshot dumps '
+              '(suspended function or OS calls).',
+            );
+          }
+
+          return snapshot;
+        },
       );
-      // Library defect: no dump-kind reader, wrong-kind loads throw StateError.
-    } on Object catch (error) {
+    } on MontyError catch (error) {
       return {'ok': false, 'error': formatDemoError(error)};
     }
   }

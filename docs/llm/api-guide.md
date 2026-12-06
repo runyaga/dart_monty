@@ -68,7 +68,7 @@ The full contract for `ExternalException` is in
   synchronously. A future that fails with it raises Python `TypeError`, so an
   async handler cannot decline.
 - `loadSnapshot` needs a suspended dump and `loadSession` needs an idle dump.
-  The wrong kind throws `StateError` and finishes the receiving session.
+  The wrong kind throws `MontyRuntimeError` and finishes the receiving session.
 - A dump omits mounts, host-object registrations and host coroutines. Supply
   them again when restoring.
 - `closeBounded` returns an `InterpreterCloseReceipt`. `close` returns nothing.

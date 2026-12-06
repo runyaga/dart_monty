@@ -172,8 +172,13 @@ final class _LeasedSession implements MontySession {
       // A worker restored to the wrong kind of dump cannot be trusted: the
       // session ends, as upstream discards it.
       _hold.lease.kill(reason: 'discarded', outcome: 'error');
-      throw StateError(
-        'this dump is a suspended snapshot — use load_snapshot() to resume it',
+      throw recordError(
+        const RaisedRecord(
+          'RuntimeError',
+          'this dump is a suspended snapshot — use load_snapshot() to '
+              'resume it',
+          [],
+        ),
       );
     }
   }
@@ -581,16 +586,16 @@ abstract interface class MontySession implements _InterpreterClose {
   /// The dump replaces globals, script name, type-check settings, and working
   /// directory. The feed and turn durations are bounded by the destination's
   /// ceilings, which a dump may only tighten.
-  /// A used session or mid-feed dump throws [StateError]. A wrong-kind dump
-  /// finishes the session. Corrupt bytes throw [MontyRuntimeError] and leave a
-  /// fresh session usable. Dump bytes are trusted and must come unchanged from
-  /// a compatible producer.
+  /// A used session throws [StateError]. A mid-feed dump throws
+  /// [MontyRuntimeError] and finishes the session. Corrupt bytes throw
+  /// [MontyRuntimeError] and leave a fresh session usable. Dump bytes are
+  /// trusted and must come unchanged from a compatible producer.
   Future<void> loadSession(Uint8List state);
 
   /// Restores a mid-feed dump into a fresh session.
   ///
-  /// A between-feed dump throws [StateError] and finishes the session. Dumps
-  /// contain no mounts, overlay state, host-object registrations, or host
+  /// A between-feed dump throws [MontyRuntimeError] and finishes the session.
+  /// Dumps contain no mounts, overlay state, host-object registrations, or host
   /// coroutines. Callers must supply mounts and re-register named host objects.
   /// An unregistered object identifier decodes to a proxy whose method call
   /// raises `RuntimeError`. A restored [FutureSnapshot] must use manual

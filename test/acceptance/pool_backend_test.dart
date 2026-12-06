@@ -134,6 +134,48 @@ void main() {
         );
       });
 
+      for (final snapshot in [false, true]) {
+        test('wrong dump kind rejects load (snapshot: $snapshot)', () async {
+          await Monty.withPool(
+            (pool) async {
+              final session = await pool.checkout(limits: _limits);
+              addTearDown(session.close);
+              if (snapshot) {
+                await session.feedRun('x = 41');
+              } else {
+                await session.feedStart('missing_name');
+              }
+              final dump = await session.dump();
+              await session.close();
+              await pool.withSession((next) async {
+                await expectLater(
+                  snapshot ? next.loadSnapshot(dump) : next.loadSession(dump),
+                  throwsA(
+                    isA<MontyRuntimeError>()
+                        .having(
+                          (error) => error.exception.excType,
+                          'exception type',
+                          'RuntimeError',
+                        )
+                        .having(
+                          (error) => error.exception.message,
+                          'message',
+                          snapshot
+                              ? 'this dump is an idle session — use '
+                                    'load_session() to restore it'
+                              : 'this dump is a suspended snapshot — use '
+                                    'load_snapshot() to resume it',
+                        ),
+                  ),
+                );
+              }, limits: _limits);
+            },
+            maxProcesses: 1,
+            backend: backend,
+          );
+        });
+      }
+
       test('snapshot dump, load and resume', () async {
         await Monty.withPool(
           (pool) async {

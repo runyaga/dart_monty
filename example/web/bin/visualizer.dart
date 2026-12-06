@@ -9,7 +9,7 @@
 ///
 /// Suspended snapshot bytes need `loadSnapshot`. Idle `session.dump()` bytes,
 /// as in the snapshots demo, need `loadSession`. The `.monty` files of the two
-/// demos are not interchangeable and the wrong loader throws `StateError`.
+/// demos are not interchangeable. The wrong loader throws `MontyRuntimeError`.
 /// See https://github.com/runyaga/dart_monty/blob/main/docs/concepts/snapshots.md.
 library;
 

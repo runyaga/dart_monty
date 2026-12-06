@@ -232,8 +232,12 @@ final class _FeedDrive implements SnapshotDriver {
       if (event == null) {
         // The wrong kind of dump: the session ends, as upstream discards it.
         _session._channel.kill();
-        throw StateError(
-          'this dump is an idle session — use load_session() to restore it',
+        throw recordError(
+          const RaisedRecord(
+            'RuntimeError',
+            'this dump is an idle session — use load_session() to restore it',
+            [],
+          ),
         );
       }
       // The dump's own, unless the worker did not say.

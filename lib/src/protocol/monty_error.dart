@@ -67,8 +67,9 @@ final class MontySyntaxError extends MontyError {
 /// Fed code raised an exception it did not catch: [toString] is
 /// `Type: message`, or `Type` when the message is absent or empty. Resource
 /// limits, the suspension and sleep budgets and a memory-limit exit arrive
-/// this way. The session survives each except the memory-limit exit and
-/// automatic lookup conversion failure, which both terminate it.
+/// this way, as does loading a dump of the wrong kind. The session survives
+/// each except the memory-limit exit, automatic lookup conversion failure
+/// and a wrong-kind dump load, which terminate it.
 final class MontyRuntimeError extends MontyError {
   MontyRuntimeError._(this._record)
     : traceback = _frames(_record),
