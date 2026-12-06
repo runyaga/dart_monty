@@ -610,8 +610,61 @@ final class ExternalModule extends MontyValue {
     Map<String, Object?> attrs, {
     this.stubs,
     String? id,
-  }) : id = id == null ? _uuid4() : _checkedId(id),
+  }) : _declaration = attrs is _DeclaredModuleAttrs ? attrs.declaration : null,
+       id = id == null ? _uuid4() : _checkedId(id),
        _attrs = _checkedAttrs(attrs);
+
+  /// Copies checked module membership for checkout registration.
+  ExternalModule.declared(
+    String name, {
+    String? docstring,
+    List<ExternalFunction> functions = const [],
+    List<HostAttribute> attributes = const [],
+    List<ExternalModule> modules = const [],
+    Map<String, String> reexports = const {},
+    List<String>? all,
+  }) : _declaration = HostModuleDeclaration(
+         name,
+         docstring,
+         functions,
+         attributes,
+         modules,
+         reexports,
+         all,
+       ),
+       id = _uuid4(),
+       stubs = null,
+       _attrs = const {};
+
+  static const ExternalModule Function(
+    ExternalModule,
+    Map<String, Object?>,
+    String?,
+  )
+  _freezeDeclared = _freezeDeclaredModule;
+
+  final HostModuleDeclaration? _declaration;
+
+  /// The qualified declared path, or null for a raw module.
+  String? get name => _declaration?.name;
+
+  /// The declared module documentation.
+  String? get docstring => _declaration?.docstring;
+
+  /// The declared callable membership.
+  List<ExternalFunction> get functions => _declaration?.functions ?? const [];
+
+  /// The declared non-callable membership.
+  List<HostAttribute> get attributes => _declaration?.attributes ?? const [];
+
+  /// The declared child modules.
+  List<ExternalModule> get modules => _declaration?.modules ?? const [];
+
+  /// Local names mapped to registered qualified targets.
+  Map<String, String> get reexports => _declaration?.reexports ?? const {};
+
+  /// The ordered export list, or null for public-name rules.
+  List<String>? get all => _declaration?.all;
 
   /// The module's `.pyi` source, `null` when it has none.
   final String? stubs;
@@ -643,7 +696,9 @@ final class ExternalModule extends MontyValue {
   Map<String, Object?> copyPublicAttrs() {
     final public = <String, Object?>{};
     for (final entry in _attrs.entries) {
-      if (!entry.key.startsWith('_')) public[entry.key] = entry.value;
+      if (_publicModuleAttribute(this, entry.key)) {
+        public[entry.key] = entry.value;
+      }
     }
 
     return public;
@@ -755,4 +810,26 @@ final class ExternalModule extends MontyValue {
 
     return Map.unmodifiable(copy);
   }
+}
+
+bool _publicModuleAttribute(ExternalModule module, String name) =>
+    !name.startsWith('_') ||
+    (module._declaration != null &&
+        (const {'__all__', '__doc__'}.contains(name) ||
+            (module.all?.contains(name) ?? false)));
+
+ExternalModule _freezeDeclaredModule(
+  ExternalModule declaration,
+  Map<String, Object?> attrs,
+  String? stubs,
+) => ExternalModule(
+  _DeclaredModuleAttrs(attrs, declaration._declaration),
+  stubs: stubs,
+);
+
+/// Carries declaration identity through checked attribute construction.
+final class _DeclaredModuleAttrs extends DelegatingMap<String, Object?> {
+  const _DeclaredModuleAttrs(super.base, this.declaration);
+
+  final HostModuleDeclaration? declaration;
 }

@@ -58,7 +58,7 @@ enum HostTypeKind {
 }
 
 /// A package-owned Python annotation and its canonical Dart representation.
-final class HostType<T> {
+final class HostType<T> extends _HostConversionType<T> {
   const HostType._(
     this.kind,
     this.annotation, {

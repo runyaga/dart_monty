@@ -33,6 +33,25 @@ return descriptor. Construction checks names, parameter order, defaults and
 descriptor representations, and throws `InvalidHostDeclaration` when a
 declaration breaks one of those rules.
 
+## Declared host callables
+
+`HostSignature.bindSync` binds a Dart handler to a Python name and returns an
+`ExternalFunction`. The handler receives a `HostCall`, whose `invocationId` is
+unique within the checkout, and the typed argument product. `HostBindings`
+collects declared functions, modules built with `ExternalModule.declared` and
+module factories that run once per checkout. Pass it as `hostBindings` when a
+session is checked out. A module's typed non-callable values are `HostAttribute`
+entries built with `HostAttribute.value`.
+
+`HostBindings` rejects two registrations for one namespace slot with
+`DuplicateHostDeclaration`. A feed that replaces a declared symbol raises
+`FrozenHostDeclaration`, and manual stub text that claims a declared symbol
+raises `HostStubCollision`. A declared callback called without the checkout's
+dispatch raises `UndeclaredHostCallable`. A declared callback whose result
+breaks its declared representation or constraints raises
+`HostCallbackContractError`. Its `path` names the operation or qualified
+symbol, and `reason` describes the failure.
+
 ## Validate positional and keyword arguments
 
 This follows [03_externals_and_os.dart](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/03_externals_and_os.dart),

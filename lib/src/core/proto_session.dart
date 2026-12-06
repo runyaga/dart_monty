@@ -13,6 +13,7 @@ import 'dart:typed_data';
 
 import 'package:dart_monty/src/core/collect_streams.dart';
 import 'package:dart_monty/src/core/host_answers.dart';
+import 'package:dart_monty/src/core/host_bindings.dart';
 import 'package:dart_monty/src/core/os_policy.dart';
 import 'package:dart_monty/src/core/resource_limits.dart';
 import 'package:dart_monty/src/protocol/arena_nodes.dart' show rustDebug;
@@ -55,7 +56,7 @@ const String _driverVersion = '1.6.0';
 ///
 /// [close] must be called: it is what ends the worker.
 final class ProtoSession {
-  ProtoSession._(this._channel, this._config, this.modules)
+  ProtoSession._(this._channel, this._config, this.modules, this.bindings)
     : externalModules = modules.externalModules {
     final bridge = telemetryBridge;
     final channel = _channel;
@@ -78,6 +79,9 @@ final class ProtoSession {
   /// One per session, so a factory's result is cached for the session and
   /// every feed and resume of it sees the same one.
   final HostModules modules;
+
+  /// Frozen declarations and mutable defaults owned by this checkout.
+  final FrozenHostBindings bindings;
 
   /// The session's host modules, by name. The raw map keeps invalid protocol
   /// entries representable; public callers use registrations.
@@ -120,8 +124,11 @@ final class ProtoSession {
     SessionConfig config = const SessionConfig(),
   ]) async {
     config.validate();
-    final modules = _sessionModules(config);
-    final session = ProtoSession._(channel, config, modules);
+    final bindings = FrozenHostBindings(config.hostBindings);
+    final modules = HostModules(
+      externalModules: await bindings.modules(config._externalModules ?? {}),
+    );
+    final session = ProtoSession._(channel, config, modules, bindings);
     await session._guard(session._configure);
 
     return session;
@@ -162,7 +169,7 @@ final class ProtoSession {
     () => drive(
       prepareFeed(code, inputs),
       HostAnswers(
-        externalLookup: externalLookup,
+        externalLookup: bindings.lookup(externalLookup),
         modules: modules,
         os: onOsCall,
         objects: objects,
@@ -321,7 +328,11 @@ final class ProtoSession {
 
   /// Sends the session configuration and requires an acknowledgment.
   Future<void> _configure() async {
-    final request = pb.ParentRequest(configure: _config._toProto());
+    final configure = _config._toProto();
+    if (bindings.stubModules.isNotEmpty) {
+      configure.typeCheckStubs = bindings.stubs(_config.typeCheckStubs);
+    }
+    final request = pb.ParentRequest(configure: configure);
     final event = await _channel.turn(request);
     final kind = _configurationKind(event);
     if (kind == pb.ChildEvent_Kind.ok) return;
@@ -404,6 +415,7 @@ extension ProtoSessionFeed on ProtoSession {
     String? firstMount,
     bool skipTypeCheck = false,
   }) {
+    bindings.check(inputs);
     final request = feedRequest(
       code,
       inputs,
@@ -650,6 +662,7 @@ final class SessionConfig {
     this.limits,
     this.typeCheck = false,
     this.typeCheckStubs,
+    this.hostBindings,
     this.typeCheckFormat,
     this.typeCheckColor = false,
     this.assertMessageAnnotations,
@@ -673,6 +686,9 @@ final class SessionConfig {
 
   /// Stub file contents for the type check.
   final String? typeCheckStubs;
+
+  /// The declared callable set selected before Configure.
+  final HostBindings? hostBindings;
 
   /// How the type check renders its diagnostics: one of [_typeCheckFormats],
   /// ASCII case ignored. Null is `full`.
@@ -1022,9 +1038,6 @@ String _asciiLower(String s) => String.fromCharCodes(
 /// Preserves checkout attribution through asynchronous print delivery.
 PrintHandler _printIn(TelemetryRecorder? recorder, _PrintSink sink) =>
     (print) => inRecordingScope(recorder, () => sink.add(print));
-
-HostModules _sessionModules(SessionConfig config) =>
-    HostModules(externalModules: config._externalModules ?? {});
 
 pb.ChildEvent_Kind _configurationKind(pb.ChildEvent event) {
   final kind = event.whichKind();

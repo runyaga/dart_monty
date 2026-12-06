@@ -20,6 +20,7 @@ DateTimePolicy
 DiagnosticFormat
 DirectorySource
 DirectoryTree
+DuplicateHostDeclaration
 DurationConversionException
 ExceptionDisplayFormat
 ExposurePolicies
@@ -33,9 +34,14 @@ ExternalReturnValue
 ExternalSettledResult
 FileContent
 Frame
+FrozenHostDeclaration
 FunctionSnapshot
 FutureSnapshot
+HostAttribute
+HostBindings
+HostCall
 HostCallableShape
+HostCallbackContractError
 HostClass
 HostCodec
 HostDefault
@@ -44,6 +50,7 @@ HostParameter
 HostParameterKind
 HostParameters
 HostSignature
+HostStubCollision
 HostType
 HostTypeKind
 HostTypes
@@ -117,6 +124,7 @@ SuspendedSnapshot
 TextFileContent
 TimeZonePolicy
 TransportFeatureNotYetSupportedException
+UndeclaredHostCallable
 coroutine
 instrumentTelemetry
 maxTotalFileBytesDefault
@@ -216,16 +224,39 @@ final class ModuleRegistration
 typedef OsHandler = FutureOr@dart:async<Object?> Function(String, List<MontyValue>, Map<String, MontyValue>)
 coroutine: function<T>(FutureOr@dart:async<T> Function(List<MontyValue>, Map<String, MontyValue>) function) -> FutureOr@dart:async<T> Function(List<MontyValue>, Map<String, MontyValue>)
 
+[members: src/core/host_bindings.dart]
+final class FrozenHostDeclaration implements Exception
+  FrozenHostDeclaration.actual: getter -> String?
+  FrozenHostDeclaration.expected: getter -> String?
+  FrozenHostDeclaration.identities: getter -> List<String>
+  FrozenHostDeclaration.parameterPath: getter -> String?
+  FrozenHostDeclaration.path: final field String
+  FrozenHostDeclaration.reason: getter -> String
+  FrozenHostDeclaration.sourceLocations: getter -> List<String>
+final class HostBindings
+  HostBindings.functions: final field List<ExternalFunction>
+  HostBindings.moduleFactories: final field Map<String, ExternalModule Function()>
+  HostBindings.modules: final field List<ExternalModule>
+  HostBindings.new: constructor({List<ExternalFunction> functions = const [], List<ExternalModule> modules = const [], Map<String, ExternalModule Function()> moduleFactories = const {}})
+final class HostStubCollision implements Exception
+  HostStubCollision.actual: getter -> String?
+  HostStubCollision.expected: getter -> String?
+  HostStubCollision.identities: getter -> List<String>
+  HostStubCollision.parameterPath: getter -> String?
+  HostStubCollision.path: final field String
+  HostStubCollision.reason: getter -> String
+  HostStubCollision.sourceLocations: final field List<String>
+
 [members: src/core/monty.dart]
 final class Monty
-  Monty.checkout: method({String scriptName = 'main.py', ResourceLimits? limits, OsPolicy? osPolicy, Map<String, ModuleRegistration>? externalModules, bool typeCheck = false, String? typeCheckStubs, DiagnosticFormat? typeCheckFormat, bool typeCheckColor = false, int? assertMessageAnnotations, Duration? printFlushInterval}) -> Future<MontySession>
+  Monty.checkout: method({String scriptName = 'main.py', ResourceLimits? limits, OsPolicy? osPolicy, Map<String, ModuleRegistration>? externalModules, HostBindings? hostBindings, bool typeCheck = false, String? typeCheckStubs, DiagnosticFormat? typeCheckFormat, bool typeCheckColor = false, int? assertMessageAnnotations, Duration? printFlushInterval}) -> Future<MontySession>
   Monty.close: method() -> Future<void>
   Monty.isolation: getter -> Isolation
   Monty.release: method() -> Future<void>
   Monty.resourceRelease: getter -> Future<void>
   Monty.start: static method({int minProcesses = 1, int? maxProcesses, Duration? checkoutTimeout, String? workerLocation, MontyBackend backend = MontyBackend.platformDefault, Duration? requestTimeout, int? maxCheckoutsPerWorker = _defaultMaxCheckoutsPerWorker (1000), Duration? feedDurationLimitGrace = const Duration(seconds: 1), Duration? turnDurationLimitGrace = const Duration(seconds: 1)}) -> Future<Monty>
   Monty.withPool: static method<T>(FutureOr@dart:async<T> Function(Monty) body, {int minProcesses = 1, int? maxProcesses, Duration? checkoutTimeout, String? workerLocation, MontyBackend backend = MontyBackend.platformDefault, Duration? requestTimeout, int? maxCheckoutsPerWorker = _defaultMaxCheckoutsPerWorker (1000), Duration? feedDurationLimitGrace = const Duration(seconds: 1), Duration? turnDurationLimitGrace = const Duration(seconds: 1)}) -> Future<T>
-  Monty.withSession: method<T>(FutureOr@dart:async<T> Function(MontySession) body, {String scriptName = 'main.py', ResourceLimits? limits, OsPolicy? osPolicy, Map<String, ModuleRegistration>? externalModules, bool typeCheck = false, String? typeCheckStubs, DiagnosticFormat? typeCheckFormat, bool typeCheckColor = false, int? assertMessageAnnotations, Duration? printFlushInterval}) -> Future<T>
+  Monty.withSession: method<T>(FutureOr@dart:async<T> Function(MontySession) body, {String scriptName = 'main.py', ResourceLimits? limits, OsPolicy? osPolicy, Map<String, ModuleRegistration>? externalModules, HostBindings? hostBindings, bool typeCheck = false, String? typeCheckStubs, DiagnosticFormat? typeCheckFormat, bool typeCheckColor = false, int? assertMessageAnnotations, Duration? printFlushInterval}) -> Future<T>
 
 [members: src/core/monty_session.dart]
 abstract interface class MontySession implements _InterpreterClose
@@ -409,12 +440,37 @@ final class ResourceLimits
   ResourceLimits.new: const constructor({Duration? maxFeedDuration, Duration? maxTurnDuration, int? maxMemory, int? gcInterval, int? maxRecursionDepth, int? maxSuspensions, Duration? maxTotalSleep})
 
 [members: src/protocol/declarations/host_default.dart]
+final class DuplicateHostDeclaration implements Exception
+  DuplicateHostDeclaration.actual: getter -> String?
+  DuplicateHostDeclaration.expected: getter -> String?
+  DuplicateHostDeclaration.identities: getter -> List<String>
+  DuplicateHostDeclaration.parameterPath: getter -> String?
+  DuplicateHostDeclaration.path: final field String
+  DuplicateHostDeclaration.reason: getter -> String
+  DuplicateHostDeclaration.sourceLocations: getter -> List<String>
+final class HostAttribute
+  HostAttribute.dartValue: final field Object?
+  HostAttribute.name: final field String
+  HostAttribute.type: final field HostType<Object?>
+  HostAttribute.value: static method<T>(String name, HostType<T> type, T value) -> HostAttribute
+abstract interface class HostCall
+  HostCall.invocationId: abstract getter -> String
+  HostCall.new: constructor()
 final class HostCallableShape
   HostCallableShape.isAsync: final field bool
   HostCallableShape.new: constructor({required List<HostParameter<Object?>> parameters, required HostType<Object?> result, List<HostCallableShape> overloads = const [], bool isAsync = false})
   HostCallableShape.overloads: final field List<HostCallableShape>
   HostCallableShape.parameters: final field List<HostParameter<Object?>>
   HostCallableShape.result: final field HostType<Object?>
+final class HostCallbackContractError implements Exception
+  HostCallbackContractError.actual: getter -> String?
+  HostCallbackContractError.expected: getter -> String?
+  HostCallbackContractError.identities: getter -> List<String>
+  HostCallbackContractError.parameterPath: final field String?
+  HostCallbackContractError.path: final field String
+  HostCallbackContractError.reason: final field String
+  HostCallbackContractError.sourceLocations: getter -> List<String>
+  HostCallbackContractError.toString: method() -> String
 abstract interface class HostCodec<T, P>
   HostCodec.decode: abstract method(P payload) -> T
   HostCodec.encode: abstract method(T value) -> P
@@ -449,13 +505,14 @@ final class HostParameters<A>
   HostParameters.varArgs: method<T>(String name, HostType<T> type) -> HostParameters<(A, List<T>)>
   HostParameters.varKeywords: method<T>(String name, HostType<T> type) -> HostParameters<(A, Map<String, T>)>
 final class HostSignature<A, R>
+  HostSignature.bindSync: method(String name, R Function(HostCall, A) handler, {String? docstring}) -> ExternalFunction
   HostSignature.empty: static method() -> HostParameters<()>
   HostSignature.parameter: static method<T>(HostParameter<T> parameter) -> HostParameters<T>
   HostSignature.shape: final field HostCallableShape
   HostSignature.varArgs: static method<T>(String name, HostType<T> type) -> HostParameters<List<T>>
   HostSignature.varKeywords: static method<T>(String name, HostType<T> type) -> HostParameters<Map<String, T>>
   HostSignature.withOverloads: method(List<HostCallableShape> alternatives) -> HostSignature<A, R>
-final class HostType<T>
+final class HostType<T> extends _HostConversionType<T>
   HostType.annotation: final field String
   HostType.arguments: final field List<HostType<Object?>>
   HostType.callableShape: final field HostCallableShape?
@@ -513,10 +570,20 @@ final class InvalidHostDeclaration implements Exception
   InvalidHostDeclaration.expected: getter -> String?
   InvalidHostDeclaration.identities: getter -> List<String>
   InvalidHostDeclaration.parameterPath: final field String?
-  InvalidHostDeclaration.path: getter -> String
+  InvalidHostDeclaration.path: final field String
   InvalidHostDeclaration.reason: final field String
   InvalidHostDeclaration.sourceLocations: getter -> List<String>
   InvalidHostDeclaration.toString: method() -> String
+final class UndeclaredHostCallable implements Exception
+  UndeclaredHostCallable.actual: getter -> String?
+  UndeclaredHostCallable.expected: getter -> String?
+  UndeclaredHostCallable.identities: getter -> List<String>
+  UndeclaredHostCallable.parameterPath: getter -> String?
+  UndeclaredHostCallable.path: final field String
+  UndeclaredHostCallable.reason: getter -> String
+  UndeclaredHostCallable.sourceLocations: getter -> List<String>
+abstract class _HostConversionType<T>
+  _HostConversionType.new: const constructor()
 
 [members: src/protocol/declarations/host_optional.dart]
 sealed class HostOptional<T>
@@ -814,14 +881,22 @@ final class ExternalFunction extends MontyValue
   ExternalFunction.toString: method() -> String
 final class ExternalModule extends MontyValue
   ExternalModule.==: operator(Object other) -> bool
+  ExternalModule.all: getter -> List<String>?
+  ExternalModule.attributes: getter -> List<HostAttribute>
   ExternalModule.attrs: getter -> Map<String, Object?>
   ExternalModule.copyAttrs: method() -> Map<String, Object?>
   ExternalModule.copyPublicAttrs: method() -> Map<String, Object?>
   ExternalModule.dartValue: getter -> ExternalModule
+  ExternalModule.declared: constructor(String name, {String? docstring, List<ExternalFunction> functions = const [], List<HostAttribute> attributes = const [], List<ExternalModule> modules = const [], Map<String, String> reexports = const {}, List<String>? all})
+  ExternalModule.docstring: getter -> String?
+  ExternalModule.functions: getter -> List<ExternalFunction>
   ExternalModule.hashCode: getter -> int
   ExternalModule.id: final field String
+  ExternalModule.modules: getter -> List<ExternalModule>
+  ExternalModule.name: getter -> String?
   ExternalModule.new: constructor(Map<String, Object?> attrs, {String? stubs, String? id})
   ExternalModule.publicAttrs: getter -> Map<String, Object?>
+  ExternalModule.reexports: getter -> Map<String, String>
   ExternalModule.stubs: final field String?
   ExternalModule.toDart: method() -> ExternalModule
   ExternalModule.toString: method() -> String

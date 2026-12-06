@@ -18,6 +18,27 @@ import '../legacy/core/unit/worker/_scripted_channel.dart';
 const _nativeMountServicePlatforms = '!windows';
 
 void main() {
+  test('unbound Configure matches the main wire message', () async {
+    final channel = ScriptedChannel([
+      (_) => [ok()],
+    ]);
+    final pool = await startMonty(
+      const PoolOptions(minProcesses: 0, maxProcesses: 1),
+      open: () => PendingSpawn((_) async => channel),
+    );
+    addTearDown(pool.close);
+    final session = await pool.checkout();
+    addTearDown(session.close);
+    final expected = pb.Configure(
+      scriptName: 'main.py',
+      protocolVersion: 8,
+      montyVersion: '1.6.0',
+      executionClock: pb.ExecutionClock.WALL,
+    );
+    expect(channel.requests.single.configure, expected);
+    expect(channel.requests.single.configure.hasTypeCheckStubs(), isFalse);
+  });
+
   for (final backend in [
     MontyBackend.ffiWasm,
     MontyBackend.ffi,

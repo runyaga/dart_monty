@@ -2,10 +2,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dart_monty/src/protocol/declarations/host_optional.dart';
+import 'package:dart_monty/src/protocol/monty_snapshot.dart';
+import 'package:dart_monty/src/protocol/python_exception.g.dart';
 import 'package:dart_monty/src/protocol/python_rules.dart';
 import 'package:dart_monty/src/protocol/values/double_text.dart';
 import 'package:dart_monty/src/protocol/values/monty_value.dart';
 
+part 'host_executable.dart';
+part 'host_module_declaration.dart';
+part 'host_conversion.dart';
+part 'host_conversion_error.dart';
 part 'host_declaration_validation.dart';
 part 'host_default_validation.dart';
 part 'host_parameters.dart';

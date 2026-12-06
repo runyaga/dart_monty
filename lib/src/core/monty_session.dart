@@ -9,6 +9,7 @@ import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:dart_monty/src/core/host_answers.dart';
+import 'package:dart_monty/src/core/host_bindings.dart';
 import 'package:dart_monty/src/core/mount/mount_dir.dart';
 import 'package:dart_monty/src/core/proto_session.dart'
     as proto
@@ -420,17 +421,36 @@ HostAnswers _hostFor(
   Map<String, MontyValue> externalLookup,
   OsHandler? os,
   List<MountDir> mount,
-) => HostAnswers(
-  externalLookup: externalLookup,
-  modules: session._proto.modules,
-  os: os,
-  mount: mount,
-  systemSleepMax: config.systemSleepMax,
-  objects: session._proto.objects,
-  recorder: session._proto.recorder,
-  callbackScope: <R>(R Function() body) =>
-      runHostCallback(session._hold.lease, body),
-);
+) {
+  final host = HostAnswers(
+    externalLookup: session._proto.bindings.lookup(externalLookup),
+    modules: session._proto.modules,
+    os: os,
+    mount: mount,
+    systemSleepMax: config.systemSleepMax,
+    objects: session._proto.objects,
+    recorder: session._proto.recorder,
+    callbackScope: <R>(R Function() body) =>
+        runHostCallback(session._hold.lease, body),
+  );
+  return _checkMountedHost(host, session._proto.bindings, mount);
+}
+
+HostAnswers _checkMountedHost(
+  HostAnswers host,
+  FrozenHostBindings bindings,
+  List<MountDir> mount,
+) {
+  try {
+    host.checkMountedStubs(bindings.stubModules, mount, (source, uri, module) {
+      bindings.checkStubs(source, uri: uri, module: module);
+    });
+    return host;
+  } on Object {
+    host.dispose();
+    rethrow;
+  }
+}
 
 /// Throws what a call refused its turn learns: the session is finished,
 /// or a suspension waits ([pending] words it).

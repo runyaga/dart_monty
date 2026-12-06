@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:dart_monty/src/core/diagnostic_format.dart';
 import 'package:dart_monty/src/core/host_answers.dart' show ModuleRegistration;
+import 'package:dart_monty/src/core/host_bindings.dart';
 import 'package:dart_monty/src/core/monty_session.dart';
 import 'package:dart_monty/src/core/os_policy.dart';
 import 'package:dart_monty/src/core/proto_session.dart';
@@ -194,6 +195,7 @@ final class Monty {
     ResourceLimits? limits,
     OsPolicy? osPolicy,
     Map<String, ModuleRegistration>? externalModules,
+    HostBindings? hostBindings,
     bool typeCheck = false,
     String? typeCheckStubs,
     DiagnosticFormat? typeCheckFormat,
@@ -212,6 +214,7 @@ final class Monty {
       printFlushInterval: printFlushInterval,
       osPolicy: osPolicy,
       externalModules: externalModules,
+      hostBindings: hostBindings,
     ),
   );
 
@@ -228,6 +231,7 @@ final class Monty {
     ResourceLimits? limits,
     OsPolicy? osPolicy,
     Map<String, ModuleRegistration>? externalModules,
+    HostBindings? hostBindings,
     bool typeCheck = false,
     String? typeCheckStubs,
     DiagnosticFormat? typeCheckFormat,
@@ -247,6 +251,7 @@ final class Monty {
       printFlushInterval: printFlushInterval,
       osPolicy: osPolicy,
       externalModules: externalModules,
+      hostBindings: hostBindings,
     ),
   );
 
@@ -350,6 +355,7 @@ extension MontyInternal on Monty {
       limits: options.limits,
       osPolicy: options.osPolicy,
       externalModules: options.externalModules,
+      hostBindings: options.hostBindings,
       typeCheck: options.typeCheck,
       typeCheckStubs: options.typeCheckStubs,
       typeCheckFormat: diagnosticFormatOf(options.typeCheckFormat),

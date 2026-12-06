@@ -523,6 +523,39 @@ final class HostAnswers {
        objects = objects ?? HostObjects(),
        _mounts = _mountsFor(mount, mountRoute);
 
+  /// Checks mounted stub sources before a feed exposes declared modules.
+  void checkMountedStubs(
+    Iterable<String> modules,
+    List<MountDir> mounts,
+    void Function(String source, String uri, String module) check,
+  ) {
+    final route = _mounts.route;
+    if (route == null) return;
+    for (final mount in mounts) {
+      final root = mount.virtualPath.replaceFirst(RegExp(r'/$'), '');
+      for (final module in modules) {
+        final relative = module.replaceAll('.', '/');
+        for (final suffix in ['$relative.pyi', '$relative/__init__.pyi']) {
+          final path = '$root/$suffix';
+          final bytes = route(pb.OsCall(readText: path).writeToBuffer());
+          if (bytes == null) continue;
+          final reply = parseRustMessage(pb.ResumeCall(), bytes);
+          if (!reply.result.hasReturnValue()) {
+            continue;
+          }
+          final value = ArenaReader(reply.values)[reply.result.returnValue];
+          if (value case MontyString(value: final source)) {
+            check(
+              source,
+              Uri(path: path).toString(),
+              module == '__main__' ? '' : module,
+            );
+          }
+        }
+      }
+    }
+  }
+
   /// The session's host objects.
   final HostObjects objects;
 
@@ -766,7 +799,7 @@ final class HostAnswers {
         pb.OsCall_Call.asyncSystemSleep => _coroutine(
           call.callId,
           call.allowEagerAwait,
-          _sleepNone(_cappedSleep(call.asyncSystemSleep.delay, max)),
+          _sleepNone(this, _cappedSleep(call.asyncSystemSleep.delay, max)),
         ),
         _ => null,
       };
@@ -835,13 +868,6 @@ final class HostAnswers {
     return done.future.whenComplete(() => _sleeps.remove(entry));
   }
 
-  /// `None` once [wait] has passed.
-  Future<MontyValue> _sleepNone(Duration wait) async {
-    await _wait(wait);
-
-    return const MontyNone();
-  }
-
   /// `ResumeCall` answering [callId] with `None` once [wait] has passed.
   Future<pb.ParentRequest> _slept(int callId, Duration wait) async {
     await _wait(wait);
@@ -878,6 +904,34 @@ final class HostAnswers {
 final class HostModules {
   /// Creates the modules of [externalModules]: the very map, not a copy.
   HostModules({required this.externalModules});
+
+  /// Checks factory results and retains their once-per-session value.
+  static const Future<ModuleRegistration> Function(
+    ModuleRegistration,
+    void Function(ExternalModule),
+  )
+  prepareRegistration = _prepareRegistration;
+
+  /// Checks live factory results before module installation.
+  static const ModuleRegistration Function(
+    ModuleRegistration,
+    void Function(ExternalModule),
+  )
+  guardRegistration = _guardRegistration;
+
+  /// Visits manual module stubs before declaration exposure.
+  static const void Function(
+    Map<String, Object?>,
+    void Function(String, String?),
+  )
+  visitStubs = _visitStubs;
+
+  /// Visits direct raw registrations before checkout exposes declarations.
+  static const void Function(
+    Map<String, Object?>,
+    void Function(String, ExternalFunction),
+  )
+  visitCallables = _visitCallables;
 
   /// The mapping, as the host gave it.
   final Map<String, Object?> externalModules;
@@ -2043,5 +2097,87 @@ Object? _lookupEntry(Map<String, Object?> modules, String name) {
         : entry;
   } on Object catch (error) {
     return _RefusedModule(raisedFrom(error));
+  }
+}
+
+Future<MontyValue> _sleepNone(HostAnswers host, Duration wait) async {
+  await host._wait(wait);
+  return const MontyNone();
+}
+
+/// Checks factory results and retains their once-per-session value.
+Future<ModuleRegistration> _prepareRegistration(
+  ModuleRegistration registration,
+  void Function(ExternalModule) check,
+) async {
+  final module =
+      registration._module ??
+      await (registration._factory ??
+          (throw StateError('Missing module factory')))();
+  check(module);
+  return registration._module != null
+      ? registration
+      : ModuleRegistration.factory(() => module);
+}
+
+/// Checks live factory results before module installation.
+ModuleRegistration _guardRegistration(
+  ModuleRegistration registration,
+  void Function(ExternalModule) check,
+) {
+  final module = registration._module;
+  if (module != null) {
+    check(module);
+    return registration;
+  }
+  return ModuleRegistration.factory(() async {
+    final factory = registration._factory;
+    if (factory == null) throw StateError('Missing module factory');
+    final result = await factory();
+    check(result);
+    return result;
+  });
+}
+
+/// Visits manual module stubs before declaration exposure.
+void _visitStubs(
+  Map<String, Object?> entries,
+  void Function(String, String?) visit,
+) {
+  void walk(String path, ExternalModule module) {
+    visit(path, module.stubs);
+    for (final entry in module.attrs.entries) {
+      if (entry.value case final ExternalModule child) {
+        walk('$path.${entry.key}', child);
+      }
+    }
+  }
+
+  for (final entry in entries.entries) {
+    if (entry.value case ModuleRegistration(_module: final module?)) {
+      walk(entry.key, module);
+    }
+  }
+}
+
+/// Visits direct raw registrations before checkout exposes declarations.
+void _visitCallables(
+  Map<String, Object?> entries,
+  void Function(String, ExternalFunction) visit,
+) {
+  void walk(String path, ExternalModule module) {
+    for (final entry in module.attrs.entries) {
+      final value = entry.value;
+      final name = '$path.${entry.key}';
+      if (value is ExternalFunction) visit(name, value);
+      if (value is ExternalModule) walk(name, value);
+    }
+  }
+
+  for (final entry in entries.entries) {
+    final registration = entry.value;
+    if (registration case ModuleRegistration(_module: final module?)) {
+      walk(entry.key, module);
+    }
   }
 }

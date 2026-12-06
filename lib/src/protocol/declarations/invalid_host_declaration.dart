@@ -2,10 +2,14 @@ part of 'host_default.dart';
 
 /// A declaration violates a construction contract.
 final class InvalidHostDeclaration implements Exception {
-  const InvalidHostDeclaration._(this.parameterPath, this.reason);
+  const InvalidHostDeclaration._(
+    this.parameterPath,
+    this.reason, {
+    this.path = '',
+  });
 
   /// The qualified symbol path, empty for an unbound signature.
-  String get path => '';
+  final String path;
 
   /// The invalid parameter or descriptor path.
   final String? parameterPath;

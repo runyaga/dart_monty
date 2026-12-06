@@ -30,6 +30,9 @@ export 'src/core/collect_streams.dart' show CollectStreams, CollectString;
 export 'src/core/diagnostic_format.dart' show DiagnosticFormat;
 export 'src/core/host_answers.dart'
     show ModuleRegistration, OsHandler, coroutine;
+// Caller: session configuration selects bindings and handles checkout failures.
+export 'src/core/host_bindings.dart'
+    show FrozenHostDeclaration, HostBindings, HostStubCollision;
 export 'src/core/monty.dart' show Monty;
 export 'src/core/monty_session.dart' show MontySession;
 export 'src/core/mount/abstract_file.dart' show AbstractFile;
@@ -56,10 +59,14 @@ export 'src/core/reentrant_pool_exhausted_error.dart'
     show ReentrantPoolExhaustedError;
 export 'src/core/resource_limits.dart' show ResourceLimits;
 
-// Caller: test/protocol/host_declaration_consumer_test.dart inspects metadata.
+// Caller: declaration consumers inspect metadata and catch contract errors.
 export 'src/protocol/declarations/host_default.dart'
     show
+        DuplicateHostDeclaration,
+        HostAttribute,
+        HostCall,
         HostCallableShape,
+        HostCallbackContractError,
         HostCodec,
         HostDefault,
         HostParameter,
@@ -70,7 +77,8 @@ export 'src/protocol/declarations/host_default.dart'
         HostTypeKind,
         HostTypes,
         HostUnion,
-        InvalidHostDeclaration;
+        InvalidHostDeclaration,
+        UndeclaredHostCallable;
 export 'src/protocol/declarations/host_optional.dart' show HostOptional;
 export 'src/protocol/duration_conversion_exception.dart'
     show DurationConversionException;

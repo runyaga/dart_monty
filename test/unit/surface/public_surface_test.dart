@@ -30,6 +30,36 @@ void main() {
     expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
   }, timeout: const Timeout(Duration(minutes: 3)));
 
+  test('host binding errors expose inspection without public constructors', () {
+    final exported = inventory.exported(publicApi, web: false);
+    for (final name in [
+      'HostCallbackContractError',
+      'DuplicateHostDeclaration',
+      'FrozenHostDeclaration',
+      'UndeclaredHostCallable',
+    ]) {
+      expect(exported, contains(name));
+      final source = exported[name]!.toSource();
+      expect(source, contains('$name._('));
+      expect(source, isNot(contains('$name(')));
+      for (final member in [
+        'path',
+        'parameterPath',
+        'reason',
+        'identities',
+        'sourceLocations',
+        'expected',
+        'actual',
+      ]) {
+        expect(
+          RegExp('\\b$member\\b').hasMatch(source),
+          isTrue,
+          reason: '$name.$member',
+        );
+      }
+    }
+  });
+
   test('MontyNone is usable through the facade', () {
     const dm.MontyValue none = dm.MontyNone();
     expect(none, isA<dm.MontyNone>());

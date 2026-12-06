@@ -21,6 +21,8 @@
         "test/core/session_mount_refusal_vm_test.dart",
         "test/core/source_mount_table_lifecycle_test.dart",
         "test/core/transport_feature_python_test.dart",
+        "test/protocol/host_conversion_advanced_test.dart",
+        "test/protocol/host_conversion_test.dart",
         "test/protocol/host_declaration_consumer_test.dart",
         "test/protocol/host_literal_test.dart",
         "test/transport/configuration_refusal_native_test.dart",
@@ -96,6 +98,8 @@
         "test/core/session_mount_refusal_vm_test.dart",
         "test/core/source_mount_table_lifecycle_test.dart",
         "test/core/transport_feature_python_test.dart",
+        "test/protocol/host_conversion_advanced_test.dart",
+        "test/protocol/host_conversion_test.dart",
         "test/protocol/host_declaration_consumer_test.dart",
         "test/protocol/host_literal_test.dart",
         "test/transport/configuration_refusal_test.dart",
@@ -169,6 +173,8 @@
         "test/core/session_mount_refusal_vm_test.dart",
         "test/core/source_mount_table_lifecycle_test.dart",
         "test/core/transport_feature_python_test.dart",
+        "test/protocol/host_conversion_advanced_test.dart",
+        "test/protocol/host_conversion_test.dart",
         "test/protocol/host_declaration_consumer_test.dart",
         "test/protocol/host_literal_test.dart",
         "test/transport/configuration_refusal_test.dart",
@@ -242,6 +248,8 @@
         "test/core/session_mount_refusal_vm_test.dart",
         "test/core/source_mount_table_lifecycle_test.dart",
         "test/core/transport_feature_python_test.dart",
+        "test/protocol/host_conversion_advanced_test.dart",
+        "test/protocol/host_conversion_test.dart",
         "test/protocol/host_declaration_consumer_test.dart",
         "test/protocol/host_literal_test.dart",
         "test/transport/configuration_refusal_test.dart",
@@ -315,6 +323,8 @@
         "test/core/session_mount_refusal_vm_test.dart",
         "test/core/source_mount_table_lifecycle_test.dart",
         "test/core/transport_feature_python_test.dart",
+        "test/protocol/host_conversion_advanced_test.dart",
+        "test/protocol/host_conversion_test.dart",
         "test/protocol/host_declaration_consumer_test.dart",
         "test/protocol/host_literal_test.dart",
         "test/transport/configuration_refusal_test.dart",
@@ -766,6 +776,31 @@
     },
     {
       "dependencies": [],
+      "path": "lib/src/protocol/declarations/host_conversion.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/declarations/host_conversion_error.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/declarations/host_default.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/declarations/host_optional.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/declarations/host_type_kind.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "lib/src/protocol/encoded_length.dart",
       "role": "support"
     },
@@ -786,6 +821,11 @@
     },
     {
       "dependencies": [],
+      "path": "lib/src/protocol/monty_snapshot.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
       "path": "lib/src/protocol/mount/mount_configuration.dart",
       "role": "support"
     },
@@ -797,6 +837,11 @@
     {
       "dependencies": [],
       "path": "lib/src/protocol/proto/monty/v1/monty.pb.dart",
+      "role": "support"
+    },
+    {
+      "dependencies": [],
+      "path": "lib/src/protocol/python_exception.g.dart",
       "role": "support"
     },
     {
@@ -1493,6 +1538,34 @@
       "path": "test/legacy/dart_monty/integration/demo_page_boot_test.dart",
       "role": "test",
       "runner": "tool/check_demo_pages.sh"
+    },
+    {
+      "dependencies": [
+        "lib/src/protocol/declarations/host_conversion.dart",
+        "lib/src/protocol/declarations/host_conversion_error.dart",
+        "lib/src/protocol/declarations/host_default.dart",
+        "lib/src/protocol/declarations/host_optional.dart",
+        "lib/src/protocol/declarations/host_type_kind.dart",
+        "lib/src/protocol/monty_snapshot.dart",
+        "lib/src/protocol/python_exception.g.dart",
+        "lib/src/protocol/values/monty_value.dart"
+      ],
+      "path": "test/protocol/host_conversion_advanced_test.dart",
+      "role": "test"
+    },
+    {
+      "dependencies": [
+        "lib/src/protocol/declarations/host_conversion.dart",
+        "lib/src/protocol/declarations/host_conversion_error.dart",
+        "lib/src/protocol/declarations/host_default.dart",
+        "lib/src/protocol/declarations/host_optional.dart",
+        "lib/src/protocol/declarations/host_type_kind.dart",
+        "lib/src/protocol/monty_snapshot.dart",
+        "lib/src/protocol/python_exception.g.dart",
+        "lib/src/protocol/values/monty_value.dart"
+      ],
+      "path": "test/protocol/host_conversion_test.dart",
+      "role": "test"
     },
     {
       "dependencies": [

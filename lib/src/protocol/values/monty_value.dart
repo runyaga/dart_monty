@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:dart_monty/src/protocol/arena_writer.dart';
+import 'package:dart_monty/src/protocol/declarations/host_default.dart';
 import 'package:dart_monty/src/protocol/duration_conversion_exception.dart';
 import 'package:dart_monty/src/protocol/host_objects.dart' show HostObjects;
 import 'package:dart_monty/src/protocol/monty_snapshot.dart'
@@ -124,3 +125,11 @@ sealed class MontyValue {
   /// recognised here instead.
   int get _graphKind => this is MontyDict ? _kDict : _kPayload;
 }
+
+/// Builds a validated checkout projection without exposing a constructor.
+@internal
+ExternalModule freezeDeclaredModule(
+  ExternalModule declaration,
+  Map<String, Object?> attrs,
+  String stubs,
+) => ExternalModule._freezeDeclared(declaration, attrs, stubs);
