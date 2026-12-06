@@ -25,7 +25,9 @@ typedef Rendered = ({Object value, bool cut});
 /// Caps raw text on a UTF-8 boundary without copying its unbounded suffix.
 Rendered telemetryText(String text) => _text(text, telemetryAttributeLimit);
 
-Rendered _text(String text, int limit) {
+typedef _RenderedText = ({String value, bool cut});
+
+_RenderedText _text(String text, int limit) {
   var bytes = 0;
   var units = 0;
   for (final rune in text.runes) {
@@ -145,7 +147,7 @@ Rendered telemetryJoined(Iterable<String> parts) {
   var remaining = telemetryAttributeLimit;
   for (final part in parts) {
     final rendered = _text(part, remaining);
-    final text = rendered.value as String;
+    final text = rendered.value;
     output.write(text);
     if (rendered.cut) return (value: output.toString(), cut: true);
     remaining -= utf8.encode(text).length;

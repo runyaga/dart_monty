@@ -38,11 +38,11 @@ final class WorkerFingerprint {
       );
     }
     final fields = <String, Object?>{};
-    for (final item in value.entries) {
-      if (item.key is! String) {
+    for (final MapEntry(:key, value: field) in value.entries) {
+      if (key is! String) {
         throw const FormatException('worker fingerprint keys must be strings');
       }
-      fields[item.key as String] = item.value;
+      fields[key] = field;
     }
     const names = {'size', 'modifiedMicros', 'changedMicros', 'entry'};
     if (!fields.keys.toSet().containsAll(names)) {

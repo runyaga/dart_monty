@@ -1,6 +1,6 @@
 part of 'telemetry_values.dart';
 
-Rendered _json(void Function(_TelemetryJson) encode) {
+_RenderedText _json(void Function(_TelemetryJson) encode) {
   final writer = _TelemetryJson();
   try {
     encode(writer);
@@ -198,7 +198,7 @@ final class _ArenaJson {
     );
     if (encoded.cut) throw _JsonLimit.exceeded;
 
-    return encoded.value as String;
+    return encoded.value;
   }
 }
 
