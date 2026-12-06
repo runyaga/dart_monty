@@ -49,7 +49,11 @@ fn main() {}
           stdoutEncoding: null,
           stderrEncoding: null,
           workingDirectory: worker,
-          environment: {'CARGO_TARGET_DIR': '$worker/target'},
+          // CI's target directory persists, so dependencies build once.
+          environment: {
+            'CARGO_TARGET_DIR':
+                Platform.environment['CARGO_TARGET_DIR'] ?? '$worker/target',
+          },
         );
         expect(
           result.exitCode,
