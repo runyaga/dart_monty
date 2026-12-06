@@ -1794,18 +1794,8 @@ MontyDateTime _fromDartDateTime(DateTime d) => MontyDateTime(
   offsetSeconds: d.isUtc ? 0 : d.timeZoneOffset.inSeconds,
 );
 
-/// A memo key for a zero or NaN. Distinct fields keep the four constants
-/// distinct: `const Object()` would canonicalise them into one.
-final class _ZeroKey {
-  const _ZeroKey(this.kind);
-
-  final String kind;
-}
-
-const _intZero = _ZeroKey('int');
-const _floatZero = _ZeroKey('float');
-const _negativeZero = _ZeroKey('-0.0');
-const _nanKey = _ZeroKey('nan');
+/// Distinct identity-memo keys for numeric zeros and NaN.
+enum _ZeroKey { intZero, floatZero, negativeZero, nan }
 
 /// The identity-memo key for scalar [c]. An equal string maps to the first
 /// instance seen, which [strings] records: equal strings share an identity
@@ -1813,7 +1803,7 @@ const _nanKey = _ZeroKey('nan');
 /// never holds NaN identical to itself.
 Object? _scalarKey(Object? c, Map<String, String> strings) {
   if (c is String) return strings.putIfAbsent(c, () => c);
-  if (c is double && c.isNaN) return _nanKey;
+  if (c is double && c.isNaN) return _ZeroKey.nan;
 
   return _FromDart._memoKey(c);
 }
@@ -1868,10 +1858,10 @@ final class _FromDart {
   /// dart2js holds 0 and -0.0 as one identity key.
   static Object? _memoKey(Object? c) {
     if (c is! num || c != 0) return c;
-    if (c is double && c.isNegative) return _negativeZero;
-    if (c is int) return _intZero;
+    if (c is double && c.isNegative) return _ZeroKey.negativeZero;
+    if (c is int) return _ZeroKey.intZero;
 
-    return _floatZero;
+    return _ZeroKey.floatZero;
   }
 
   bool _pushChildren(Object v) {
