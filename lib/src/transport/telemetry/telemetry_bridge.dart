@@ -1,5 +1,7 @@
 part of 'telemetry.dart';
 
+enum _Signal { spans, logs, metrics }
+
 /// Isolates failures by signal and reports independently of the adapter.
 final class TelemetryBridge {
   /// Captures the diagnostic zone at installation.
@@ -7,18 +9,22 @@ final class TelemetryBridge {
 
   final MontyTelemetry _adapter;
   final Zone _zone;
-  final Set<String> _disabled = {};
+  final Set<_Signal> _disabled = {};
 
   /// Whether contexts and spans can still be used.
-  bool get _spansEnabled => !_disabled.contains('spans');
+  bool get _spansEnabled => !_disabled.contains(_Signal.spans);
 
   /// Captures ambient context, or null after a context failure.
-  Object? get currentContext => _try('spans', () => _adapter.currentContext);
+  Object? get currentContext =>
+      _try(_Signal.spans, () => _adapter.currentContext);
 
   /// Adds an open span to a captured context. Disabled spans leave it alone.
   Object? contextWithSpan(Object? context, Object? span) {
     if (span == null || !_spansEnabled) return context;
-    final result = _try('spans', () => _adapter.contextWithSpan(context, span));
+    final result = _try(
+      _Signal.spans,
+      () => _adapter.contextWithSpan(context, span),
+    );
 
     return _spansEnabled ? result : context;
   }
@@ -28,7 +34,7 @@ final class TelemetryBridge {
     final time = _now();
 
     return _try(
-      'spans',
+      _Signal.spans,
       () => _adapter.startSpan(
         name,
         parent,
@@ -43,7 +49,7 @@ final class TelemetryBridge {
     if (span == null) return;
     final time = _now();
     _try(
-      'spans',
+      _Signal.spans,
       () => _adapter.endSpan(
         span,
         _sessionAttributes(attributes),
@@ -61,7 +67,7 @@ final class TelemetryBridge {
   ) {
     final time = _now();
     _try(
-      'logs',
+      _Signal.logs,
       () => _adapter.emitLog(
         _spansEnabled ? span : null,
         severity,
@@ -76,7 +82,7 @@ final class TelemetryBridge {
   /// Raw metric boundary, isolated from span and log failures.
   void recordMetric(MontyMetric metric) {
     _try(
-      'metrics',
+      _Signal.metrics,
       () => _adapter.recordMetric(_attributedMetric(metric), context: null),
     );
   }
@@ -88,13 +94,13 @@ final class TelemetryBridge {
     try {
       _adapter.runInContext(context, call.run);
     } on Object catch (error, stack) {
-      if (!identical(error, call.error)) _fail('spans', error, stack);
+      if (!identical(error, call.error)) _fail(_Signal.spans, error, stack);
     }
 
     return call.entered ? call.result() : call.run();
   }
 
-  T? _try<T>(String signal, T? Function() body) {
+  T? _try<T>(_Signal signal, T? Function() body) {
     if (_disabled.contains(signal)) return null;
     try {
       return body();
@@ -105,11 +111,11 @@ final class TelemetryBridge {
     }
   }
 
-  void _fail(String signal, Object error, StackTrace stack) {
+  void _fail(_Signal signal, Object error, StackTrace stack) {
     if (!_disabled.add(signal)) return;
     try {
       _zone.print(
-        'Monty telemetry $signal disabled '
+        'Monty telemetry ${signal.name} disabled '
         '(${_adapter.runtimeType}): $error\n$stack',
       );
     } on Object {

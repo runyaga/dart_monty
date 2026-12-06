@@ -10,7 +10,7 @@ extension TelemetryMetricRequests on TelemetryTurnMetrics {
       case pb.ParentRequest_Kind.configure:
         _resetRun();
         _reported = BigInt.zero;
-        _turn = ('configure', now);
+        _turn = (_Turn.configure, now);
       case pb.ParentRequest_Kind.feed:
         _takePending();
         _feed = now;
@@ -18,17 +18,17 @@ extension TelemetryMetricRequests on TelemetryTurnMetrics {
       case pb.ParentRequest_Kind.load:
         _runActive = false;
         _reported = BigInt.zero;
-        _turn = ('load', now);
+        _turn = (_Turn.load, now);
       case pb.ParentRequest_Kind.reset:
         _resetRun();
-        _turn = ('reset', now);
+        _turn = (_Turn.reset, now);
       case pb.ParentRequest_Kind.shutdown:
         _resetRun();
         _turn = null;
       case pb.ParentRequest_Kind.dump:
-        _turn = ('dump', now);
+        _turn = (_Turn.dump, now);
       case pb.ParentRequest_Kind.installDependencies:
-        _turn = ('install_dependencies', now);
+        _turn = (_Turn.installDependencies, now);
       case _:
         _resume(request);
     }
@@ -49,27 +49,27 @@ extension TelemetryMetricRequests on TelemetryTurnMetrics {
       case pb.ParentRequest_Kind.resumeFutures:
         _answer(_futuresOutcome(request.resumeFutures));
       case pb.ParentRequest_Kind.abortFeed:
-        _answer('aborted');
+        _answer(_Outcome.aborted);
       case _:
         break;
     }
   }
 
-  String _futuresOutcome(pb.ResumeFutures resume) {
+  _Outcome _futuresOutcome(pb.ResumeFutures resume) {
     final eager = _pending?.eagerId;
 
     return switch (resume.results) {
       [final result] when eager != null && result.callId == eager =>
         _extOutcome(result.result),
-      _ => 'resolved',
+      _ => _Outcome.resolved,
     };
   }
 }
 
-String _lookupOutcome(pb.ResumeNameLookup resume) =>
+_Outcome _lookupOutcome(pb.ResumeNameLookup resume) =>
     switch (resume.whichKind()) {
-      pb.ResumeNameLookup_Kind.value => 'value',
-      pb.ResumeNameLookup_Kind.undefined => 'undefined',
-      pb.ResumeNameLookup_Kind.error => 'error',
-      pb.ResumeNameLookup_Kind.notSet => 'missing',
+      pb.ResumeNameLookup_Kind.value => _Outcome.value,
+      pb.ResumeNameLookup_Kind.undefined => _Outcome.undefined,
+      pb.ResumeNameLookup_Kind.error => _Outcome.error,
+      pb.ResumeNameLookup_Kind.notSet => _Outcome.missing,
     };

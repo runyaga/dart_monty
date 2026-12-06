@@ -117,8 +117,8 @@ void _osFields(GeneratedMessage message, TelemetryAttributes attributes) {
         attributes.add(key, telemetryBytes(value));
       case Int64():
         attributes.values[key] = value.toStringUnsigned();
-      case bool() || int() || double():
-        attributes.values[key] = value as Object;
+      case (bool() || int() || double()) && final Object scalar:
+        attributes.values[key] = scalar;
       case _:
         break;
     }

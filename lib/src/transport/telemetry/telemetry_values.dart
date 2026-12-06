@@ -78,6 +78,11 @@ Rendered telemetryBytes(List<int> bytes) {
 
 Object _finite(double value) {
   if (value.isFinite) return value;
+
+  return _nonFinite(value);
+}
+
+String _nonFinite(double value) {
   if (value.isNaN) return 'nan';
 
   return value > 0 ? 'inf' : '-inf';

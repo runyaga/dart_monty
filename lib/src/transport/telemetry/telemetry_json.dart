@@ -169,7 +169,7 @@ final class _ArenaJson {
     if (number.isFinite) {
       writer.write(_serdeFloat(number));
     } else {
-      writer.string(_finite(number) as String);
+      writer.string(_nonFinite(number));
     }
   }
 

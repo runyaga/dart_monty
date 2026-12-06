@@ -11,22 +11,22 @@ extension TelemetryMetricEvents on TelemetryTurnMetrics {
       case pb.ChildEvent_Kind.functionCall:
         final call = event.functionCall;
         _suspend(
-          'function',
+          _SuspensionKind.function,
           eagerId: call.allowEagerAwait ? call.callId : null,
         );
       case pb.ChildEvent_Kind.osCall:
-        _suspend('os', function: _osFunction(event.osCall));
+        _suspend(_SuspensionKind.os, function: _osFunction(event.osCall));
       case pb.ChildEvent_Kind.nameLookup:
-        _suspend('name_lookup');
+        _suspend(_SuspensionKind.nameLookup);
       case pb.ChildEvent_Kind.resolveFutures:
-        _suspend('futures');
+        _suspend(_SuspensionKind.futures);
       case _:
         _endEvent(event);
     }
   }
 
   void _rebaseLoad(pb.ChildEvent event) {
-    if (_turn?.$1 != 'load') return;
+    if (_turn?.$1 != _Turn.load) return;
     final total = _unsignedMicros(event);
     if (total > _reported) _reported = total;
   }
@@ -34,26 +34,26 @@ extension TelemetryMetricEvents on TelemetryTurnMetrics {
   void _endEvent(pb.ChildEvent event) {
     switch (event.whichKind()) {
       case pb.ChildEvent_Kind.complete:
-        _endRun('complete', event);
+        _endRun(_Outcome.complete, event);
       case pb.ChildEvent_Kind.error:
         if (_turn != null) {
-          _endTurn('error');
+          _endTurn(_Outcome.error);
         } else {
-          _endRun('error', event);
+          _endRun(_Outcome.error, event);
         }
       case pb.ChildEvent_Kind.typingError:
-        _endRun('typing_error', event);
+        _endRun(_Outcome.typingError, event);
       case pb.ChildEvent_Kind.dumpResult:
         TelemetryMetrics.snapshot.record(event.dumpResult.state.length, {
           'op': 'dump',
         });
-        _endTurn('ok');
+        _endTurn(_Outcome.ok);
       case pb.ChildEvent_Kind.ok:
-        _endTurn('ok');
+        _endTurn(_Outcome.ok);
       case pb.ChildEvent_Kind.fatalError:
-        _terminal('fatal_error', event);
+        _terminal(_Outcome.fatalError, event);
       case pb.ChildEvent_Kind.shutdown:
-        _terminal('shutdown', event);
+        _terminal(_Outcome.shutdown, event);
       case _:
         break;
     }

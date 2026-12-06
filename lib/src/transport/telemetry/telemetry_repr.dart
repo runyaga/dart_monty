@@ -30,7 +30,7 @@ String _complex(pb.Complex value) {
 }
 
 String _floatRepr(double value) {
-  if (!value.isFinite) return _finite(value) as String;
+  if (!value.isFinite) return _nonFinite(value);
   final scientific = value.abs().toStringAsExponential();
   final parts = scientific.split('e');
   final exponent = int.parse(parts.lastOrNull ?? '0');
