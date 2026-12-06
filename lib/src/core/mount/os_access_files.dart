@@ -71,16 +71,25 @@ FileContent _appendContent(
   return _concatenateContent(content, data);
 }
 
-FileContent _concatenateContent(FileContent content, FileContent data) =>
+FileContent _concatenateContent(FileContent content, FileContent data) {
+  final text = _concatenatedText(content, data);
+  if (text != null) return TextFileContent(text);
+
+  return BytesFileContent(
+    Uint8List.fromList([..._bytes(content), ..._bytes(data)]),
+  );
+}
+
+String? _concatenatedText(FileContent content, FileContent data) =>
     switch ((content, data)) {
       (
         TextFileContent(value: final left),
         TextFileContent(value: final right),
       ) =>
-        TextFileContent('$left$right'),
-      _ => BytesFileContent(
-        Uint8List.fromList([..._bytes(content), ..._bytes(data)]),
-      ),
+        '$left$right',
+      (TextFileContent(), BytesFileContent()) ||
+      (BytesFileContent(), TextFileContent()) ||
+      (BytesFileContent(), BytesFileContent()) => null,
     };
 
 MontyInt _contentLength(FileContent data) => MontyInt(switch (data) {

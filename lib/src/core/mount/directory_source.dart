@@ -38,11 +38,7 @@ final class DirectorySource {
     return DirectorySource._(capability.acquire, capability.close, capability);
   }
 
-  const DirectorySource._(
-    this._acquire,
-    this._close,
-    this._capabilityIdentity,
-  );
+  const DirectorySource._(this._acquire, this._close, this._capabilityIdentity);
 
   // The capability's operations are held as functions: a member typed with a
   // transport type would carry the transport layer into the exported API.
@@ -80,4 +76,7 @@ final class DirectorySource {
 /// capability. The capability stays the source's: the source owns it and
 /// closes it, and the mount borrows it.
 DirectoryCapability directorySourceCapability(DirectorySource source) =>
-    source._capabilityIdentity as DirectoryCapability;
+    switch (source._capabilityIdentity) {
+      final DirectoryCapability capability => capability,
+      _ => throw StateError('Expected a directory capability'),
+    };

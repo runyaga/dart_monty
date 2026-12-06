@@ -173,7 +173,7 @@ final class MountDir {
   String? get hostPath => _hostPath;
 
   /// The in-memory source the mount reads, or null for a native mount.
-  DirectorySource? get source => _source as DirectorySource?;
+  DirectorySource? get source => _directorySource(_source);
 
   /// Prevents new feeds from using the capability and safely repeats.
   ///
@@ -230,10 +230,8 @@ List<NativeMountRoot> _nativeRoots(List<MountDir> mounts) => [
 List<SourceMountBinding>? _sourceBindings(List<MountDir> mounts) {
   final bindings = <SourceMountBinding>[];
   for (final mount in mounts) {
-    final capability = mount._capability as DirectoryCapability?;
-    if (capability == null) {
-      return null;
-    }
+    final capability = _directoryCapability(mount._capability);
+    if (capability == null) return null;
     bindings.add(
       SourceMountBinding(
         configuration: MountConfiguration(
@@ -267,6 +265,20 @@ void admitMountFeed(List<MountDir> mounts) {
   }
 
   platformMountTransportAdmission(
-    Zone.current[#sessionMountTransport] as String?,
+    _mountTransportName(Zone.current[#sessionMountTransport]),
   ).checkMountList(hasSource: hasSource, hasNative: hasNative);
 }
+
+DirectorySource? _directorySource(Object? value) => switch (value) {
+  final DirectorySource matchedSource => matchedSource,
+  null => null,
+  _ => throw StateError('Expected a directory source'),
+};
+
+DirectoryCapability? _directoryCapability(Object? value) => switch (value) {
+  final DirectoryCapability matchedCapability => matchedCapability,
+  null => null,
+  _ => throw StateError('Expected a directory capability'),
+};
+
+String? _mountTransportName(Object? value) => value as String?;

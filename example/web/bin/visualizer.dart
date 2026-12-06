@@ -189,13 +189,15 @@ Future<bool> _driveSortLoop(MontySnapshot initial, int runId) async {
   // `output` is the value of the last Python expression as a `MontyValue`, or
   // `MontyNone()` when the code ends in a statement. A template that ends in
   // the sorted list yields a `MontyList`.
-  final output = switch (snapshot.output) {
-    MontyValue(dartValue: final List<Object?> items) => items,
-    _ => const <Object?>[],
-  };
-  _onDone(_toJsArray(output), jsRunId);
+  final output = snapshot.output;
+  if (output case MontyValue(dartValue: final List<Object?> items)) {
+    _onDone(_toJsArray(items), jsRunId);
 
-  return true;
+    return true;
+  }
+  _onError('Expected a sorting result list, got $output'.toJS, jsRunId);
+
+  return false;
 }
 
 String _sortTitle(_SortConfig config) {
