@@ -1608,23 +1608,80 @@ MontyValue _parityValue(
   Object? result, {
   required bool validate,
   Map<Object, MontyValue>? converted,
+  int Function(MontyValue)? emit,
 }) {
+  if (validate || emit != null) {
+    return _orderedParityValue(
+      result,
+      converted,
+      validate: validate,
+      emit: emit,
+    );
+  }
   try {
     final value =
         _parityScalar(result) ?? _parityConverter(converted).convert(result);
-    if (validate) {
-      ArenaWriter(objects: HostObjects()).add(value, parity: true);
-    }
 
     return value;
   } on Object catch (error) {
-    final raised = encodeHostException(error);
-    throw _reraised(
-      raised.excType,
-      raised.hasMessage() ? raised.message : null,
-      error is ExternalException ? error.attributes : const {},
-    );
+    throw _parityError(error);
   }
+}
+
+ExternalException _parityError(Object error) {
+  final raised = encodeHostException(error);
+
+  return _reraised(
+    raised.excType,
+    raised.hasMessage() ? raised.message : null,
+    error is ExternalException ? error.attributes : const {},
+  );
+}
+
+MontyValue _orderedParityValue(
+  Object? result,
+  Map<Object, MontyValue>? converted, {
+  required bool validate,
+  required int Function(MontyValue)? emit,
+}) {
+  try {
+    return _convertParityValue(
+      result,
+      converted,
+      validate: validate,
+      emit: emit,
+    );
+  } on Object catch (error) {
+    throw _parityError(error);
+  }
+}
+
+_OrderedFromDart _orderedConverter(Map<Object, MontyValue>? converted) =>
+    _OrderedFromDart()
+      ..parity = true
+      .._done = converted ?? Map.identity();
+
+MontyValue _convertParityValue(
+  Object? result,
+  Map<Object, MontyValue>? converted, {
+  required bool validate,
+  required int Function(MontyValue)? emit,
+}) {
+  final writer = ArenaWriter(objects: HostObjects());
+  final write =
+      emit ?? (scalar) => writer.add(scalar, parity: true, convert: true);
+  final scalar = _parityScalar(result);
+  if (scalar == null) {
+    final converter = _orderedConverter(converted)
+      .._validate = validate
+      .._emitContainers = emit != null
+      .._validateScalar = write;
+
+    return converter.convert(result);
+  }
+  if (validate) write(scalar);
+
+  return scalar;
 }
 
 /// The exception for a raised wire name, or Exception naming an unknown one.
@@ -1801,9 +1858,12 @@ final class _FromDart {
     final key = _scalarKey(c, _strings);
     final done = _done[key];
     if (done != null) return done;
-    final scalar =
+    final scalar = switch (this) {
+      final _OrderedFromDart ordered => _convertDartScalar(ordered, c),
+      _ =>
         _dartScalar(c, parity: parity) ??
-        (throw StateError('converted a container before its children'));
+            (throw StateError('converted a container before its children')),
+    };
     if (key != null) _done[key] = scalar;
 
     return scalar;
@@ -1852,16 +1912,16 @@ final class _FromDart {
     _stack.add(c);
   }
 
-  MontyValue _build(Object v) {
-    if (v is List<Object?>) return MontyList([for (final c in v) _value(c)]);
-    if (v is Set<Object?>) return _buildSet(v, _value, parity: parity);
-    final map = v as Map<dynamic, dynamic>;
-
-    return MontyDict([
-      for (final MapEntry(:key, :value) in map.entries)
-        (_value(key), _value(value)),
-    ]);
-  }
+  MontyValue _build(Object v) => _assembleDartContainer(
+    v,
+    [
+      for (final child
+          in _dartContainerChildren(v) ??
+              (throw StateError('expected a Dart container')))
+        _value(child),
+    ],
+    (values) => _buildSet(values, parity: parity),
+  );
 
   static void _refuseDartValueMap(Object value) {
     if (value case final Map<dynamic, dynamic> map) {
@@ -1875,14 +1935,22 @@ final class _FromDart {
   }
 }
 
-/// A MontySet of [values] converted by [convert], refused when the writer
-/// refuses a member.
-MontySet _buildSet(
-  Set<Object?> values,
-  MontyValue Function(Object?) convert, {
-  required bool parity,
-}) {
-  final set = MontySet([for (final value in values) convert(value)]);
+MontyValue _assembleDartContainer(
+  Object owner,
+  List<MontyValue> values,
+  MontySet Function(List<MontyValue>) buildSet,
+) {
+  if (owner is List<Object?>) return MontyList(values);
+  if (owner is Set<Object?>) return buildSet(values);
+
+  return MontyDict([
+    for (var i = 0; i < values.length; i += 2) _dartDictEntry(values, i),
+  ]);
+}
+
+/// A MontySet of [values], refused when the writer refuses a member.
+MontySet _buildSet(List<MontyValue> values, {required bool parity}) {
+  final set = MontySet(values);
   ArenaWriter(objects: HostObjects()).add(set, parity: parity);
 
   return set;
@@ -1941,3 +2009,154 @@ Iterable<Object?> _sequenceChildren(Object value) => switch (value) {
   final Set<Object?> items => items,
   _ => const [],
 };
+
+final class _OrderedFromDart extends _FromDart {
+  bool _validate = true;
+  bool _emitContainers = false;
+  int Function(MontyValue) _validateScalar = (_) => 0;
+
+  final List<_DartConversionFrame> _frames = [];
+
+  @override
+  MontyValue convert(Object? root) => _walkFromDart(this, root);
+
+  bool _pushFrame(Object? child) {
+    if (child == null || _done.containsKey(child)) return false;
+    final children = _dartContainerChildren(child);
+    if (children == null) return false;
+    _FromDart._refuseDartValueMap(child);
+    if (!_open.add(child)) _refuseDartCycle(parity);
+    _checkDartContainerKeys(child);
+    _frames.add(_DartConversionFrame(child, children.iterator));
+
+    return true;
+  }
+
+  MontyValue _buildFrame(_DartConversionFrame frame) =>
+      _assembleDartContainer(frame.owner, frame.values, MontySet.new);
+}
+
+/// Suspends attribute conversion at each value before visiting its successor.
+Iterable<Object> _hostAttributeSteps(
+  Object? root,
+  Map<Object, MontyValue> converted,
+) sync* {
+  if (root is BoundMethod) {
+    yield root;
+
+    return;
+  }
+  final converter = _orderedConverter(converted).._validate = false;
+  try {
+    yield* _dartSteps(converter, root);
+  } on Object catch (error) {
+    throw _parityError(error);
+  }
+}
+
+/// Converts [root] depth first, yielding each value as it is built. The last
+/// value is [root]'s.
+Iterable<MontyValue> _dartSteps(
+  _OrderedFromDart converter,
+  Object? root,
+) sync* {
+  if (!converter._pushFrame(root)) {
+    yield converter._value(root);
+
+    return;
+  }
+  final stack = converter._frames;
+  for (var frame = stack.lastOrNull; frame != null; frame = stack.lastOrNull) {
+    if (frame.children.moveNext()) {
+      final child = frame.children.current;
+      if (!converter._pushFrame(child)) {
+        final value = converter._value(child);
+        frame.values.add(value);
+        yield value;
+      }
+    } else {
+      final value = _finishDartContainer(converter, frame);
+      converter._done[frame.owner] = value;
+      converter._open.remove(frame.owner);
+      stack.removeLast();
+      stack.lastOrNull?.values.add(value);
+      yield value;
+    }
+  }
+}
+
+MontyValue _walkFromDart(_OrderedFromDart converter, Object? root) {
+  MontyValue? value;
+  for (final step in _dartSteps(converter, root)) {
+    value = step;
+  }
+
+  return value ?? (throw StateError('conversion produced no value'));
+}
+
+(MontyValue, MontyValue) _dartDictEntry(List<MontyValue> values, int index) => (
+  values.elementAtOrNull(index) ?? (throw RangeError.index(index, values)),
+  values.elementAtOrNull(index + 1) ??
+      (throw RangeError.index(index + 1, values)),
+);
+
+MontyValue _convertDartScalar(_OrderedFromDart converter, Object? value) {
+  final scalar =
+      _parityScalar(value) ??
+      (throw StateError('converted a container before its children'));
+  _validateDartValue(converter, scalar);
+
+  return scalar;
+}
+
+MontyValue _finishDartContainer(
+  _OrderedFromDart converter,
+  _DartConversionFrame frame,
+) {
+  final value = converter._buildFrame(frame);
+  if (converter._emitContainers) _validateDartValue(converter, value);
+
+  return value;
+}
+
+void _validateDartValue(_OrderedFromDart converter, MontyValue value) {
+  if (converter._validate) converter._validateScalar(value);
+}
+
+final class _DartConversionFrame {
+  _DartConversionFrame(this.owner, this.children);
+
+  final Object owner;
+  final Iterator<Object?> children;
+  final List<MontyValue> values = [];
+}
+
+Iterable<Object?>? _dartContainerChildren(Object value) => switch (value) {
+  final Map<dynamic, dynamic> map => map.entries.expand(
+    (entry) => [entry.key, entry.value],
+  ),
+  final List<Object?> list when list is! Uint8List => list,
+  final Set<Object?> set => set,
+  _ => null,
+};
+
+void _checkDartContainerKeys(Object value) {
+  (switch (value) {
+    final Map<dynamic, dynamic> map => map.keys,
+    final Set<Object?> set => set,
+    _ => const <Object?>[],
+  }).forEach(_checkDartKey);
+}
+
+void _checkDartKey(Object? key) {
+  if (key is Uint8List) return;
+  final value = switch (key) {
+    List<Object?>() => MontyList(const []),
+    Map<dynamic, dynamic>() => MontyDict(const []),
+    Set<Object?>() => MontySet(const []),
+    final MontyValue converted => converted,
+    _ => null,
+  };
+  if (value == null) return;
+  checkHashable(MontySet([value]));
+}

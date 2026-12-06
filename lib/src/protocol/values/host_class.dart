@@ -1000,9 +1000,27 @@ FutureOr<Object?> callHostFunctionForDispatch(
 Object convertHostValue(
   Object? result, {
   required Map<Object, MontyValue> converted,
-}) => result is BoundMethod
-    ? result
-    : _parityValue(result, validate: false, converted: converted);
+  ({int Function(MontyValue) emit, bool defer})? ordered,
+}) => _orderedHostConversion(result, converted, ordered);
+
+Object _orderedHostConversion(
+  Object? result,
+  Map<Object, MontyValue> converted,
+  ({int Function(MontyValue) emit, bool defer})? ordered,
+) {
+  if (ordered?.defer ?? false) {
+    return _hostAttributeSteps(result, converted).iterator;
+  }
+
+  return result is BoundMethod
+      ? result
+      : _parityValue(
+          result,
+          validate: ordered != null,
+          converted: converted,
+          emit: ordered?.emit,
+        );
+}
 
 final _hostCallbacks =
     Expando<

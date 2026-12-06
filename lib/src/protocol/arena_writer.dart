@@ -182,11 +182,11 @@ final class ArenaWriter {
   /// [convert] converts ordinary callback values with this writer's memo.
   /// Otherwise [value] must be a [MontyValue]. A host-object wrapper's
   /// throws propagate.
-  int add(Object? value, {bool parity = false, bool convert = false}) => _run(
-    this,
-    convert ? convertHostValue(value, converted: _converted) : value,
-    parity: parity,
-  );
+  int add(Object? value, {bool parity = false, bool convert = false}) {
+    if (convert) return _addRoot(this, value, parity: parity);
+
+    return _run(this, value, parity: parity);
+  }
 
   /// Starts a value independent of those added so far: none of their
   /// nodes is shared with it, and a wrapper met again is registered and
@@ -637,6 +637,13 @@ final class _Frame {
   Object? get next => children.elementAtOrNull(ids.length);
 }
 
+/// Checks callback keys without emitting nodes or reading attributes.
+void checkHashable(MontyValue value) =>
+    (ArenaWriter().._parity = true)._checkHashable(value);
+
+Never _conversionNode(List<int> _) =>
+    throw StateError('conversion frames return their final child node');
+
 /// A container [v]'s children and how to build its node from their
 /// indexes, or null for a leaf.
 (List<Object>, pb.MontyNode Function(List<int>))? _container(MontyValue v) =>
@@ -732,23 +739,94 @@ ArgumentError _hashabilityRefusal(
       : ArgumentError.value(value, 'value', 'TypeError: $message');
 }
 
-/// Encodes one root and restores the enclosing root's refusal policy.
 int _run(ArenaWriter writer, Object? value, {required bool parity}) =>
-    ClassTypeDeclarationInternal.withEagerReads(
-      () => _runWithEagerReads(writer, value, parity: parity),
-    );
+    _runWrite(_ArenaWrite(writer, ordered: false), value, parity: parity);
 
-int _runWithEagerReads(
+/// Shares emitted conversion results and cycle detection during one root.
+final class _ArenaWrite {
+  _ArenaWrite(this.writer, {this.ordered = true});
+
+  final ArenaWriter writer;
+  final bool ordered;
+  final Set<Object> open = Set.identity();
+  final Map<MontyValue, int> prepared = Map.identity();
+  final Map<_Frame, Iterator<Object>> conversions = Map.identity();
+
+  int emit(MontyValue value) =>
+      prepared[value] = _runWrite(this, value, parity: true);
+
+  int complete(_Frame frame) => conversions.remove(frame) == null
+      ? writer._complete(frame, open)
+      : frame.ids.lastOrNull ??
+            (throw StateError('conversion emitted no node'));
+
+  Object? next(_Frame frame) {
+    if (!ordered) return _nextChild(frame.next, writer._converted);
+    final conversion = conversions[frame];
+    if (conversion == null) return frame.next;
+
+    return conversion.moveNext() ? conversion.current : null;
+  }
+
+  void accept(_Frame frame, int id) {
+    frame.ids.add(id);
+    final value = conversions[frame]?.current;
+    if (value is MontyValue) prepared[value] = id;
+  }
+
+  int? step(Object? value, List<_Frame> stack, {required bool parity}) {
+    if (ordered && value is _AttributeValue) {
+      final attribute = value.value;
+      final frame = _Frame(value, const [], _conversionNode);
+      conversions[frame] =
+          convertHostValue(
+                attribute,
+                converted: writer._converted,
+                ordered: (emit: emit, defer: true),
+              )
+              as Iterator<Object>;
+      stack.add(frame);
+
+      return null;
+    }
+
+    return prepared.remove(value) ??
+        writer._step(value, open, stack, parity: parity);
+  }
+}
+
+int _addRoot(
   ArenaWriter writer,
   Object? value, {
   required bool parity,
 }) {
-  final enclosingParity = writer._parity;
-  writer._parity = parity;
+  final write = _ArenaWrite(writer);
+  final root = convertHostValue(
+    value,
+    converted: writer._converted,
+    ordered: (emit: write.emit, defer: false),
+  );
+
+  return _runWrite(write, root, parity: parity);
+}
+
+/// Encodes one root and restores the enclosing root's refusal policy.
+int _runWrite(_ArenaWrite write, Object? value, {required bool parity}) =>
+    ClassTypeDeclarationInternal.withEagerReads(
+      () => _runWriteWithEagerReads(write, value, parity: parity),
+    );
+
+int _runWriteWithEagerReads(
+  _ArenaWrite write,
+  Object? value, {
+  required bool parity,
+}) {
+  final enclosingParity = write.writer._parity;
+  write.writer._parity = parity;
   try {
-    return _walkArena(writer, value, parity: parity);
+    return _walkArena(write, value, parity: parity);
   } finally {
-    writer._parity = enclosingParity;
+    write.writer._parity = enclosingParity;
   }
 }
 
@@ -756,21 +834,19 @@ int _runWithEagerReads(
 ///
 /// The writer's own steps open the frames; the loop here walks them, so
 /// the nesting depth costs memory, not the Dart call stack.
-int _walkArena(ArenaWriter writer, Object? value, {required bool parity}) {
-  // The containers and classes on the stack.
-  final open = Set<Object>.identity();
+int _walkArena(_ArenaWrite write, Object? value, {required bool parity}) {
   final stack = <_Frame>[];
-  var done = writer._step(value, open, stack, parity: parity);
+  var done = write.step(value, stack, parity: parity);
   // `done` is null right after a frame was opened, so a frame is open.
   while (done == null || stack.isNotEmpty) {
     final frame = stack.removeLast();
-    if (done != null) frame.ids.add(done);
-    final next = _nextChild(frame.next, writer._converted);
+    if (done != null) write.accept(frame, done);
+    final next = write.next(frame);
     if (next != null) {
       stack.add(frame);
-      done = writer._step(next, open, stack, parity: parity);
+      done = write.step(next, stack, parity: parity);
     } else {
-      done = writer._complete(frame, open);
+      done = write.complete(frame);
     }
   }
 
