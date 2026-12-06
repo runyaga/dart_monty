@@ -624,20 +624,11 @@ final class HostAnswers {
         resumeNameLookup: pb.ResumeNameLookup(undefined: pb.Unit()),
       );
     }
-    if (entry is ExternalFunction) {
-      // Renamed to its key, as upstream renames the function it converts,
-      // so the call comes back to this entry.
-      final arena = pb.Arena(
-        nodeCount: 1,
-        nodes: [functionNode(name, docstring: entry.docstring)],
-      );
-
-      return pb.ParentRequest(
-        resumeNameLookup: pb.ResumeNameLookup(values: arena, value: 0),
-      );
-    }
     final writer = ArenaWriter(objects: objects);
-    final index = encodingInput(() => writer.add(entry));
+    final value = entry is ExternalFunction
+        ? projectHostFunction(entry, name)
+        : entry;
+    final index = encodingInput(() => writer.add(value));
 
     return pb.ParentRequest(
       resumeNameLookup: pb.ResumeNameLookup(values: writer.arena, value: index),
@@ -1416,18 +1407,11 @@ pb.ParentRequest _importValue(
 pb.ParentRequest _importFailure(int callId, Object error) =>
     _resume(callId, pb.ExtFunctionResult(error: _importError(error)));
 
-/// The Python exception the conversion of a module's attributes answers
-/// with.
-///
-/// A value the sandbox cannot hold is a `TypeError`, as upstream's
-/// `value_conversion_err` makes it. Any other failure is `Exception` with
-/// its own text ([raisedFrom]).
-///
-/// The conversion cannot fail: an error whose own text cannot be read is
-/// answered without one, and an error the conversion cannot handle at all
-/// is answered as a plain `Exception`, so the worker is never left waiting
-/// for an answer that does not come.
-pb.RaisedException _importError(Object error) {
+/// Maps module conversion errors to Python exceptions.
+pb.RaisedException _importError(Object error) =>
+    _rawImportError(hostConversionError(error));
+
+pb.RaisedException _rawImportError(Object error) {
   try {
     if (error is PythonRefusal) return raisedFrom(error);
     if (error is ArgumentError) {
@@ -2061,7 +2045,7 @@ void _visitStubs(
 ) {
   void walk(String path, ExternalModule module) {
     visit(path, module.stubs);
-    for (final entry in module.attrs.entries) {
+    for (final entry in module.copyAttrs().entries) {
       if (entry.value case final ExternalModule child) {
         walk('$path.${entry.key}', child);
       }
@@ -2080,19 +2064,31 @@ void _visitCallables(
   Map<String, Object?> entries,
   void Function(String, ExternalFunction) visit,
 ) {
-  void walk(String path, ExternalModule module) {
-    for (final entry in module.attrs.entries) {
-      final value = entry.value;
-      final name = '$path.${entry.key}';
-      if (value is ExternalFunction) visit(name, value);
-      if (value is ExternalModule) walk(name, value);
+  for (final entry in entries.entries) {
+    if (entry.value case ModuleRegistration(_module: final module?)) {
+      _visitModuleCallables(module, entry.key, visit);
     }
   }
+}
 
-  for (final entry in entries.entries) {
-    final registration = entry.value;
-    if (registration case ModuleRegistration(_module: final module?)) {
-      walk(entry.key, module);
+void _visitModuleCallables(
+  ExternalModule module,
+  String name,
+  void Function(String, ExternalFunction) visit,
+) => _visitModuleAttributes(module.copyAttrs(), name, visit);
+
+void _visitModuleAttributes(
+  Map<String, Object?> attributes,
+  String name,
+  void Function(String, ExternalFunction) visit,
+) {
+  for (final entry in attributes.entries) {
+    final path = '$name.${entry.key}';
+    switch (entry.value) {
+      case final ExternalFunction function:
+        visit(path, function);
+      case final ExternalModule child:
+        _visitModuleCallables(child, path, visit);
     }
   }
 }

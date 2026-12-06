@@ -1001,20 +1001,20 @@ Object convertHostValue(
   Object? result, {
   required Map<Object, MontyValue> converted,
   ({int Function(MontyValue) emit, bool defer})? ordered,
-}) => _orderedHostConversion(result, converted, ordered);
+}) => _mainHostConversion(result, converted, ordered);
 
-Object _orderedHostConversion(
+Object _mainHostConversion(
   Object? result,
   Map<Object, MontyValue> converted,
   ({int Function(MontyValue) emit, bool defer})? ordered,
 ) {
   if (ordered?.defer ?? false) {
-    return _hostAttributeSteps(result, converted).iterator;
+    return _mainHostAttributeSteps(result, converted).iterator;
   }
 
   return result is BoundMethod
       ? result
-      : _parityValue(
+      : _mainParityValue(
           result,
           validate: ordered != null,
           converted: converted,

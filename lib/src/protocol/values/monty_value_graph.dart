@@ -41,7 +41,7 @@ abstract final class _MontyValueGraph {
 
   /// `dartValue` of a container, which is never null.
   static Object nodeDartValue(MontyValue v) =>
-      _Projection().run(v, toJson: false) ?? (throw _notANode(v));
+      _Projection().run(v) ?? (throw _notANode(v));
 
   static MontyValue fromDart(Object? value) =>
       _fromDartScalar(value) ?? _FromDart().convert(value);
@@ -566,11 +566,7 @@ bool _take<T>(List<T>? bucket, bool Function(T) matches) {
 
 /// Two class proxies, as upstream's `__eq__`: class name, dataclass flag
 /// and attributes. Neither id is compared.
-bool _equalInstances(
-  _FastWalk w,
-  MontyClassProxy a,
-  MontyClassProxy b,
-) =>
+bool _equalInstances(_FastWalk w, MontyClassProxy a, MontyClassProxy b) =>
     _equalText(w, a.classType.name, b.classType.name) &&
     a.classType.isDataclass == b.classType.isDataclass &&
     w._equalAttrs(a.attrs, b.attrs);
@@ -696,7 +692,7 @@ final class _MemoHasher extends _Hasher {
   }
 
   @override
-  void chargeTexts(Iterable<String> texts) => charge(0);
+  void chargeTexts(Iterable<String> _) => charge(0);
 
   @override
   int child(Object v) {
@@ -886,9 +882,11 @@ final class _Interner {
       return 'S${_sorted({for (final x in items) '${_ids[x]}'})}';
     }
     if (v is MontyDict) {
-      return 'D${_sorted([
+      final parts = [
         for (final (k, x) in entries(v.pairs)) '${_ids[k]}:${_ids[x]}',
-      ])}';
+      ];
+
+      return 'D${_sorted(parts)}';
     }
     final proxy = v as MontyClassProxy;
     final type = proxy.classType;
@@ -903,9 +901,8 @@ final class _Interner {
   static String _sorted(Iterable<String> parts) =>
       (parts.toList()..sort()).join(',');
 
-  String _idList(List<MontyValue> items) => [
-    for (final x in items) _ids[x],
-  ].join(',');
+  String _idList(List<MontyValue> items) =>
+      [for (final x in items) _ids[x]].join(',');
 }
 
 /// Whether the memoised hash takes kind [k]'s hash without a memo entry: a
@@ -1371,10 +1368,7 @@ final class _ModuleEquality {
 
 final Expando<String> _dartValueTags = Expando<String>();
 
-Map<String, T> _markDartValue<T>(
-  Map<String, T> map,
-  String tag,
-) {
+Map<String, T> _markDartValue<T>(Map<String, T> map, String tag) {
   _dartValueTags[map] = tag;
 
   return map;
@@ -1399,19 +1393,19 @@ final class _Projection {
   bool _iterating = false;
 
   /// Projects [root], falling back to the explicit stack when deep.
-  Object? run(Object root, {required bool toJson}) {
+  Object? run(Object root) {
     // An earlier run that gave up left its state behind.
     _depth = 0;
     _iterating = false;
-    _projectingToJson = toJson;
+    _projectingToJson = false;
     try {
-      return _recurse(root, toJson: toJson);
+      return _recurse(root, toJson: false);
     } on _Abort {
       ValueGraphBudget.current?.recordFallback();
 
       _iterating = true;
 
-      return _iterate(root, toJson: toJson);
+      return _iterate(root, toJson: false);
     }
   }
 
@@ -1521,11 +1515,7 @@ final class _Projection {
     _ => _buildStructured(v),
   };
 
-  Object _tagged(
-    String tag,
-    List<MontyValue> items, {
-    required bool toJson,
-  }) {
+  Object _tagged(String tag, List<MontyValue> items, {required bool toJson}) {
     final out = [for (final c in items) _child(c, toJson: toJson)];
 
     return toJson ? <String, Object?>{'__type': tag, 'value': out} : out;
@@ -1604,14 +1594,17 @@ final class _Projection {
 // fromDart
 // ---------------------------------------------------------------------------
 
-MontyValue _parityValue(
+MontyValue _parityValue(Object? result, {required bool validate}) =>
+    _mainParityValue(result, validate: validate);
+
+MontyValue _mainParityValue(
   Object? result, {
   required bool validate,
   Map<Object, MontyValue>? converted,
   int Function(MontyValue)? emit,
 }) {
   if (validate || emit != null) {
-    return _orderedParityValue(
+    return _mainOrderedParityValue(
       result,
       converted,
       validate: validate,
@@ -1620,7 +1613,8 @@ MontyValue _parityValue(
   }
   try {
     final value =
-        _parityScalar(result) ?? _parityConverter(converted).convert(result);
+        _parityScalar(result) ??
+        _mainParityConverter(converted).convert(result);
 
     return value;
   } on Object catch (error) {
@@ -1638,14 +1632,14 @@ ExternalException _parityError(Object error) {
   );
 }
 
-MontyValue _orderedParityValue(
+MontyValue _mainOrderedParityValue(
   Object? result,
   Map<Object, MontyValue>? converted, {
   required bool validate,
   required int Function(MontyValue)? emit,
 }) {
   try {
-    return _convertParityValue(
+    return _mainConvertParityValue(
       result,
       converted,
       validate: validate,
@@ -1656,12 +1650,12 @@ MontyValue _orderedParityValue(
   }
 }
 
-_OrderedFromDart _orderedConverter(Map<Object, MontyValue>? converted) =>
+_OrderedFromDart _mainOrderedConverter(Map<Object, MontyValue>? converted) =>
     _OrderedFromDart()
       ..parity = true
       .._done = converted ?? Map.identity();
 
-MontyValue _convertParityValue(
+MontyValue _mainConvertParityValue(
   Object? result,
   Map<Object, MontyValue>? converted, {
   required bool validate,
@@ -1672,7 +1666,7 @@ MontyValue _convertParityValue(
       emit ?? (scalar) => writer.add(scalar, parity: true, convert: true);
   final scalar = _parityScalar(result);
   if (scalar == null) {
-    final converter = _orderedConverter(converted)
+    final converter = _mainOrderedConverter(converted)
       .._validate = validate
       .._emitContainers = emit != null
       .._validateScalar = write;
@@ -1705,9 +1699,10 @@ ExternalException _reraised(
 }
 
 /// A converter that applies `.parity` rules and shares [converted] if given.
-_FromDart _parityConverter(Map<Object, MontyValue>? converted) => _FromDart()
-  ..parity = true
-  .._done = converted ?? Map.identity();
+_FromDart _mainParityConverter(Map<Object, MontyValue>? converted) =>
+    _FromDart()
+      ..parity = true
+      .._done = converted ?? Map.identity();
 
 MontyValue? _parityScalar(Object? value) {
   try {
@@ -1970,15 +1965,14 @@ void visitHostValues(
   Iterable<Object?> Function(Object)? wrapperChildren,
 }) {
   final seen = Zone.current[_walkKey] as Set<Object>? ?? Set<Object>.identity();
-  runZoned(() {
-    final pending = <Object?>[root];
-    while (pending.isNotEmpty) {
-      final value = pending.removeLast();
-      if (value == null || !seen.add(value)) continue;
-      visit(value);
-      pending.addAll(_children(value, wrapperChildren));
-    }
-  }, zoneValues: {_walkKey: seen});
+  runZoned(
+    () => _walkHostValues(
+      root,
+      seen: seen,
+      wrapperChildren: wrapperChildren,
+    ).forEach(visit),
+    zoneValues: {_walkKey: seen},
+  );
 }
 
 final _walkKey = Object();
@@ -2037,7 +2031,7 @@ final class _OrderedFromDart extends _FromDart {
 }
 
 /// Suspends attribute conversion at each value before visiting its successor.
-Iterable<Object> _hostAttributeSteps(
+Iterable<Object> _mainHostAttributeSteps(
   Object? root,
   Map<Object, MontyValue> converted,
 ) sync* {
@@ -2046,7 +2040,7 @@ Iterable<Object> _hostAttributeSteps(
 
     return;
   }
-  final converter = _orderedConverter(converted).._validate = false;
+  final converter = _mainOrderedConverter(converted).._validate = false;
   try {
     yield* _dartSteps(converter, root);
   } on Object catch (error) {
@@ -2140,13 +2134,14 @@ Iterable<Object?>? _dartContainerChildren(Object value) => switch (value) {
   _ => null,
 };
 
-void _checkDartContainerKeys(Object value) {
-  (switch (value) {
-    final Map<dynamic, dynamic> map => map.keys,
-    final Set<Object?> set => set,
-    _ => const <Object?>[],
-  }).forEach(_checkDartKey);
-}
+void _checkDartContainerKeys(Object value) =>
+    _dartContainerKeys(value).forEach(_checkDartKey);
+
+Iterable<Object?> _dartContainerKeys(Object value) => switch (value) {
+  final Map<dynamic, dynamic> map => map.keys,
+  final Set<Object?> set => set,
+  _ => const [],
+};
 
 void _checkDartKey(Object? key) {
   if (key is Uint8List) return;
@@ -2160,3 +2155,24 @@ void _checkDartKey(Object? key) {
   if (value == null) return;
   checkHashable(MontySet([value]));
 }
+
+Iterable<Object> _walkHostValues(
+  Object? root, {
+  required Set<Object> seen,
+  required Iterable<Object?> Function(Object)? wrapperChildren,
+}) sync* {
+  final pending = <Object?>[root];
+  while (pending.isNotEmpty) {
+    final value = pending.removeLast();
+    if (value == null || !seen.add(value)) continue;
+    yield value;
+    pending.addAll(_children(value, wrapperChildren));
+  }
+}
+
+/// Projects a raw callable into its dispatch path.
+@internal
+ExternalFunction projectHostFunction(ExternalFunction function, String path) =>
+    HostInvocation.shapeOf(function) == null && function.name != path
+    ? ExternalFunction(path, function.fn, docstring: function.docstring)
+    : function;

@@ -35,7 +35,8 @@
 ///
 /// A module node decodes to the [ExternalModule] the sandbox sent: the id
 /// it imported with, no stubs, and its attributes as the sandbox's values
-/// (a function comes back as its name, a submodule as a module).
+/// (a declared function resolves through checkout lookup, a raw function
+/// comes back as its name, and a submodule as a module).
 ///
 /// Internal to the package; nothing here is exported.
 library;
@@ -63,6 +64,7 @@ import 'package:fixnum/fixnum.dart';
 typedef HostObjectLookup = ({
   MontyValue? Function(String classId) classType,
   MontyValue? Function(String instanceId) instance,
+  ExternalFunction? Function(String name) callable,
 });
 
 /// Reads values out of one arena.
@@ -232,7 +234,9 @@ final class _Builder {
     for (final node in _nodes) {
       // Stage 1 accepted only the kinds the map holds.
       final kind = _kinds[node.whichKind()] ?? (throw StateError('$node'));
-      _built.add(kind(this, node));
+      final value = kind(this, node);
+      if (value is ExternalFunction) _registered[_built.length] = value;
+      _built.add(value);
     }
 
     return _built;
@@ -444,7 +448,9 @@ final Map<pb.MontyNode_Kind, Object Function(_Builder, pb.MontyNode)> _kinds = {
   pb.MontyNode_Kind.module: (b, n) => b._module(n.module),
   pb.MontyNode_Kind.builtinFunction: (b, n) =>
       _builtinFunction(n.builtinFunction),
-  pb.MontyNode_Kind.function: (b, n) => MontyString(n.function.name),
+  // Divergence: C-21: A registered declared function returned from Python resolves to its executable instead of its name string to preserve host callable identity (upstream crates/monty-proto/src/python/decode.rs:197 at 1.6.0)
+  pb.MontyNode_Kind.function: (b, n) =>
+      b._hosts?.callable(n.function.name) ?? MontyString(n.function.name),
   pb.MontyNode_Kind.repr: (b, n) => MontyString(n.repr),
   // Divergence: Corpus cycle markers decode as strings instead of bare repr markers to match the Python host wire decoder (upstream crates/monty-datatest/src/main.rs:1526 at 1.5.0)
   pb.MontyNode_Kind.cycle: (b, n) => MontyString(n.cycle),

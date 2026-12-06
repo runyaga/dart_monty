@@ -56,9 +56,13 @@ const String _driverVersion = '1.6.0';
 ///
 /// [close] must be called: it is what ends the worker.
 final class ProtoSession {
-  ProtoSession._(this._channel, this._config, this.modules, this.bindings)
-    : objects = bindings.objects,
-      externalModules = modules.externalModules {
+  ProtoSession._(
+    this._channel,
+    this._config,
+    this.modules,
+    this.bindings,
+    this.externalModules,
+  ) : objects = bindings.objects {
     final bridge = telemetryBridge;
     final channel = _channel;
     if (bridge != null && channel is TelemetryChannel) {
@@ -126,10 +130,7 @@ final class ProtoSession {
   ]) async {
     config.validate();
     final bindings = FrozenHostBindings(config.hostBindings);
-    final modules = HostModules(
-      externalModules: await bindings.modules(config._externalModules ?? {}),
-    );
-    final session = ProtoSession._(channel, config, modules, bindings);
+    final session = await _sessionWithModules(channel, config, bindings);
     await session._guard(session._configure);
 
     return session;
@@ -1042,4 +1043,24 @@ pb.ChildEvent_Kind _configurationKind(pb.ChildEvent event) {
   }
 
   return kind;
+}
+
+Future<ProtoSession> _sessionWithModules(
+  MontyChannel channel,
+  SessionConfig config,
+  FrozenHostBindings bindings,
+) async {
+  final rawModules = config._externalModules ?? <String, Object?>{};
+  final modules = HostModules(
+    externalModules: await bindings.modules(rawModules),
+  );
+  final session = ProtoSession._(
+    channel,
+    config,
+    modules,
+    bindings,
+    config.hostBindings == null ? rawModules : modules.externalModules,
+  );
+
+  return session;
 }

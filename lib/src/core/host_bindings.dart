@@ -122,10 +122,16 @@ final class FrozenHostBindings {
   );
   final _pipelines = <(String, HostCallableShape), _HostPipeline>{};
 
+  final _registeredCallables = <String, ExternalFunction>{};
+
   final _references = Map<ExternalFunction, String>.identity();
 
   /// The checkout registry enters declared member dispatch.
-  late final objects = HostObjects(invocationScope: _scope);
+  late final objects = HostObjects(
+    invocationScope: _scope,
+    callableReference: _hasNoDeclarations ? null : _callableReference,
+    resolveCallable: (name) => _registeredCallables[name],
+  );
 
   /// Renders the global declaration projection sent with Configure.
   String stubs(String? manual) {
@@ -172,7 +178,6 @@ final class FrozenHostBindings {
 
   /// Adds checkout-owned modules while preserving unrelated raw entries.
   Future<Map<String, Object?>> modules(Map<String, Object?> raw) async {
-    if (_slots.isEmpty) return raw;
     void check(String path, Object? value, {bool live = false}) {
       Never collision(String name) => live
           ? throw _FrozenHostDeclaration(name)
@@ -182,11 +187,11 @@ final class FrozenHostBindings {
       });
       if (_slots.contains(path)) collision(path);
       HostModules.visitCallables({path: value}, (name, function) {
-        if (_slots.contains(name)) collision(name);
-        if (_functions.containsKey(function.name)) collision(function.name);
+        _checkModuleCallable(this, name, function, collision);
       });
     }
 
+    if (_slots.isEmpty) return raw;
     final lookup = _ModuleLookup(_modules, raw, check);
     for (final entry in raw.entries.toList()) {
       check(entry.key, entry.value);
@@ -262,10 +267,17 @@ final class _DeclaredLookup extends MapBase<String, MontyValue> {
 
 void _checkValue(Object? root, Map<String, MontyValue> declared) =>
     visitHostValues(root, (value) {
-      if (value is ExternalFunction && declared.containsKey(value.name)) {
-        throw _FrozenHostDeclaration(value.name);
+      switch (value) {
+        case ExternalFunction(:final name)
+            when HostInvocation.shapeOf(value) == null:
+          _checkDeclaredCallable(name, declared);
       }
     });
+
+void _checkDeclaredCallable(String name, Map<String, MontyValue> declared) {
+  if (!declared.containsKey(name)) return;
+  throw _FrozenHostDeclaration(name);
+}
 
 /// Manual stub text claims a declared symbol.
 final class HostStubCollision implements Exception {
@@ -448,21 +460,28 @@ extension on _ModuleNamespace {
   }
 }
 
+String _rawCallableReference(FrozenHostBindings bindings, String name) {
+  // Divergence: C-20: A raw function or a raw or declared bound method whose wire name matches a declared function path raises FrozenHostDeclaration at arena write, where upstream crosses every callable under its own name (upstream crates/monty-proto/src/python/encode.rs:286 at 1.6.0)
+  if (bindings._registeredCallables.containsKey(name)) {
+    throw _FrozenHostDeclaration(name);
+  }
+
+  return name;
+}
+
 extension on FrozenHostBindings {
   String _callableReference(Object reference) {
     if (reference is BoundMethod) {
-      _checkBoundReceiver(reference);
-      return reference.name;
+      return _boundCallableReference(this, reference);
     }
     final function = reference as ExternalFunction;
-    final path = _references[function];
+    final path =
+        _references[function] ??
+        (identical(_functions[function.name], function) ? function.name : null);
     HostInvocation.checkRegistered(function, path != null);
+    // Divergence: C-22: A registered declared function crosses under its registered path even as an attribute of an undeclared module, where upstream names a module callable by its dotted attribute path (upstream crates/monty-python/src/external.rs:419 at 1.6.0)
     if (path != null) return path;
-    final adapter = _functions[function.name];
-    if (_slots.contains(function.name) && !identical(adapter, function)) {
-      throw _FrozenHostDeclaration(function.name);
-    }
-    return function.name;
+    return _rawCallableReference(this, function.name);
   }
 
   bool get _hasNoDeclarations => _slots.isEmpty && _views.isEmpty;
@@ -480,18 +499,15 @@ extension on FrozenHostBindings {
     }
   }
 
-  void _prepareClassNames(HostBindings? bindings) {
-    for (final wrapper in bindings?.classes ?? <ClassType<Object>>[]) {
-      final path = _classPath(wrapper);
-      if (!path.contains('.')) _classes[path] = wrapper;
-    }
-  }
+  void _prepareClassNames(HostBindings? bindings) =>
+      _classes.addAll(_bindingClasses(bindings));
 
   void _prepareReferences(
     Map<String, ExternalFunction> callablePaths,
   ) {
     for (final entry in callablePaths.entries) {
       _references.putIfAbsent(entry.value, () => entry.key);
+      _registeredCallables[entry.key] = entry.value;
     }
   }
 
@@ -511,15 +527,6 @@ extension on FrozenHostBindings {
         for (final shape in wrapper.declarationShapes)
           shape: _classPath(wrapper),
     };
-  }
-}
-
-extension on FrozenHostBindings {
-  void _checkBoundReceiver(BoundMethod reference) {
-    if (isDeclaredHostWrapper(reference.receiver) &&
-        !identical(objects[reference.receiverId], reference.receiver)) {
-      HostInvocation.unregistered(reference.name);
-    }
   }
 }
 
@@ -557,7 +564,7 @@ extension on FrozenHostBindings {
       final ClassType<Object> type => type,
       _ => null,
     };
-    if (view != null && view.value.type != null && !_views.contains(view)) {
+    if (view != null && isDeclaredHostWrapper(view) && !_views.contains(view)) {
       HostInvocation.unregistered(view.value.name);
     }
     return HostInvocation.scope(
@@ -590,7 +597,7 @@ extension on FrozenHostBindings {
       ),
       allowCoercion: true,
       readRawWrappers: false,
-      validateCallable: _callableReference,
+      validateCallable: (reference) => objects.callableReference(reference),
     );
     readHostWrappersWith(conversion, _wrapperChildren);
 
@@ -643,3 +650,27 @@ extension on FrozenHostBindings {
     _ => throw StateError('Wrapper children were not read'),
   };
 }
+
+void _checkModuleCallable(
+  FrozenHostBindings bindings,
+  String path,
+  ExternalFunction function,
+  Never Function(String) collision,
+) {
+  if (bindings._slots.contains(path)) collision(path);
+  if (HostInvocation.shapeOf(function) != null) {
+    bindings.objects.callableReference(function);
+  } else if (bindings._functions.containsKey(function.name)) {
+    collision(function.name);
+  }
+}
+
+String _boundCallableReference(
+  FrozenHostBindings bindings,
+  BoundMethod method,
+) => _rawCallableReference(bindings, method.name);
+
+Map<String, ClassType<Object>> _bindingClasses(HostBindings? bindings) => {
+  for (final wrapper in bindings?.classes ?? <ClassType<Object>>[])
+    if (!_classPath(wrapper).contains('.')) _classPath(wrapper): wrapper,
+};

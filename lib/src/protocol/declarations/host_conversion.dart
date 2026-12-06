@@ -30,7 +30,11 @@ final class HostValueConversion {
   final void Function(Object)? validateCallable;
 
   /// Checks and encodes a host result through its descriptor.
-  MontyValue encode<T>(HostType<T> type, T value, {String path = ''}) {
+  MontyValue encode<T>(
+    HostType<T> type,
+    T value, {
+    String path = '',
+  }) {
     try {
       return _encode(type, value, 'result', this);
     } on _ConversionFailure catch (error) {

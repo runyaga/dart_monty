@@ -23,7 +23,7 @@
 /// the Dart call stack.
 ///
 /// It sends every kind the worker accepts as input. An [ExternalFunction]
-/// is a function node with its own name ([functionNode]); a call from the
+/// is a function node with its own name ([_functionNode]); a call from the
 /// sandbox dispatches by that name.
 ///
 /// The modules a session imports cross through [addImport] alone: each is
@@ -62,6 +62,8 @@ library;
 
 import 'package:collection/collection.dart';
 import 'package:dart_monty/src/protocol/arena_nodes.dart';
+import 'package:dart_monty/src/protocol/declarations/host_default.dart'
+    show HostInvocation;
 import 'package:dart_monty/src/protocol/host_objects.dart';
 import 'package:dart_monty/src/protocol/monty_snapshot.dart'
     show ExternalException;
@@ -76,7 +78,7 @@ import 'package:dart_monty/src/protocol/wire_scalars.dart';
 import 'package:fixnum/fixnum.dart';
 
 /// The node for a host function the sandbox may call back, named [name].
-pb.MontyNode functionNode(String name, {String? docstring}) => pb.MontyNode(
+pb.MontyNode _functionNode(String name, {String? docstring}) => pb.MontyNode(
   function: pb.Function_(name: name, docstring: docstring),
 );
 
@@ -124,16 +126,25 @@ final class _ImportModule extends _ImportValue {
   final ExternalModule module;
 }
 
+String _callableReference(HostObjects? objects, Object reference) =>
+    (objects ?? HostObjects()).callableReference(reference, writing: true);
+
+String _importCallable(HostObjects? objects, _ImportFunction imported) =>
+    _callableReference(
+      objects,
+      projectHostFunction(imported.function, imported.name),
+    );
+
 /// A callable the sandbox calls by [name], the dotted path it is imported
-/// by, with its [docstring].
+/// by, retaining its callable identity.
 final class _ImportFunction extends _ImportValue {
-  const _ImportFunction(this.name, this.docstring);
+  const _ImportFunction(this.name, this.function);
 
   /// The name the sandbox calls it by, `pkg.add`.
   final String name;
 
-  /// Its `__doc__`, if any.
-  final String? docstring;
+  /// The callable reference before module path projection.
+  final ExternalFunction function;
 }
 
 /// Builds one arena from host values.
@@ -252,18 +263,17 @@ final class ArenaWriter {
         identity: true,
       ),
       final ClassInstance<Object> w => _enterInstance(w, open, stack),
-      ExternalFunction(:final name, :final docstring) => _emit(
-        functionNode(name, docstring: docstring),
+      final ExternalFunction function => _emit(
+        _functionNode(
+          _callableReference(_objects, function),
+          docstring: function.docstring,
+        ),
       ),
       _ => _enterContainer(child, open, stack),
     };
   }
 
-  int? _enterContainer(
-    MontyValue v,
-    Set<Object> open,
-    List<_Frame> stack,
-  ) {
+  int? _enterContainer(MontyValue v, Set<Object> open, List<_Frame> stack) {
     final container = _container(v);
     if (container == null) return _emit(_leaf(v));
     final (children, build) = container;
@@ -297,22 +307,17 @@ final class ArenaWriter {
     null => throw ArgumentError.notNull('value'),
     // A module to import, or a callable named by the path it is imported
     // by: an ordinary add never meets either.
-    final _ImportModule module => _enterImportModule(
-      this,
-      module,
-      open,
-      stack,
-    ),
+    final _ImportModule module => _enterImportModule(this, module, open, stack),
     final _ImportFunction function => _emit(
-      functionNode(function.name, docstring: function.docstring),
+      _functionNode(
+        _importCallable(_objects, function),
+        docstring: function.function.docstring,
+      ),
     ),
-    _ProxyClass(:final type) => _enterClass(
-      type,
-      open,
-      stack,
-      identity: false,
+    _ProxyClass(:final type) => _enterClass(type, open, stack, identity: false),
+    final BoundMethod method => _emit(
+      _functionNode(_callableReference(_objects, method)),
     ),
-    BoundMethod(:final name) => _emit(functionNode(name)),
     final _HostClass type => _enterHostClass(type, open, stack),
     _ => throw _unconvertible(child, parity: parity),
   };
@@ -549,14 +554,12 @@ final class _HostClass {
   /// node is entered (upstream's `enter_class_type`): replacing an entry
   /// when it crosses as a value ([overwrite]), only into a free id when an
   /// instance carries it.
-  factory _HostClass.of(
-    ClassType<Object> wrapper, {
-    bool overwrite = true,
-  }) => _HostClass._(
-    wrapper,
-    _raising(wrapper, wrapper.eagerAttributes),
-    overwrite: overwrite,
-  );
+  factory _HostClass.of(ClassType<Object> wrapper, {bool overwrite = true}) =>
+      _HostClass._(
+        wrapper,
+        _raising(wrapper, wrapper.eagerAttributes),
+        overwrite: overwrite,
+      );
 
   final ClassType<Object> wrapper;
   final Map<String, Object?> attrs;
@@ -761,7 +764,7 @@ final class _ArenaWrite {
             (throw StateError('conversion emitted no node'));
 
   Object? next(_Frame frame) {
-    if (!ordered) return _nextChild(frame.next, writer._converted);
+    if (!ordered) return _rawChild(this, frame.next);
     final conversion = conversions[frame];
     if (conversion == null) return frame.next;
 
@@ -779,12 +782,7 @@ final class _ArenaWrite {
       final attribute = value.value;
       final frame = _Frame(value, const [], _conversionNode);
       conversions[frame] =
-          convertHostValue(
-                attribute,
-                converted: writer._converted,
-                ordered: (emit: emit, defer: true),
-              )
-              as Iterator<Object>;
+          _convertForWrite(this, attribute, defer: true) as Iterator<Object>;
       stack.add(frame);
 
       return null;
@@ -795,20 +793,34 @@ final class _ArenaWrite {
   }
 }
 
+Object? _rawChild(_ArenaWrite write, Object? child) => hostConversionScope(
+  write.writer._objects,
+  () => _nextChild(child, write.writer._converted),
+);
+
 int _addRoot(
   ArenaWriter writer,
   Object? value, {
   required bool parity,
 }) => ClassTypeDeclarationInternal.withEagerReads(() {
   final write = _ArenaWrite(writer);
-  final root = convertHostValue(
-    value,
-    converted: writer._converted,
-    ordered: (emit: write.emit, defer: false),
-  );
+  final root = _convertForWrite(write, value, defer: false);
 
   return _runWrite(write, root, parity: parity);
 });
+
+Object _convertForWrite(
+  _ArenaWrite write,
+  Object? value, {
+  required bool defer,
+}) => hostConversionScope(
+  write.writer._objects,
+  () => convertHostValue(
+    value,
+    converted: write.writer._converted,
+    ordered: (emit: write.emit, defer: defer),
+  ),
+);
 
 /// Encodes one root and restores the enclosing root's refusal policy.
 int _runWrite(_ArenaWrite write, Object? value, {required bool parity}) =>
@@ -881,7 +893,7 @@ int? _enterImportModule(
   stack.add(
     _Frame(
       token,
-      _moduleChildren(path, module),
+      _scopedModuleChildren(writer, path, module),
       (ids) => pb.MontyNode(
         module: pb.ModuleNode(
           name: path,
@@ -895,6 +907,15 @@ int? _enterImportModule(
   return null;
 }
 
+List<Object> _scopedModuleChildren(
+  ArenaWriter writer,
+  String path,
+  ExternalModule module,
+) => hostConversionScope(
+  writer._objects,
+  () => _moduleChildren(path, module),
+);
+
 /// The children of a module: each public attribute's name and its value.
 ///
 /// A nested module is a module to import, by its dotted path; a callable is
@@ -905,16 +926,14 @@ List<Object> _moduleChildren(String path, ExternalModule module) {
   for (final MapEntry(:key, :value) in module.copyPublicAttrs().entries) {
     children
       ..add(MontyString(key))
-      ..add(
-        switch (value) {
-          final ExternalModule nested => _ImportModule('$path.$key', nested),
-          final ExternalFunction function => _ImportFunction(
-            '$path.$key',
-            function.docstring,
-          ),
-          _ => MontyValue.fromDart(value),
-        },
-      );
+      ..add(switch (value) {
+        final ExternalModule nested => _ImportModule('$path.$key', nested),
+        final ExternalFunction function => _ImportFunction(
+          '$path.$key',
+          function,
+        ),
+        _ => MontyValue.fromDart(value),
+      });
   }
 
   return children;
@@ -1327,7 +1346,10 @@ final class AsyncDecline implements Exception {
 ///
 /// [PythonRefusal] retains its Python error. An [ExternalException] retains
 /// its requested type. Any other throw becomes `Exception` with its own text.
-pb.RaisedException encodeHostException(Object error) => switch (error) {
+pb.RaisedException encodeHostException(Object error) =>
+    _rawHostException(hostConversionError(error));
+
+pb.RaisedException _rawHostException(Object error) => switch (error) {
   PythonRefusal(:final excType, :final text) => pb.RaisedException(
     excType: excType,
     message: text,
@@ -1369,18 +1391,13 @@ String _noArgText(String excType) => excType == 'SyntaxError' ? 'None' : '';
 
 pb.RaisedException? _boundaryError(Object error) => switch (error) {
   TransportFeatureNotYetSupportedException(:final message) =>
-    pb.RaisedException(
-      excType: 'NotImplementedError',
-      message: message,
-    ),
+    pb.RaisedException(excType: 'NotImplementedError', message: message),
   _ => null,
 };
 
 extension on ArenaWriter {
-  T _invocationScope<T>(MontyValue wrapper, T Function() read) {
-    final scope = _host(wrapper).invocationScope;
-    return scope == null ? read() : scope(wrapper, read) as T;
-  }
+  T _invocationScope<T>(MontyValue wrapper, T Function() read) =>
+      _readInScope(this, wrapper, read);
 }
 
 extension on ArenaWriter {
@@ -1388,3 +1405,23 @@ extension on ArenaWriter {
       ? _HostClass.of(child)
       : _invocationScope(child, () => _HostClass.of(child));
 }
+
+T _readInScope<T>(ArenaWriter writer, MontyValue wrapper, T Function() read) =>
+    hostConversionScope(null, () {
+      final scope = writer._host(wrapper).invocationScope;
+
+      if (scope != null) return scope(wrapper, read) as T;
+      final declared = switch (wrapper) {
+        ClassType(:final value) => value.type != null,
+        ClassInstance(:final classType) => classType.value.type != null,
+        _ => false,
+      };
+      return declared
+          ? HostInvocation.scope(
+              read,
+              (function, _, _) => HostInvocation.unregistered(function.name),
+              acceptsCallable: (_, _) => false,
+              validateCallable: null,
+            )
+          : read();
+    });

@@ -20,6 +20,8 @@ import 'dart:async';
 import 'package:dart_monty/src/protocol/arena_reader.dart'
     show HostObjectLookup;
 import 'package:dart_monty/src/protocol/arena_writer.dart' show PythonRefusal;
+import 'package:dart_monty/src/protocol/declarations/host_default.dart'
+    show HostInvocation;
 import 'package:dart_monty/src/protocol/monty_snapshot.dart'
     show ExternalException;
 import 'package:dart_monty/src/protocol/python_exception.g.dart'
@@ -45,7 +47,31 @@ export 'package:dart_monty/src/protocol/values/monty_value.dart'
 @internal
 final class HostObjects {
   /// Enters checkout dispatch for declared members.
-  HostObjects({this.invocationScope});
+  HostObjects({
+    this.invocationScope,
+    String Function(Object)? callableReference,
+    ExternalFunction? Function(String)? resolveCallable,
+  }) : _callableReference = callableReference,
+       _resolveCallable = resolveCallable;
+
+  final String Function(Object)? _callableReference;
+  final ExternalFunction? Function(String)? _resolveCallable;
+
+  /// Validates a callable before encoding its dispatch name.
+  String callableReference(Object reference, {bool writing = false}) {
+    try {
+      if (reference is BoundMethod) {
+        _checkBoundReceiver(_conversionRegistry(this), reference);
+        return _callableValidator(this)?.call(reference) ?? reference.name;
+      }
+      final validate = _callableValidator(this);
+      if (validate != null) return validate(reference);
+      return _unregisteredCallable(reference as ExternalFunction);
+    } on Object catch (error) {
+      if (writing) _callableValidationError(error, mark: true);
+      rethrow;
+    }
+  }
 
   final Object? Function(MontyValue?, Object? Function())? invocationScope;
 
@@ -76,7 +102,11 @@ final class HostObjects {
 
   /// The reader's view: a class or instance node resolves to the wrapper
   /// registered under its id.
-  HostObjectLookup get lookup => (classType: _call, instance: _call);
+  HostObjectLookup get lookup => (
+    classType: _call,
+    instance: _call,
+    callable: (name) => _resolveCallable?.call(name),
+  );
 
   /// The value a lazy attribute [name] of the object [id] resolves to.
   /// Null when it is not exposed (an underscore name, an unknown id, or an
@@ -95,24 +125,11 @@ final class HostObjects {
     List<MontyValue> args,
     Map<String, MontyValue> kwargs,
   ) => switch (invocationScope) {
-    final scope? => scope(this[id], () => _callMethod(id, name, args, kwargs)),
-    null => _callMethod(id, name, args, kwargs),
-  };
-
-  Object? _callMethod(
-    String id,
-    String name,
-    List<MontyValue> args,
-    Map<String, MontyValue> kwargs,
-  ) => switch (this[id]) {
-    final ClassInstance<Object> w => w.callMethod(name, args, kwargs),
-    final ClassType<Object> w => w.callMethod(name, args, kwargs),
-    _ => throw ExternalException(
-      PythonException.runtimeError,
-      "no host object registered for method call '$name' (id "
-      '${id.toLowerCase()}) — the instance store is empty after loading '
-      'a dump into a fresh session',
+    final scope? => scope(
+      this[id],
+      () => _callMethod(this[id], id, name, args, kwargs),
     ),
+    null => _callMethod(this[id], id, name, args, kwargs),
   };
 }
 
@@ -160,4 +177,71 @@ extension on HostObjects {
       );
     }
   }
+}
+
+HostObjects? get _conversionObjects =>
+    Zone.current[_conversionKey] as HostObjects?;
+
+HostObjects _conversionRegistry(HostObjects objects) =>
+    objects._callableReference == null
+    ? _conversionObjects ?? objects
+    : objects;
+
+String Function(Object)? _callableValidator(HostObjects objects) =>
+    objects._callableReference ?? _conversionObjects?._callableReference;
+
+String _unregisteredCallable(ExternalFunction function) {
+  HostInvocation.checkRegistered(function, false);
+  return function.name;
+}
+
+void _checkBoundReceiver(HostObjects objects, BoundMethod reference) {
+  if (isDeclaredHostWrapper(reference.receiver) &&
+      !identical(objects[reference.receiverId], reference.receiver)) {
+    HostInvocation.unregistered(reference.name);
+  }
+}
+
+Object? _callMethod(
+  MontyValue? receiver,
+  String id,
+  String name,
+  List<MontyValue> args,
+  Map<String, MontyValue> kwargs,
+) => switch (receiver) {
+  final ClassInstance<Object> w => w.callMethod(name, args, kwargs),
+  final ClassType<Object> w => w.callMethod(name, args, kwargs),
+  _ => throw ExternalException(
+    PythonException.runtimeError,
+    "no host object registered for method call '$name' (id "
+    '${id.toLowerCase()}) — the instance store is empty after loading '
+    'a dump into a fresh session',
+  ),
+};
+
+final _conversionKey = Object();
+// Function-node validation failures retain their type through conversion.
+final _callableValidationErrors = Expando<bool>();
+
+/// Supplies checkout validation to temporary writers used by conversion.
+T hostConversionScope<T>(HostObjects? objects, T Function() body) {
+  if (objects?._callableReference == null && _conversionObjects == null) {
+    return body();
+  }
+
+  return runZoned(body, zoneValues: {_conversionKey: objects});
+}
+
+/// Preserves function-node validation failures at conversion boundaries.
+Object hostConversionError(Object error) {
+  final failure = _callableValidationError(error);
+  if (failure != null) throw failure;
+
+  return error;
+}
+
+Exception? _callableValidationError(Object error, {bool mark = false}) {
+  if (error is! Exception) return null;
+  if (mark) _callableValidationErrors[error] = true;
+  return _callableValidationErrors[error] == true ? error : null;
 }
