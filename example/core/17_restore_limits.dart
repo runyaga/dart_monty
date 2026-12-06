@@ -140,8 +140,23 @@ enum _Mode { idle, snapshot }
 /// A dump of one profile in one mode, and the suspensions its source saw.
 typedef _Dump = ({Uint8List bytes, int sourceSeen});
 
-/// A receiving checkout: its name, and the limits it asks for.
-typedef _Destination = ({String name, ResourceLimits? limits});
+/// A destination policy with its display label.
+enum _DestinationKind {
+  omitted('omitted'),
+  looser('looser'),
+  tighter('tighter'),
+  memory('memory'),
+  feed('feed'),
+  turn('turn'),
+  sleep('sleep');
+
+  const _DestinationKind(this.label);
+
+  final String label;
+}
+
+/// A receiving checkout with its policy and requested limits.
+typedef _Destination = ({_DestinationKind kind, ResourceLimits? limits});
 
 /// One expression to run in a restored session, and what it must do.
 sealed class _Probe {
@@ -298,11 +313,13 @@ Future<_Dump> _sourceDump(Monty monty, _Profile profile, _Mode mode) =>
       // session and are carried into both kinds of dump.
       final value = await session.feedRun(_bootstrap);
       if (value is! MontyInt || value.value != 42) {
-        _fail('the ${profile.name} bootstrap did not return 42');
+        throw _fail('the ${profile.name} bootstrap did not return 42');
       }
       if (mode == _Mode.idle) {
         final bytes = await session.dump();
-        if (bytes.isEmpty) _fail('the idle dump of ${profile.name} is empty');
+        if (bytes.isEmpty) {
+          throw _fail('the idle dump of ${profile.name} is empty');
+        }
 
         return (bytes: bytes, sourceSeen: 0);
       }
@@ -329,17 +346,19 @@ Future<_Dump> _suspendedDump(MontySession session, _Profile profile) async {
   final third = _gateOf(snapshot, profile);
   seen++;
   final bytes = await third.dump();
-  if (bytes.isEmpty) _fail('the suspended dump of ${profile.name} is empty');
+  if (bytes.isEmpty) {
+    throw _fail('the suspended dump of ${profile.name} is empty');
+  }
 
   return (bytes: bytes, sourceSeen: seen);
 }
 
 FunctionSnapshot _gateOf(MontySnapshot snapshot, _Profile profile) {
   if (snapshot is! FunctionSnapshot) {
-    _fail('the ${profile.name} checkpoint did not park on a call');
+    throw _fail('the ${profile.name} checkpoint did not park on a call');
   }
   if (snapshot.functionName != 'gate' || snapshot.isOsFunction) {
-    _fail('the ${profile.name} checkpoint did not park on gate');
+    throw _fail('the ${profile.name} checkpoint did not park on gate');
   }
 
   return snapshot;
@@ -356,7 +375,7 @@ Future<void> _probes(
 ) async {
   final dump = dumps[(group.profile, group.mode)];
   if (dump == null) {
-    _fail('missing dump for ${group.profile.name}/${group.mode.name}');
+    throw _fail('missing dump for ${group.profile.name}/${group.mode.name}');
   }
   for (final (index, probe) in probes.indexed) {
     await _probe(monty, dump, group, destination, index, probe);
@@ -416,7 +435,9 @@ Future<FunctionSnapshot?> _restore(
     final FunctionSnapshot snapshot
         when snapshot.functionName == 'gate' && !snapshot.isOsFunction =>
       snapshot,
-    final other => _fail('the restored checkpoint is not the gate: $other'),
+    final other => throw _fail(
+      'the restored checkpoint is not the gate: $other',
+    ),
   };
 }
 
@@ -444,7 +465,7 @@ Future<_DriveOutcome> _drive(
     while (snapshot is! MontyComplete) {
       returned++;
       if (returned > 30) {
-        _fail('${probe.expression}: too many suspensions');
+        throw _fail('${probe.expression}: too many suspensions');
       }
       switch (snapshot) {
         case final FunctionSnapshot call:
@@ -457,13 +478,15 @@ Future<_DriveOutcome> _drive(
           // duration still counts toward the sleep limit.
           snapshot = await call.resume(const ExternalReturnValue(_probeAck));
         case FutureSnapshot() || NameLookupSnapshot():
-          _fail('${probe.expression}: unexpected ${snapshot.runtimeType}');
+          throw _fail(
+            '${probe.expression}: unexpected ${snapshot.runtimeType}',
+          );
         case MontyComplete():
           break;
       }
     }
     if (probe.expression.startsWith('nap') && sleeps != 1) {
-      _fail('${probe.expression}: expected one system.sleep call');
+      throw _fail('${probe.expression}: expected one system.sleep call');
     }
 
     return _DriveValue(snapshot.output, returned);
@@ -476,19 +499,19 @@ void _expectCall(FunctionSnapshot snapshot, _Probe probe) {
   final expression = probe.expression;
   if (expression.startsWith('calls')) {
     if (snapshot.functionName != 'tick' || snapshot.isOsFunction) {
-      _fail('$expression: expected a tick call');
+      throw _fail('$expression: expected a tick call');
     }
 
     return;
   }
   if (expression.startsWith('nap')) {
     if (!snapshot.isOsFunction || snapshot.functionName != 'system.sleep') {
-      _fail('$expression: expected a system.sleep call');
+      throw _fail('$expression: expected a system.sleep call');
     }
 
     return;
   }
-  _fail('$expression: unexpected ${snapshot.functionName}');
+  throw _fail('$expression: unexpected ${snapshot.functionName}');
 }
 
 // ── What a probe must show ──────────────────────────────────────────────────
@@ -497,10 +520,10 @@ void _expectValue(_Probe probe, MontyValue output) {
   switch (probe) {
     case _OkProbe(:final expression, :final value):
       if (output != MontyInt(value)) {
-        _fail('$expression: expected $value, got $output');
+        throw _fail('$expression: expected $value, got $output');
       }
     case _FailProbe(:final expression, :final errorType):
-      _fail('$expression: expected $errorType');
+      throw _fail('$expression: expected $errorType');
   }
 }
 
@@ -508,14 +531,14 @@ void _expectFailure(_Probe probe, MontyRuntimeError error) {
   final actual = error.exception.excType;
   switch (probe) {
     case _OkProbe(:final expression):
-      _fail('$expression: unexpected $actual');
+      throw _fail('$expression: unexpected $actual');
     case _FailProbe(:final expression, :final errorType, :final traceback):
       if (actual != errorType) {
-        _fail('$expression: expected $errorType, got $actual');
+        throw _fail('$expression: expected $errorType, got $actual');
       }
       _expectMessage(probe, error.exception.message ?? '');
       if (traceback && error.traceback.isEmpty) {
-        _fail('$expression: the error carries no traceback');
+        throw _fail('$expression: the error carries no traceback');
       }
   }
 }
@@ -524,15 +547,15 @@ void _expectMessage(_FailProbe probe, String message) {
   final expression = probe.expression;
   final exact = probe.exact;
   if (exact != null && message != exact) {
-    _fail('$expression: expected "$exact", got "$message"');
+    throw _fail('$expression: expected "$exact", got "$message"');
   }
   final prefix = probe.prefix;
   if (prefix != null && !message.startsWith(prefix)) {
-    _fail('$expression: expected "$prefix...", got "$message"');
+    throw _fail('$expression: expected "$prefix...", got "$message"');
   }
   final suffix = probe.suffix;
   if (suffix != null && !message.endsWith(suffix)) {
-    _fail('$expression: expected "...$suffix", got "$message"');
+    throw _fail('$expression: expected "...$suffix", got "$message"');
   }
 }
 
@@ -541,7 +564,7 @@ Future<void> _healthCheck(MontySession session) async {
 1 + 1
 ''');
   if (value != const MontyInt(2)) {
-    _fail('the session is not healthy after the error');
+    throw _fail('the session is not healthy after the error');
   }
 }
 
@@ -556,15 +579,15 @@ String _caseId(
       .replaceAll(_trailingDash, '');
 
   return '${group.mode.name}-${group.profile.name}-'
-      '${destination.name}-$index-$slug';
+      '${destination.kind.label}-$index-$slug';
 }
 
 final _nonAlphanumeric = RegExp('[^a-z0-9]+');
 final _trailingDash = RegExp(r'-$');
 
-Never _fail(String message) => throw _CheckFailure(message);
+_CheckFailure _fail(String message) => _CheckFailure(message);
 
-/// The check failure [_fail] throws, reported by `main`.
+/// A check failure reported by `main`.
 final class _CheckFailure implements Exception {
   const _CheckFailure(this.message);
 
@@ -582,17 +605,21 @@ _Group _mainGroup(_Mode mode) => (
   runs: [
     (
       label: '${mode.name}-omitted',
-      destinations: const [(name: 'omitted', limits: null)],
+      destinations: const [(kind: _DestinationKind.omitted, limits: null)],
       probes: (_) => _mainProbes(tighter: false),
     ),
     (
       label: '${mode.name}-looser',
-      destinations: const [(name: 'looser', limits: _mainLooser)],
+      destinations: const [
+        (kind: _DestinationKind.looser, limits: _mainLooser),
+      ],
       probes: (_) => _mainProbes(tighter: false),
     ),
     (
       label: '${mode.name}-tighter',
-      destinations: const [(name: 'tighter', limits: _mainTighter)],
+      destinations: const [
+        (kind: _DestinationKind.tighter, limits: _mainTighter),
+      ],
       probes: (_) => _mainProbes(tighter: true),
     ),
   ],
@@ -651,12 +678,12 @@ _Group _turnGroup(_Mode mode) => (
     (
       label: '${mode.name}-turn',
       destinations: const [
-        (name: 'omitted', limits: null),
-        (name: 'looser', limits: _turnLooser),
-        (name: 'tighter', limits: _turnTighter),
+        (kind: _DestinationKind.omitted, limits: null),
+        (kind: _DestinationKind.looser, limits: _turnLooser),
+        (kind: _DestinationKind.tighter, limits: _turnTighter),
       ],
       probes: (destination) =>
-          _turnProbes(tighter: destination.name == 'tighter'),
+          _turnProbes(tighter: destination.kind == _DestinationKind.tighter),
     ),
   ],
 );
@@ -678,12 +705,12 @@ _Group _sleepGroup(_Mode mode) => (
     (
       label: '${mode.name}-sleep',
       destinations: const [
-        (name: 'omitted', limits: null),
-        (name: 'looser', limits: _sleepLooser),
-        (name: 'tighter', limits: _sleepTighter),
+        (kind: _DestinationKind.omitted, limits: null),
+        (kind: _DestinationKind.looser, limits: _sleepLooser),
+        (kind: _DestinationKind.tighter, limits: _sleepTighter),
       ],
       probes: (destination) =>
-          _sleepProbes(tighter: destination.name == 'tighter'),
+          _sleepProbes(tighter: destination.kind == _DestinationKind.tighter),
     ),
   ],
 );
@@ -706,51 +733,54 @@ _Group _optionalGroup(_Mode mode) => (
     (
       label: '${mode.name}-optional',
       destinations: const [
-        (name: 'memory', limits: _memoryOnly),
-        (name: 'feed', limits: _feedOnly),
-        (name: 'turn', limits: _turnOnly),
-        (name: 'sleep', limits: _sleepOnly),
-        (name: 'omitted', limits: null),
+        (kind: _DestinationKind.memory, limits: _memoryOnly),
+        (kind: _DestinationKind.feed, limits: _feedOnly),
+        (kind: _DestinationKind.turn, limits: _turnOnly),
+        (kind: _DestinationKind.sleep, limits: _sleepOnly),
+        (kind: _DestinationKind.omitted, limits: null),
       ],
-      probes: (destination) => _optionalProbes(destination.name),
+      probes: (destination) => _optionalProbes(destination.kind),
     ),
   ],
 );
 
-List<_Probe> _optionalProbes(String destination) => switch (destination) {
-  'memory' => [
-    const _OkProbe('allocate(4096)', 4096),
-    const _FailProbe('allocate(1048576)', 'MemoryError', traceback: true),
-  ],
-  'feed' => [
-    const _OkProbe('7', 7),
-    const _FailProbe(
-      'spin()',
-      'TimeoutError',
-      prefix: 'feed time limit exceeded:',
-      suffix: '> 250ms',
-    ),
-  ],
-  'turn' => [
-    const _OkProbe('7', 7),
-    const _FailProbe(
-      'spin()',
-      'TimeoutError',
-      prefix: 'turn time limit exceeded:',
-      suffix: '> 250ms',
-    ),
-  ],
-  'sleep' => [
-    const _OkProbe('nap(0.0625)', 7),
-    const _FailProbe(
-      'nap(0.25)',
-      'TimeoutError',
-      exact: 'sleep limit exceeded: 250ms > 125ms',
-    ),
-  ],
-  _ => [
-    const _OkProbe('allocate(4194304)', 4194304),
-    const _OkProbe('nap(0.5)', 7),
-    const _OkProbe('7', 7),
-  ],
-};
+List<_Probe> _optionalProbes(_DestinationKind destination) =>
+    switch (destination) {
+      _DestinationKind.memory => [
+        const _OkProbe('allocate(4096)', 4096),
+        const _FailProbe('allocate(1048576)', 'MemoryError', traceback: true),
+      ],
+      _DestinationKind.feed => [
+        const _OkProbe('7', 7),
+        const _FailProbe(
+          'spin()',
+          'TimeoutError',
+          prefix: 'feed time limit exceeded:',
+          suffix: '> 250ms',
+        ),
+      ],
+      _DestinationKind.turn => [
+        const _OkProbe('7', 7),
+        const _FailProbe(
+          'spin()',
+          'TimeoutError',
+          prefix: 'turn time limit exceeded:',
+          suffix: '> 250ms',
+        ),
+      ],
+      _DestinationKind.sleep => [
+        const _OkProbe('nap(0.0625)', 7),
+        const _FailProbe(
+          'nap(0.25)',
+          'TimeoutError',
+          exact: 'sleep limit exceeded: 250ms > 125ms',
+        ),
+      ],
+      _DestinationKind.omitted => [
+        const _OkProbe('allocate(4194304)', 4194304),
+        const _OkProbe('nap(0.5)', 7),
+        const _OkProbe('7', 7),
+      ],
+      _DestinationKind.looser || _DestinationKind.tighter =>
+        throw ArgumentError.value(destination, 'destination', 'not optional'),
+    };

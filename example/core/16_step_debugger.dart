@@ -57,9 +57,7 @@ final List<int> _scriptBytes = utf8.encode(_script);
 
 Future<void> main() async {
   try {
-    await Monty.withPool(
-      (monty) => monty.withSession(_walk),
-    );
+    await Monty.withPool((monty) => monty.withSession(_walk));
   } on _CheckFailure catch (failure) {
     // Both scopes have unwound: the session, then the pool, are closed.
     stderr.writeln(failure);
@@ -83,7 +81,7 @@ Future<void> _walk(MontySession session) async {
 Future<MontySnapshot> _stepOne(MontySession session) async {
   final snapshot = await session.feedStart(_script);
   if (snapshot is! NameLookupSnapshot) {
-    _fail('step-1-kind', snapshot.runtimeType, NameLookupSnapshot);
+    throw _fail('step-1-kind', snapshot.runtimeType, NameLookupSnapshot);
   }
   print('PASS step-1-kind');
   final position = snapshot.position;
@@ -103,7 +101,7 @@ Future<MontySnapshot> _stepOne(MontySession session) async {
 /// Step 2: a direct call to undefined `fetch_bonus` suspends as a call.
 Future<MontySnapshot> _stepTwo(MontySnapshot snapshot) {
   if (snapshot is! FunctionSnapshot) {
-    _fail('step-2-kind', snapshot.runtimeType, FunctionSnapshot);
+    throw _fail('step-2-kind', snapshot.runtimeType, FunctionSnapshot);
   }
   print('PASS step-2-kind');
   _check('step-2-fn', snapshot.functionName, 'fetch_bonus');
@@ -121,7 +119,7 @@ Future<MontySnapshot> _stepTwo(MontySnapshot snapshot) {
 /// Answer it with a pending future, then settle that call ID in Step 4.
 Future<(MontySnapshot, int)> _stepThree(MontySnapshot snapshot) async {
   if (snapshot is! FunctionSnapshot) {
-    _fail('step-3-kind', snapshot.runtimeType, FunctionSnapshot);
+    throw _fail('step-3-kind', snapshot.runtimeType, FunctionSnapshot);
   }
   print('PASS step-3-kind');
   _check('step-3-fn', snapshot.functionName, 'commit');
@@ -139,7 +137,7 @@ Future<(MontySnapshot, int)> _stepThree(MontySnapshot snapshot) async {
 /// The position covers the whole await expression rather than the call.
 Future<MontySnapshot> _stepFour(MontySnapshot snapshot, int commitCallId) {
   if (snapshot is! FutureSnapshot) {
-    _fail('step-4-kind', snapshot.runtimeType, FutureSnapshot);
+    throw _fail('step-4-kind', snapshot.runtimeType, FutureSnapshot);
   }
   print('PASS step-4-kind');
   _items('step-4-pending', snapshot.pendingCallIds, [commitCallId]);
@@ -159,12 +157,12 @@ Future<MontySnapshot> _stepFour(MontySnapshot snapshot, int commitCallId) {
 /// Step 5: the feed ends with the tuple its last expression built.
 void _stepFive(MontySnapshot snapshot) {
   if (snapshot is! MontyComplete) {
-    _fail('complete-kind', snapshot.runtimeType, MontyComplete);
+    throw _fail('complete-kind', snapshot.runtimeType, MontyComplete);
   }
   print('PASS complete-kind');
   final output = snapshot.output;
   if (output is! MontyTuple) {
-    _fail('complete-output', output.runtimeType, MontyTuple);
+    throw _fail('complete-output', output.runtimeType, MontyTuple);
   }
   _items('complete-output', output.items, const [
     MontyInt(50),
@@ -177,7 +175,7 @@ void _stepFive(MontySnapshot snapshot) {
 /// Prints `PASS [label]` once [actual] equals [expected], else fails the demo.
 void _check(String label, Object? actual, Object? expected) {
   if (actual != expected) {
-    _fail(label, actual, expected);
+    throw _fail(label, actual, expected);
   }
   print('PASS $label');
 }
@@ -190,7 +188,7 @@ void _items<T>(String label, List<T> actual, List<T> expected) {
     same = actual[i] == expected[i];
   }
   if (!same) {
-    _fail(label, actual, expected);
+    throw _fail(label, actual, expected);
   }
   print('PASS $label');
 }
@@ -199,7 +197,7 @@ void _items<T>(String label, List<T> actual, List<T> expected) {
 /// [start]..[end].
 void _range(String label, SourceRange position, int start, int end) {
   if (!_covers(position, start, end)) {
-    _fail(label, position, 'bytes $start..$end');
+    throw _fail(label, position, 'bytes $start..$end');
   }
   print('PASS $label');
 }
@@ -214,7 +212,7 @@ void _slice(
   String expected,
 ) {
   if (!_covers(position, start, end)) {
-    _fail('$label (byte range)', position, 'bytes $start..$end');
+    throw _fail('$label (byte range)', position, 'bytes $start..$end');
   }
   _check(
     label,
@@ -227,18 +225,16 @@ void _slice(
 bool _covers(SourceRange position, int start, int end) =>
     position.start == start && position.end == end;
 
-/// Ends the demo at the first check that did not hold. The message reaches
-/// stderr after the session and the pool have both closed.
-Never _fail(String label, Object? actual, Object? expected) {
-  throw _CheckFailure(
+/// Builds the failure reported after the session and pool close.
+_CheckFailure _fail(String label, Object? actual, Object? expected) {
+  return _CheckFailure(
     'FAIL $label\n'
     '  expected: $expected\n'
     '  actual:   $actual',
   );
 }
 
-/// The check failure [_fail] throws, reported by `main` once the pool is
-/// closed.
+/// A check failure reported by `main` once the pool closes.
 final class _CheckFailure implements Exception {
   const _CheckFailure(this.message);
 
