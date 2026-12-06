@@ -799,7 +799,7 @@ int _addRoot(
   ArenaWriter writer,
   Object? value, {
   required bool parity,
-}) {
+}) => ClassTypeDeclarationInternal.withEagerReads(() {
   final write = _ArenaWrite(writer);
   final root = convertHostValue(
     value,
@@ -808,7 +808,7 @@ int _addRoot(
   );
 
   return _runWrite(write, root, parity: parity);
-}
+});
 
 /// Encodes one root and restores the enclosing root's refusal policy.
 int _runWrite(_ArenaWrite write, Object? value, {required bool parity}) =>
