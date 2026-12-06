@@ -33,7 +33,7 @@ monty-alloc = "=1.6.0"
             : '$worker/src/bin/support/wasi.rs';
         await File('${directory.path}/src/main.rs').writeAsString('''
 ${reactor ? '#[global_allocator]\nstatic ALLOC: monty_alloc::LimitedAllocator = monty_alloc::LimitedAllocator;' : ''}
-#[path = "$source"]
+#[path = ${jsonEncode(source)}]
 mod subject;
 fn main() {}
 ''');

@@ -1577,7 +1577,8 @@
       "dependencies": [
         "lib/src/protocol/monty_error.dart",
         "lib/src/transport/ffi_channel_factory.dart",
-        "lib/src/transport/wasm_channel_factory.dart"
+        "lib/src/transport/wasm_channel_factory.dart",
+        "tool/factory_protocol_mismatch_probe.dart"
       ],
       "path": "test/transport/factory_protocol_mismatch_test.dart",
       "role": "test"
@@ -1734,6 +1735,15 @@
       "dependencies": [],
       "path": "tool/export-golden.txt",
       "role": "fixture"
+    },
+    {
+      "dependencies": [
+        "lib/src/protocol/monty_error.dart",
+        "lib/src/transport/ffi_channel_factory.dart",
+        "lib/src/transport/wasm_channel_factory.dart"
+      ],
+      "path": "tool/factory_protocol_mismatch_probe.dart",
+      "role": "support"
     }
   ],
   "measurements": {
