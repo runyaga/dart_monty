@@ -20,6 +20,7 @@ import 'package:dart_monty/src/protocol/python_rules.dart'
         parseFileMode,
         purePosixPath,
         pythonRepr;
+import 'package:dart_monty/src/protocol/values/dict_hash.dart';
 import 'package:dart_monty/src/protocol/values/double_text.dart';
 import 'package:dart_monty/src/protocol/values/value_graph_budget.dart';
 import 'package:meta/meta.dart';

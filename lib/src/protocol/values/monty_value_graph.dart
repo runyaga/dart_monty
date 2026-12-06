@@ -12,9 +12,9 @@ part of 'monty_value.dart';
 // as a memoised walk on an explicit stack, which is linear in distinct nodes
 // for nesting and for sharing with the same layout on both sides.
 //
-// On trees both paths give exactly the old results, and the hash values are
-// the old ones too, except for sets, whose hash now mixes each element hash
-// before the commutative sum. Work is not bounded against crafted values:
+// Both paths use the same hash formulas: sets mix each element hash before
+// a commutative sum, and dicts sum entry hashes modulo 2^30.
+// Work is not bounded against crafted values:
 // colliding hashes, or equal DAGs that share on alternating levels, stay slow.
 
 /// The operations the value classes delegate to.
@@ -340,12 +340,14 @@ abstract class _Hasher {
     return h;
   }
 
-  /// An unbounded sum of `Object.hash(key, value)` over the entries Python
-  /// keeps.
+  /// Sums surviving entry hashes modulo 2^30, independent of entry order.
   int _dict(List<(MontyValue, MontyValue)> pairs) {
     var acc = 0;
     for (final (k, x) in entries(pairs)) {
-      acc += Object.hash(_Hashed(child(k)), _Hashed(child(x)));
+      acc = combineDictEntryHash(
+        acc,
+        Object.hash(_Hashed(child(k)), _Hashed(child(x))),
+      );
     }
 
     return acc;
