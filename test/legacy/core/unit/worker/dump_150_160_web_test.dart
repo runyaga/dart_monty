@@ -16,7 +16,7 @@ import '_dump_150_160_oracle.g.dart';
 
 void main() {
   const isVm = bool.fromEnvironment('dart.library.io');
-  crossVersionDumpTests(isVm ? 'vm' : 'browser', startMonty);
+  crossVersionDumpTests(isVm ? 'vm' : 'browser', startMonty, wasm32: !isVm);
   if (isVm) {
     crossVersionDumpTests(
       'ffi',
@@ -48,13 +48,20 @@ Uint8List _unhex(String hex) => Uint8List.fromList([
     int.parse(hex.substring(i, i + 2), radix: 16),
 ]);
 
+/// Rows whose dumps hold a dict or set keyed by an identity-hashed value.
+/// Upstream persists identity hashes computed from a pointer-width heap id,
+/// so a 64-bit dump loses those lookups on a wasm32 worker (#996).
+const _wasm32IdentityKeyRows = {'external_identity', 'async_identity'};
+
 void crossVersionDumpTests(
   String label,
   Future<Monty> Function(PoolOptions) start, {
   String? upstreamRecords,
+  bool wasm32 = false,
 }) {
   final rows = (jsonDecode(crossVersionDumpRecords) as List<dynamic>)
-      .cast<Map<String, dynamic>>();
+      .cast<Map<String, dynamic>>()
+      .where((row) => !wasm32 || !_wasm32IdentityKeyRows.contains(row['name']));
   for (final row in rows) {
     final outcomes = row['outcomes'] as Map<String, dynamic>;
     final expected = outcomes['1.6.0'] as Map<String, dynamic>;
