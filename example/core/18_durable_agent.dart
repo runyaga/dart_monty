@@ -800,7 +800,9 @@ Future<Map<String, Object?>> _runPark(String directory) async {
       );
       final approval = _approvalSnapshot(parked);
       final dump = await approval.dump();
-      _require(dump.isNotEmpty, 'the parked dump is empty');
+      if (dump.isEmpty) {
+        throw const _CheckFailure('the parked dump is empty');
+      }
       await _writeBytes(File(_path(directory, 'snapshot.bin')), dump);
       final workerPid = _positiveWorkerPid(session.workerPid, 'parked');
       await _writeJson(
@@ -830,10 +832,9 @@ Future<Map<String, Object?>> _runPark(String directory) async {
 
 FunctionSnapshot _approvalSnapshot(MontySnapshot parked) {
   if (parked case final FunctionSnapshot approval) {
-    _require(
-      approval.functionName == 'human.approve',
-      'parked on ${approval.functionName}',
-    );
+    if (approval.functionName != 'human.approve') {
+      throw _CheckFailure('parked on ${approval.functionName}');
+    }
 
     return approval;
   }
@@ -866,10 +867,11 @@ Future<Map<String, Object?>> _runResume(String directory) async {
     journal.counts('requests')['approve:1'],
     'requests approve:1',
   );
-  _require(
-    approvalRequests == 1,
-    'approve:1 was requested $approvalRequests times before the restore',
-  );
+  if (approvalRequests != 1) {
+    throw _CheckFailure(
+      'approve:1 was requested $approvalRequests times before the restore',
+    );
+  }
   final agent = _buildAgent(journal);
 
   return _withAgentPool((monty) async {
@@ -941,9 +943,13 @@ Future<int> _freshDepth100(Monty monty, _AgentState agent) => _withAgentSession(
 Future<({FunctionSnapshot approval, Map<String, Object?> metadata})>
 _loadParkedApproval(MontySession session, String directory) async {
   final dumpFile = File(_path(directory, 'snapshot.bin'));
-  _require(dumpFile.existsSync(), 'snapshot.bin is missing');
+  if (!dumpFile.existsSync()) {
+    throw const _CheckFailure('snapshot.bin is missing');
+  }
   final dump = await dumpFile.readAsBytes();
-  _require(dump.isNotEmpty, 'snapshot.bin is empty');
+  if (dump.isEmpty) {
+    throw const _CheckFailure('snapshot.bin is empty');
+  }
   final snapshot = await session.loadSnapshot(dump);
   if (snapshot case final FunctionSnapshot approval) {
     final checkpoint = _objectAt(
@@ -977,29 +983,30 @@ List<String> _checkpointedArgs(
     checkpoint['functionName'],
     'checkpoint functionName',
   );
-  _require(
-    approval.functionName == 'human.approve',
-    'the restored call is ${approval.functionName}',
-  );
-  _require(
-    approval.functionName == savedName,
-    'the restored call name differs from the checkpoint',
-  );
-  _require(
-    approval.callId == _intAt(checkpoint['callId'], 'checkpoint callId'),
-    'the restored call id differs from the checkpoint',
-  );
+  if (approval.functionName != 'human.approve') {
+    throw _CheckFailure('the restored call is ${approval.functionName}');
+  }
+  if (approval.functionName != savedName) {
+    throw const _CheckFailure(
+      'the restored call name differs from the checkpoint',
+    );
+  }
+  if (approval.callId != _intAt(checkpoint['callId'], 'checkpoint callId')) {
+    throw const _CheckFailure(
+      'the restored call id differs from the checkpoint',
+    );
+  }
   final args = [
     for (final arg in approval.args) _stringValue(arg, 'approval argument'),
   ];
-  _require(
-    _listsEqual(args, _stringsAt(checkpoint['args'], 'checkpoint args')),
-    'the restored approval args differ',
-  );
-  _require(
-    approval.kwargs.isEmpty,
-    'the restored approval carried keyword arguments',
-  );
+  if (!_listsEqual(args, _stringsAt(checkpoint['args'], 'checkpoint args'))) {
+    throw const _CheckFailure('the restored approval args differ');
+  }
+  if (approval.kwargs.isNotEmpty) {
+    throw const _CheckFailure(
+      'the restored approval carried keyword arguments',
+    );
+  }
 
   return args;
 }
@@ -1013,7 +1020,9 @@ Future<bool> _probeRejected(MontySession session, _AgentState agent) async {
     for (final entry in agent.invocations.entries)
       if ((before[entry.key] ?? 0) != entry.value) entry.key,
   ];
-  _require(extra.isEmpty, 'the probe reached tools: ${extra.join(', ')}');
+  if (extra.isNotEmpty) {
+    throw _CheckFailure('the probe reached tools: ${extra.join(', ')}');
+  }
 
   return true;
 }
@@ -1038,7 +1047,9 @@ Future<bool> _depth100Rejected(MontySession session, _AgentState agent) async {
     await _depthResult(session, agent, 100);
   } on MontyRuntimeError catch (error) {
     final excType = error.exception.excType;
-    _require(excType == 'RecursionError', 'depth(100) raised $excType');
+    if (excType != 'RecursionError') {
+      throw _CheckFailure('depth(100) raised $excType');
+    }
 
     return true;
   }
@@ -1156,7 +1167,9 @@ final class _Driver {
       }
       snapshot = next;
     }
-    _require(captures.isEmpty, 'the feed completed with pending searches');
+    if (captures.isNotEmpty) {
+      throw const _CheckFailure('the feed completed with pending searches');
+    }
 
     return snapshot;
   }
@@ -1214,11 +1227,12 @@ final class _Driver {
   /// The first gather makes a batch of two. The later search makes a batch of
   /// one.
   Future<MontySnapshot> _captureSearch(FunctionSnapshot call) {
-    _require(call.kwargs.isEmpty, 'tools.search received keyword arguments');
-    _require(
-      !captures.containsKey(call.callId),
-      'duplicate tools.search call id ${call.callId}',
-    );
+    if (call.kwargs.isNotEmpty) {
+      throw const _CheckFailure('tools.search received keyword arguments');
+    }
+    if (captures.containsKey(call.callId)) {
+      throw _CheckFailure('duplicate tools.search call id ${call.callId}');
+    }
     captures[call.callId] = (
       args: List.of(call.args),
       kwargs: Map.of(call.kwargs),
@@ -1234,16 +1248,21 @@ final class _Driver {
     FunctionSnapshot call,
     bool stopAtApproval,
   ) async {
-    _require(!call.isOsFunction, 'the approval arrived as an OS call');
-    _require(call.kwargs.isEmpty, 'human.approve received keyword arguments');
+    if (call.isOsFunction) {
+      throw const _CheckFailure('the approval arrived as an OS call');
+    }
+    if (call.kwargs.isNotEmpty) {
+      throw const _CheckFailure('human.approve received keyword arguments');
+    }
     final args = [
       for (final arg in call.args) _stringValue(arg, 'human.approve argument'),
     ];
-    _require(
-      _listsEqual(args, _approvalArgs),
-      'human.approve args differ: ${jsonEncode(args)}',
-    );
-    _require(captures.isEmpty, 'the approval arrived with pending searches');
+    if (!_listsEqual(args, _approvalArgs)) {
+      throw _CheckFailure('human.approve args differ: ${jsonEncode(args)}');
+    }
+    if (captures.isNotEmpty) {
+      throw const _CheckFailure('the approval arrived with pending searches');
+    }
     if (stopAtApproval) {
       return null;
     }
@@ -1255,7 +1274,9 @@ final class _Driver {
   // a Python exception: enrich raises ValueError("catalog offline") and the
   // script catches it to produce "fallback:catalog offline".
   Future<MontySnapshot> _answerPlainTool(FunctionSnapshot call, String name) {
-    _require(call.kwargs.isEmpty, '$name received keyword arguments');
+    if (call.kwargs.isNotEmpty) {
+      throw _CheckFailure('$name received keyword arguments');
+    }
 
     return call.resumeAuto();
   }
@@ -1265,16 +1286,18 @@ final class _Driver {
   /// ids are compared as sets, never in order.
   Future<MontySnapshot> _driveFutures(FutureSnapshot futures) async {
     final pending = futures.pendingCallIds;
-    _require(pending.isNotEmpty, 'a futures snapshot with no pending calls');
+    if (pending.isEmpty) {
+      throw const _CheckFailure('a futures snapshot with no pending calls');
+    }
     final pendingSet = Set.of(pending);
-    _require(
-      pendingSet.length == pending.length,
-      'duplicate pending call ids: $pending',
-    );
-    _require(
-      _setsEqual(pendingSet, captures.keys.toSet()),
-      'the pending call ids do not match the captured searches',
-    );
+    if (pendingSet.length != pending.length) {
+      throw _CheckFailure('duplicate pending call ids: $pending');
+    }
+    if (!_setsEqual(pendingSet, captures.keys.toSet())) {
+      throw const _CheckFailure(
+        'the pending call ids do not match the captured searches',
+      );
+    }
     batchWidths.add(pending.length);
     counters.update(
       _DriverCounter.setChecks,
@@ -1325,7 +1348,9 @@ final class _Journal {
 
   /// Reads and validates the journal in [file].
   static Future<_Journal> open(File file) async {
-    _require(file.existsSync(), 'the journal ${file.path} is missing');
+    if (!file.existsSync()) {
+      throw _CheckFailure('the journal ${file.path} is missing');
+    }
     final journal = _Journal._(
       file,
       _objectAt(jsonDecode(await file.readAsString()), 'the journal root'),
@@ -1363,10 +1388,11 @@ final class _Journal {
     List<String> args,
   ) => _withTurn(() async {
     final spec = _specOf(opId);
-    _require(
-      spec.function == function && _listsEqual(spec.args, args),
-      'operation $opId was called as $function ${jsonEncode(args)}',
-    );
+    if (spec.function != function || !_listsEqual(spec.args, args)) {
+      throw _CheckFailure(
+        'operation $opId was called as $function ${jsonEncode(args)}',
+      );
+    }
     final operations = this.operations;
     final requests = counts('requests');
     final replays = counts('replays');
@@ -1418,33 +1444,27 @@ final class _Journal {
   }
 
   void _validate() {
-    _require(
-      _intAt(_data['version'], 'journal version') == 1,
-      'the journal version differs',
-    );
+    if (_intAt(_data['version'], 'journal version') != 1) {
+      throw const _CheckFailure('the journal version differs');
+    }
     final operations = this.operations;
-    _require(
-      operations.keys.every(_isKnownId),
-      'the journal holds unknown operation ids',
-    );
-    _require(
-      _setsEqual(
-            operations.keys.toSet(),
-            counts('requests').keys.toSet(),
-          ) &&
-          _setsEqual(
-            operations.keys.toSet(),
-            counts('replays').keys.toSet(),
-          ),
-      'operations, requests and replays key sets differ',
-    );
+    if (!operations.keys.every(_isKnownId)) {
+      throw const _CheckFailure('the journal holds unknown operation ids');
+    }
+    if (!_setsEqual(operations.keys.toSet(), counts('requests').keys.toSet()) ||
+        !_setsEqual(operations.keys.toSet(), counts('replays').keys.toSet())) {
+      throw const _CheckFailure(
+        'operations, requests and replays key sets differ',
+      );
+    }
     for (final spec in _opSpecs) {
       final stored = operations[spec.id];
       if (stored != null) {
-        _require(
-          _jsonEquals(stored, _specRecord(spec)),
-          'operation ${spec.id} differs from its specification',
-        );
+        if (!_jsonEquals(stored, _specRecord(spec))) {
+          throw _CheckFailure(
+            'operation ${spec.id} differs from its specification',
+          );
+        }
       }
     }
     _validateCounts();
@@ -1456,11 +1476,12 @@ final class _Journal {
     final replays = counts('replays');
     for (final entry in requests.entries) {
       final count = _intAt(entry.value, 'requests ${entry.key}');
-      _require(count >= 1, 'requests ${entry.key} is not positive');
-      _require(
-        _intAt(replays[entry.key], 'replays ${entry.key}') == count - 1,
-        'replays ${entry.key} is not requests - 1',
-      );
+      if (count < 1) {
+        throw _CheckFailure('requests ${entry.key} is not positive');
+      }
+      if (_intAt(replays[entry.key], 'replays ${entry.key}') != count - 1) {
+        throw _CheckFailure('replays ${entry.key} is not requests - 1');
+      }
     }
   }
 
@@ -1470,26 +1491,27 @@ final class _Journal {
       for (final MapEntry(:key, :value) in operations.entries)
         key: {'id': key, ..._objectAt(value, 'operation $key')},
     };
-    _require(
-      rows.length == expected.length,
-      'the journal holds unmatched effect rows',
-    );
+    if (rows.length != expected.length) {
+      throw const _CheckFailure('the journal holds unmatched effect rows');
+    }
     for (final row in rows) {
       final effect = _objectAt(row, 'effect row');
       if (effect['id'] case final String idText) {
         final match = expected.remove(idText);
-        _require(
-          match != null && _jsonEquals(effect, match),
-          'the effect row $idText does not match its operation',
-        );
+        if (match == null || !_jsonEquals(effect, match)) {
+          throw _CheckFailure(
+            'the effect row $idText does not match its operation',
+          );
+        }
       } else {
         throw const _CheckFailure('an effect row id is not a string');
       }
     }
-    _require(
-      expected.isEmpty,
-      'operations without an effect row: ${expected.keys.toList()}',
-    );
+    if (expected.isNotEmpty) {
+      throw _CheckFailure(
+        'operations without an effect row: ${expected.keys.toList()}',
+      );
+    }
   }
 }
 
@@ -1533,12 +1555,6 @@ PythonException _outcomeException(String name) {
 }
 
 // ── Small helpers ────────────────────────────────────────────────────────────
-
-void _require(bool ok, String message) {
-  if (!ok) {
-    throw _CheckFailure(message);
-  }
-}
 
 /// The check failure every helper throws, reported by `main`.
 final class _CheckFailure implements Exception {
