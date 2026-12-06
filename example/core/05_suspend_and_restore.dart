@@ -46,7 +46,9 @@ Future<void> main() async {
         final other => throw StateError('expected a host call, got $other'),
       };
       print('suspended on ${first.functionName}${first.args}');
-      _check(first.args.single == const MontyString('a'), 'first call');
+      if (first.args.single != const MontyString('a')) {
+        throw StateError('unexpected result: first call');
+      }
 
       final bytes = await first.dump();
       print('parked: ${bytes.length} bytes');
@@ -78,7 +80,9 @@ Future<void> main() async {
       return snapshot.output;
     });
     print('total: $total');
-    _check(total == const MontyInt(6), 'total');
+    if (total != const MontyInt(6)) {
+      throw StateError('unexpected result: total');
+    }
 
     // ── Dump the session itself while it waits ─────────────────────────────
     await monty.withSession((session) async {
@@ -93,7 +97,9 @@ Future<void> main() async {
       final ahead = await waiting.resume(
         const ExternalReturnValue(originalFirstAnswer),
       );
-      _check(ahead is FunctionSnapshot, 'second call');
+      if (ahead is! FunctionSnapshot) {
+        throw StateError('unexpected result: second call');
+      }
 
       // This checkout needs a second worker while the outer session is open.
       // Restore the same moment elsewhere and return 1 for each of the 3 items.
@@ -116,13 +122,11 @@ Future<void> main() async {
         return snapshot.output;
       });
       print('replayed with other answers: $replay');
-      _check(replay == const MontyInt(3), 'replay');
+      if (replay != const MontyInt(3)) {
+        throw StateError('unexpected result: replay');
+      }
       // Closing this session discards its unanswered second call.
       // The separately restored replay has already completed.
     });
   }, maxProcesses: 2);
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

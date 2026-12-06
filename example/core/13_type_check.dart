@@ -45,7 +45,9 @@ y
 ''',
   );
   print('y = $ok');
-  _check(ok == const MontyInt(2), 'clean code');
+  if (ok != const MontyInt(2)) {
+    throw StateError('unexpected result: clean code');
+  }
 
   // ── A mismatch is rejected before anything runs ───────────────────────────
   print('\n── annotated mistake ──');
@@ -61,7 +63,9 @@ z: str = x
   print(error);
   // The rejected snippet did not run: x is still 1.
   // This checked feed uses x from the first feed.
-  _check(await session.feedRun('x') == const MontyInt(1), 'did not run');
+  if (await session.feedRun('x') != const MontyInt(1)) {
+    throw StateError('unexpected result: did not run');
+  }
 
   // ── Inference without annotations ─────────────────────────────────────────
   print('\n── inference ──');
@@ -90,7 +94,9 @@ v = w + 1
     throw StateError('the unchecked snippet did not raise');
   } on MontyRuntimeError catch (e) {
     print('ran, and raised at run time: $e');
-    _check(e.exception.excType == 'TypeError', 'runtime TypeError');
+    if (e.exception.excType != 'TypeError') {
+      throw StateError('unexpected result: runtime TypeError');
+    }
   }
 }
 
@@ -116,7 +122,9 @@ total
   );
   // Prints total = MontyFloat(19.0). total.dartValue is the Dart double 19.0.
   print('total = $total');
-  _check(total == const MontyFloat(19), 'stubbed call');
+  if (total != const MontyFloat(19)) {
+    throw StateError('unexpected result: stubbed call');
+  }
 
   // The stub's types catch a wrong argument, here in the concise format.
   // No externalLookup is needed: checking rejects this before runtime dispatch.
@@ -131,8 +139,4 @@ Future<MontyTypingError> _typingError(MontySession session, String code) async {
     return e;
   }
   throw StateError('the type check accepted: $code');
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

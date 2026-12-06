@@ -112,14 +112,22 @@ await asyncio.gather(safe(1), safe(2), safe(3))
   // dartValue converts the MontyList to a Dart list, which prints strings
   // unquoted.
   print('results: ${output.dartValue}');
-  _check(rounds == 1, 'one futures round');
+  if (rounds != 1) {
+    throw StateError('unexpected result: one futures round');
+  }
   final (first, second, third) = switch (output) {
     MontyList(items: [final a, final b, final c]) => (a, b, c),
     _ => throw StateError('expected a 3-element list, got $output'),
   };
-  _check(first == const MontyInt(10), 'fetch(1)');
-  _check(second == const MontyString('error: even'), 'fetch(2) raised');
-  _check(third == const MontyInt(30), 'fetch(3)');
+  if (first != const MontyInt(10)) {
+    throw StateError('unexpected result: fetch(1)');
+  }
+  if (second != const MontyString('error: even')) {
+    throw StateError('unexpected result: fetch(2) raised');
+  }
+  if (third != const MontyInt(30)) {
+    throw StateError('unexpected result: fetch(3)');
+  }
 }
 
 // ── Name lookups ─────────────────────────────────────────────────────────────
@@ -157,9 +165,7 @@ price
   // Direct prints show MontyFloat(0.25) for the lookup value and
   // MontyFloat(90.0) for the price.
   print('price: $price');
-  _check(price == const MontyFloat(90), 'price');
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
+  if (price != const MontyFloat(90)) {
+    throw StateError('unexpected result: price');
+  }
 }

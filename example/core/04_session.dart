@@ -84,7 +84,9 @@ a + b
   calls.forEach(print);
   // Prints: result: MontyInt(45)
   print('result: ${snapshot.output}');
-  _check(snapshot.output == const MontyInt(5 + 40), 'manual loop');
+  if (snapshot.output != const MontyInt(5 + 40)) {
+    throw StateError('unexpected result: manual loop');
+  }
 }
 
 // ── Answering with an exception ──────────────────────────────────────────────
@@ -118,7 +120,9 @@ out
   };
   // Prints: result: MontyString(fallback (no such config))
   print('result: $output');
-  _check(output == const MontyString('fallback (no such config)'), 'raise');
+  if (output != const MontyString('fallback (no such config)')) {
+    throw StateError('unexpected result: raise');
+  }
 }
 
 // ── OS calls are snapshots too ───────────────────────────────────────────────
@@ -141,7 +145,9 @@ except RuntimeError as e:
         // os call: os.getenv[MontyString(SHELL), MontyNone()]
         // os call: os.getenv[MontyString(HOME), MontyNone()]
         print('os call: ${snapshot.functionName}$args');
-        _check(snapshot.isOsFunction, 'isOsFunction');
+        if (!snapshot.isOsFunction) {
+          throw StateError('unexpected result: isOsFunction');
+        }
         final name = switch (args) {
           [MontyString(:final value), ...] => value,
           _ => throw StateError('expected a string name, got $args'),
@@ -169,7 +175,9 @@ except RuntimeError as e:
       'expected a 2-tuple starting with a string, got $output',
     ),
   };
-  _check(home == '/sandbox', 'HOME');
+  if (home != '/sandbox') {
+    throw StateError('unexpected result: HOME');
+  }
 }
 
 // ── resumeAuto: let the session answer from externalLookup ───────────────────
@@ -208,11 +216,11 @@ Future<void> _auto(MontySession session) async {
   final output = snapshot.output;
   // Prints: 3 suspensions, result: [0, 2, 4]
   print('$steps suspensions, result: ${output.dartValue}');
-  _check(steps == 3, 'steps');
+  if (steps != 3) {
+    throw StateError('unexpected result: steps');
+  }
   // fromDart converts this Dart list to MontyList. Equality compares values.
-  _check(output == MontyValue.fromDart([0, 2, 4]), 'resumeAuto');
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
+  if (output != MontyValue.fromDart([0, 2, 4])) {
+    throw StateError('unexpected result: resumeAuto');
+  }
 }

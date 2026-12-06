@@ -111,8 +111,12 @@ class Order:
       for (final MapEntry(:key, :value) in user.attrs.entries) {
         print('  $key = $value');
       }
-      _check(user.classType.isDataclass, 'isDataclass');
-      _check(user.attrs['active'] == const MontyBool(true), 'default field');
+      if (!user.classType.isDataclass) {
+        throw StateError('unexpected result: isDataclass');
+      }
+      if (user.attrs['active'] != const MontyBool(true)) {
+        throw StateError('unexpected result: default field');
+      }
 
       // ── Building Dart objects ─────────────────────────────────────────────
       print('\n── hydrating ──');
@@ -124,12 +128,12 @@ class Order:
       };
       final objects = mixed.map(_hydrate).toList();
       print(objects.join('\n'));
-      _check(objects.whereType<User>().length == 2, 'two users');
-      _check(objects.whereType<Order>().single.total == 19.5, 'order total');
+      if (objects.whereType<User>().length != 2) {
+        throw StateError('unexpected result: two users');
+      }
+      if (objects.whereType<Order>().single.total != 19.5) {
+        throw StateError('unexpected result: order total');
+      }
     }),
   );
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

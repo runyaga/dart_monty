@@ -62,7 +62,9 @@ text
     _ => throw StateError('expected a string, got $read'),
   };
   print('read:     ${readText.trim()}');
-  _check(read == const MontyString('roses are red\n'), 'read');
+  if (read != const MontyString('roses are red\n')) {
+    throw StateError('unexpected result: read');
+  }
 
   // 'w' truncates, then each write appends within the same handle.
   await session.feedRun(
@@ -79,7 +81,9 @@ f.close()
     final other => throw StateError('expected text content, got $other'),
   };
   print('rewrote:  ${rewritten.trim().split('\n')}');
-  _check(rewritten == 'violets are blue\nmonty runs python\n', 'w');
+  if (rewritten != 'violets are blue\nmonty runs python\n') {
+    throw StateError('unexpected result: w');
+  }
 
   // 'a' keeps the existing content.
   await session.feedRun(
@@ -95,7 +99,9 @@ f.close()
     final other => throw StateError('expected text content, got $other'),
   };
   print('appended: ${appended.trim().split('\n').lastOrNull}');
-  _check(appended.endsWith('and so do you\n'), 'a');
+  if (!appended.endsWith('and so do you\n')) {
+    throw StateError('unexpected result: a');
+  }
 }
 
 // ── with open(...) as f: closes the file ─────────────────────────────────────
@@ -132,7 +138,9 @@ with open("/data/log.txt", "w") as f:
     final other => throw StateError('expected text content, got $other'),
   };
   print('file:     ${logText.trim()}');
-  _check(!inside && closed, 'closed after the block');
+  if (inside || !closed) {
+    throw StateError('unexpected result: closed after the block');
+  }
 }
 
 // ── Binary mode (rb / wb) ────────────────────────────────────────────────────
@@ -155,13 +163,16 @@ data
     os: os.call,
   );
   print('round trip: $data');
-  print('stored:     ${(blob.content as BytesFileContent).value}');
+  final stored = switch (blob.content) {
+    BytesFileContent(:final value) => value,
+    TextFileContent() => throw StateError('expected byte content, got text'),
+  };
+  print('stored:     $stored');
   // round trip: MontyBytes(6 bytes)
   // stored:     [0, 1, 255, 80, 78, 71]
-  _check(
-    data == MontyBytes(const [0, 1, 255, 80, 78, 71]),
-    'binary round trip',
-  );
+  if (data != MontyBytes(const [0, 1, 255, 80, 78, 71])) {
+    throw StateError('unexpected result: binary round trip');
+  }
 }
 
 // ── Typed OS exceptions ──────────────────────────────────────────────────────
@@ -195,7 +206,9 @@ out
   } on MontyRuntimeError catch (e) {
     final type = e.exception.excType;
     print('uncaught: $type');
-    _check(type == 'FileNotFoundError', 'uncaught');
+    if (type != 'FileNotFoundError') {
+      throw StateError('unexpected result: uncaught');
+    }
   }
 }
 
@@ -217,12 +230,10 @@ Future<void> _fileHandleValue(MontySession session) async {
   switch (handle) {
     case MontyFileHandle(:final path, :final mode, :final position):
       print('handle:   path=$path mode=$mode position=$position');
-      _check(path == '/data/poem.txt', 'handle path');
+      if (path != '/data/poem.txt') {
+        throw StateError('unexpected result: handle path');
+      }
     default:
       throw StateError('expected a MontyFileHandle, got $handle');
   }
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

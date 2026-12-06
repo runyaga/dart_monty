@@ -44,11 +44,12 @@ print("oops", file=sys.stderr)
       for (final (stream, text) in fragments) {
         print('  $stream: ${text.trimRight().replaceAll('\n', r'\n')}');
       }
-      _check(
-        fragments.map((f) => f.$2).join().contains('line 2'),
-        'stdout fragments',
-      );
-      _check(fragments.any((f) => f.$1 == 'stderr'), 'stderr fragment');
+      if (!fragments.map((f) => f.$2).join().contains('line 2')) {
+        throw StateError('unexpected result: stdout fragments');
+      }
+      if (!fragments.any((f) => f.$1 == 'stderr')) {
+        throw StateError('unexpected result: stderr fragment');
+      }
 
       // ── CollectString ─────────────────────────────────────────────────────
       print('\n── CollectString ──');
@@ -60,7 +61,9 @@ print("oops", file=sys.stderr)
       // Prints CollectString(output='hello\nworld\n'), with escaped newlines.
       // snapshotOutput() holds the captured text itself, with real newlines.
       print(collector);
-      _check(collector.snapshotOutput() == 'hello\nworld\n', 'CollectString');
+      if (collector.snapshotOutput() != 'hello\nworld\n') {
+        throw StateError('unexpected result: CollectString');
+      }
 
       // ── CollectStreams ────────────────────────────────────────────────────
       print('\n── CollectStreams ──');
@@ -76,7 +79,9 @@ print("err", file=sys.stderr)
       for (final (stream, text) in streams.snapshotOutput()) {
         print('  $stream: ${text.trimRight()}');
       }
-      _check(streams.snapshotOutput().length >= 2, 'CollectStreams');
+      if (streams.snapshotOutput().length < 2) {
+        throw StateError('unexpected result: CollectStreams');
+      }
 
       // ── Collector overflow is reported as MemoryError ─────────────────────
       print('\n── maxBytes ──');
@@ -98,12 +103,10 @@ for i in range(100):
       } on MontyRuntimeError catch (e) {
         print('raised: $e');
         print('kept ${capped.output.length} characters');
-        _check(e.exception.excType == 'MemoryError', 'cap');
+        if (e.exception.excType != 'MemoryError') {
+          throw StateError('unexpected result: cap');
+        }
       }
     }),
   );
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

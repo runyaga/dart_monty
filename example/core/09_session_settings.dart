@@ -74,7 +74,9 @@ down(0)
         final total = await session.feedRun('sum(range(1000))');
         print('\nafter the limits: $total');
         // Prints: after the limits: MontyInt(499500)
-        _check(total == const MontyInt(499500), 'session survives');
+        if (total != const MontyInt(499500)) {
+          throw StateError('unexpected result: session survives');
+        }
       },
       limits: const ResourceLimits(
         maxFeedDuration: Duration(milliseconds: 200),
@@ -109,7 +111,9 @@ for i in range(3):
       );
       final ok = await session.feedRun('1 + 2');
       print('after maxSuspensions (no suspensions): $ok');
-      _check(ok == const MontyInt(3), 'survives maxSuspensions');
+      if (ok != const MontyInt(3)) {
+        throw StateError('unexpected result: survives maxSuspensions');
+      }
     }, limits: const ResourceLimits(maxSuspensions: 5));
 
     // ── OsPolicy ─────────────────────────────────────────────────────────────
@@ -148,8 +152,12 @@ time.sleep(30)
         'expected a 3-tuple starting with a string: $first',
       ),
     };
-    _check(fixedNow == '2030-01-02 03:04:05', 'fixed now');
-    _check(first == second, 'two runs under one policy agree');
+    if (fixedNow != '2030-01-02 03:04:05') {
+      throw StateError('unexpected result: fixed now');
+    }
+    if (first != second) {
+      throw StateError('unexpected result: two runs under one policy agree');
+    }
   });
 }
 
@@ -163,13 +171,11 @@ Future<void> _expectLimit(
     await session.feedRun(code, externalLookup: externalLookup);
   } on MontyRuntimeError catch (e) {
     print('raised: $e');
-    _check(e.exception.excType == excType, 'expected $excType, got $e');
+    if (e.exception.excType != excType) {
+      throw StateError('unexpected result: expected $excType, got $e');
+    }
 
     return;
   }
   throw StateError('no $excType from: $code');
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

@@ -50,7 +50,9 @@ Future<void> _scalars(MontySession session) async {
 
   final none = await session.feedRun('None');
   print('None: dartValue=${none.dartValue}');
-  _check(none is MontyNone, 'None');
+  if (none is! MontyNone) {
+    throw StateError('unexpected result: None');
+  }
 
   final yes = switch (await session.feedRun('True')) {
     MontyBool(:final value) => value,
@@ -63,7 +65,9 @@ Future<void> _scalars(MontySession session) async {
     final other => throw StateError('expected an int, got $other'),
   };
   print('2**32: $intValue');
-  _check(intValue == 4294967296, '2**32');
+  if (intValue != 4294967296) {
+    throw StateError('unexpected result: 2**32');
+  }
 
   // Integers with magnitude beyond 2^53 arrive as MontyBigInt.
   final big = switch (await session.feedRun('2 ** 100')) {
@@ -71,7 +75,9 @@ Future<void> _scalars(MontySession session) async {
     final other => throw StateError('expected a big int, got $other'),
   };
   print('2**100: $big');
-  _check(big == BigInt.two.pow(100), '2**100');
+  if (big != BigInt.two.pow(100)) {
+    throw StateError('unexpected result: 2**100');
+  }
 
   // NaN and the infinities survive the trip.
   for (final expr in ['3.14', 'float("nan")', 'float("inf")', '-1e400']) {
@@ -87,7 +93,9 @@ Future<void> _scalars(MontySession session) async {
     final other => throw StateError('expected a string, got $other'),
   };
   print('str: $str');
-  _check(str == 'héllo 世界', 'unicode');
+  if (str != 'héllo 世界') {
+    throw StateError('unexpected result: unicode');
+  }
 
   final bytes = switch (await session.feedRun('b"hello"')) {
     MontyBytes(:final value) => value,
@@ -96,8 +104,12 @@ Future<void> _scalars(MontySession session) async {
   // The payload is a Uint8List, printed here as [104, 101, 108, 108, 111].
   print('bytes: $bytes (len=${bytes.length})');
 
-  _check(await session.feedRun('...') is MontyEllipsis, 'Ellipsis');
-  _check(await session.feedRun('NotImplemented') is MontyNotImplemented, 'NI');
+  if (await session.feedRun('...') is! MontyEllipsis) {
+    throw StateError('unexpected result: Ellipsis');
+  }
+  if (await session.feedRun('NotImplemented') is! MontyNotImplemented) {
+    throw StateError('unexpected result: NI');
+  }
 }
 
 Future<void> _collections(MontySession session) async {
@@ -124,14 +136,18 @@ Future<void> _collections(MontySession session) async {
   for (final (key, value) in dictPairs) {
     print('dict: $key -> ${value.dartValue}');
   }
-  _check(dictPairs.length == 2, 'dict pairs');
+  if (dictPairs.length != 2) {
+    throw StateError('unexpected result: dict pairs');
+  }
 
   final set = switch (await session.feedRun('{1, 2, 3, 2, 1}')) {
     MontySet(:final items) => items,
     final other => throw StateError('expected a set, got $other'),
   };
   print('set: ${set.length} unique');
-  _check(set.length == 3, 'set');
+  if (set.length != 3) {
+    throw StateError('unexpected result: set');
+  }
 
   final frozenSet = switch (await session.feedRun('frozenset({4, 5, 6})')) {
     MontyFrozenSet(:final items) => items,
@@ -155,7 +171,9 @@ Future<void> _datetimes(MontySession session) async {
     final other => throw StateError('expected MontyDate, got $other'),
   };
   print('date: ${date.year}-${date.month}-${date.day}');
-  _check(date == const MontyDate(year: 2024, month: 6, day: 15), 'date');
+  if (date != const MontyDate(year: 2024, month: 6, day: 15)) {
+    throw StateError('unexpected result: date');
+  }
 
   final dateTime = switch (await session.feedRun(
     'datetime.datetime(2024, 6, 15, 12, 30)',
@@ -173,7 +191,9 @@ Future<void> _datetimes(MontySession session) async {
     final other => throw StateError('expected MontyDateTime, got $other'),
   };
   print('aware datetime: offsetSeconds=${utc.offsetSeconds}');
-  _check(utc.offsetSeconds == 0, 'utc offset');
+  if (utc.offsetSeconds != 0) {
+    throw StateError('unexpected result: utc offset');
+  }
 
   final time = switch (await session.feedRun('datetime.time(13, 45, 7)')) {
     final MontyTime v => v,
@@ -188,7 +208,9 @@ Future<void> _datetimes(MontySession session) async {
     final other => throw StateError('expected MontyTimeDelta, got $other'),
   };
   print('timedelta: days=${timeDelta.days} seconds=${timeDelta.seconds}');
-  _check(timeDelta.days == 2 && timeDelta.seconds == 3 * 3600, 'timedelta');
+  if (!(timeDelta.days == 2 && timeDelta.seconds == 3 * 3600)) {
+    throw StateError('unexpected result: timedelta');
+  }
 
   final timeZone = switch (await session.feedRun('datetime.timezone.utc')) {
     final MontyTimeZone v => v,
@@ -208,7 +230,9 @@ pathlib.Path("/usr/bin")
 ''',
   );
   print('path: $path');
-  _check(path == MontyPath('/usr/bin'), 'path');
+  if (path != MontyPath('/usr/bin')) {
+    throw StateError('unexpected result: path');
+  }
 
   final namedTuple = switch (await session.feedRun('''
 from collections import namedtuple
@@ -222,7 +246,9 @@ Point(3, 4)
     'namedtuple ${namedTuple.typeName}: ${namedTuple.fieldNames} = '
     '${namedTuple.items}',
   );
-  _check(namedTuple.fieldNames.length == 2, 'namedtuple');
+  if (namedTuple.fieldNames.length != 2) {
+    throw StateError('unexpected result: namedtuple');
+  }
 
   // An exception object as a value (not raised).
   final exception = switch (await session.feedRun('ValueError("bad input")')) {
@@ -230,7 +256,9 @@ Point(3, 4)
     final other => throw StateError('expected MontyExceptionValue, got $other'),
   };
   print('exception value: ${exception.excType}: ${exception.message}');
-  _check(exception.excType == 'ValueError', 'exception value');
+  if (exception.excType != 'ValueError') {
+    throw StateError('unexpected result: exception value');
+  }
 
   // Builtin functions and types arrive as proxies.
   final functionProxy = switch (await session.feedRun('len')) {
@@ -245,10 +273,9 @@ Point(3, 4)
     'len: ${functionProxy.kind.name} ${functionProxy.name}; '
     'int: ${typeProxy.kind.name} ${typeProxy.name}',
   );
-  _check(
-    functionProxy.kind == .function && typeProxy.kind == .type,
-    'proxies',
-  );
+  if (!(functionProxy.kind == .function && typeProxy.kind == .type)) {
+    throw StateError('unexpected result: proxies');
+  }
 }
 
 Future<void> _fromDart(MontySession session) async {
@@ -276,10 +303,8 @@ Future<void> _fromDart(MontySession session) async {
       '$key: ${montyValue.runtimeType}, '
       'round trip equal: ${back == montyValue}',
     );
-    _check(back == montyValue, 'round trip of $key');
+    if (back != montyValue) {
+      throw StateError('unexpected result: round trip of $key');
+    }
   }
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

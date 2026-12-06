@@ -28,21 +28,24 @@ Future<void> main() async {
       // Native targets default to process workers and the PID varies per run.
       // workerPid is non-null for process isolation and null otherwise.
       print('isolation: ${monty.isolation.name}, PID: ${session.workerPid}');
-      _check(
-        monty.isolation == Isolation.process
-            ? session.workerPid != null
-            : session.workerPid == null,
-        'transport PID',
-      );
+      if (!(monty.isolation == Isolation.process
+          ? session.workerPid != null
+          : session.workerPid == null)) {
+        throw StateError('unexpected result: transport PID');
+      }
       // ── Arithmetic ────────────────────────────────────────────────────────
       final power = await session.feedRun('2 ** 10');
       print('2**10 = $power');
-      _check(power == const MontyInt(1024), '2 ** 10');
+      if (power != const MontyInt(1024)) {
+        throw StateError('unexpected result: 2 ** 10');
+      }
 
       // ── Statements return None ────────────────────────────────────────────
       final none = await session.feedRun('x = 1');
       print('assignment => $none');
-      _check(none is MontyNone, 'assignment');
+      if (none is! MontyNone) {
+        throw StateError('unexpected result: assignment');
+      }
 
       // ── String result ─────────────────────────────────────────────────────
       final text = switch (await session.feedRun('"py" + "thon"')) {
@@ -50,7 +53,9 @@ Future<void> main() async {
         final other => throw StateError('unexpected: $other'),
       };
       print('string: $text');
-      _check(text == 'python', 'concat');
+      if (text != 'python') {
+        throw StateError('unexpected result: concat');
+      }
 
       // ── Inputs bind persistent Python globals: x = 7 replaces x = 1 ───────
       final squared = await session.feedRun(
@@ -58,7 +63,9 @@ Future<void> main() async {
         inputs: const {'x': MontyInt(7)},
       );
       print('7*7 = $squared');
-      _check(squared == const MontyInt(49), 'x * x');
+      if (squared != const MontyInt(49)) {
+        throw StateError('unexpected result: x * x');
+      }
 
       // fromDart converts this Dart map and nested list into a Python dict
       // and list.
@@ -72,7 +79,9 @@ Future<void> main() async {
         },
       );
       print('max = ${maxValue.toDart()}');
-      _check(maxValue == const MontyInt(9), 'inputs from Dart');
+      if (maxValue != const MontyInt(9)) {
+        throw StateError('unexpected result: inputs from Dart');
+      }
 
       // ── A Python error throws ─────────────────────────────────────────────
       try {
@@ -81,13 +90,14 @@ Future<void> main() async {
       } on MontyRuntimeError catch (e) {
         // Prints: error: ZeroDivisionError: division by zero
         print('error: ${e.exception.excType}: ${e.exception.message}');
-        _check(e.exception.excType == 'ZeroDivisionError', 'excType');
+        if (e.exception.excType != 'ZeroDivisionError') {
+          throw StateError('unexpected result: excType');
+        }
       }
       // This failed feed leaves the input binding x = 7 available afterwards.
-      _check(
-        await session.feedRun('x') == const MontyInt(7),
-        'session survives an error',
-      );
+      if (await session.feedRun('x') != const MontyInt(7)) {
+        throw StateError('unexpected result: session survives an error');
+      }
 
       // ── Pattern matching on MontyValue ────────────────────────────────────
       for (final code in [
@@ -144,8 +154,4 @@ void _printValue(String code, MontyValue montyValue) {
     MontyTimeZone() => montyValue.toString(),
   };
   print('$code => $label');
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

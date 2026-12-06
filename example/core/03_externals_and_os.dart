@@ -86,8 +86,12 @@ greeting = greet(name="World")
   final greeting = await session.feedRun('greeting');
   print('add(3,4) = $result');
   print('greet = $greeting');
-  _check(result == const MontyInt(7), 'add');
-  _check(greeting == const MontyString('Hello, World!'), 'greet');
+  if (result != const MontyInt(7)) {
+    throw StateError('unexpected result: add');
+  }
+  if (greeting != const MontyString('Hello, World!')) {
+    throw StateError('unexpected result: greet');
+  }
 
   // MontyValue.fromDart converts the Dart map and list to a Python dict
   // and list.
@@ -108,7 +112,9 @@ greeting = greet(name="World")
   );
   final scores = await session.feedRun('max(data["scores"])');
   print('best score: $scores');
-  _check(scores == const MontyInt(98), 'scores');
+  if (scores != const MontyInt(98)) {
+    throw StateError('unexpected result: scores');
+  }
 
   // A host function raises a Python exception by throwing ExternalException.
   final caught = await session.feedRun(
@@ -129,7 +135,9 @@ out
     },
   );
   print('lookup: $caught');
-  _check(caught == const MontyString('caught KeyError'), 'KeyError');
+  if (caught != const MontyString('caught KeyError')) {
+    throw StateError('unexpected result: KeyError');
+  }
 }
 
 // ── OS calls: a virtual filesystem ───────────────────────────────────────────
@@ -197,14 +205,18 @@ pathlib.Path("/data/hello.txt").read_text()
     os: os,
   );
   print('file content: $content');
-  _check(content == const MontyString('Hello from VFS!'), 'read_text');
+  if (content != const MontyString('Hello from VFS!')) {
+    throw StateError('unexpected result: read_text');
+  }
 
   await session.feedRun(
     'pathlib.Path("/data/new.txt").write_text("written from Python")',
     os: os,
   );
   print('wrote to VFS: ${vfs['/data/new.txt']}');
-  _check(vfs['/data/new.txt'] == 'written from Python', 'write_text');
+  if (vfs['/data/new.txt'] != 'written from Python') {
+    throw StateError('unexpected result: write_text');
+  }
 
   final appEnv = await session.feedRun(
     '''
@@ -214,7 +226,9 @@ os.getenv("APP_ENV")
     os: os,
   );
   print('APP_ENV = $appEnv');
-  _check(appEnv == const MontyString('production'), 'getenv');
+  if (appEnv != const MontyString('production')) {
+    throw StateError('unexpected result: getenv');
+  }
 
   // This missing key returns the explicit "unset" default.
   // Without a default, a missing key returns None.
@@ -226,7 +240,9 @@ os.getenv("MISSING", "unset")
     os: os,
   );
   print('MISSING default = $missing');
-  _check(missing == const MontyString('unset'), 'getenv default');
+  if (missing != const MontyString('unset')) {
+    throw StateError('unexpected result: getenv default');
+  }
 
   // Joining paths needs no OS call. The result comes back to Dart as MontyPath.
   final path = switch (await session.feedRun(
@@ -236,7 +252,9 @@ os.getenv("MISSING", "unset")
     final other => throw StateError('expected a MontyPath, got $other'),
   };
   print('path object: $path');
-  _check(path == '/data/hello.txt', 'MontyPath');
+  if (path != '/data/hello.txt') {
+    throw StateError('unexpected result: MontyPath');
+  }
 }
 
 // ── OS call errors ───────────────────────────────────────────────────────────
@@ -273,10 +291,9 @@ result
     os: os,
   );
   print(result.dartValue);
-  _check(
-    result == const MontyString('caught: Permission denied: /secret'),
-    'r',
-  );
+  if (result != const MontyString('caught: Permission denied: /secret')) {
+    throw StateError('unexpected result: r');
+  }
 
   // pathlib persists from the preceding feed, but its os handler does not.
   // With no handler here, the read is declined.
@@ -288,7 +305,9 @@ result
   } on MontyRuntimeError catch (e) {
     // Prints: no handler: PermissionError: Permission denied: '/etc/passwd'
     print('no handler: $e');
-    _check(e.exception.excType == 'PermissionError', 'declined');
+    if (e.exception.excType != 'PermissionError') {
+      throw StateError('unexpected result: declined');
+    }
   }
 
   // The caught runtime error above leaves the session usable.
@@ -319,10 +338,8 @@ os.getenv("APP_ENV")
     // OsCallNotHandledException to Monty value — wrap class instances in
     // ClassInstance(...)
     print('async decline: $e');
-    _check(e.exception.excType == 'TypeError', 'async decline');
+    if (e.exception.excType != 'TypeError') {
+      throw StateError('unexpected result: async decline');
+    }
   }
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

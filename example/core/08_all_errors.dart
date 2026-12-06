@@ -54,10 +54,9 @@ def f(:
   } on MontySyntaxError catch (error) {
     print(_describe(error));
     print(error.display(.typeMsg));
-    _check(
-      await session.feedRun('1 + 1') == const MontyInt(2),
-      'survives syntax',
-    );
+    if (await session.feedRun('1 + 1') != const MontyInt(2)) {
+      throw StateError('unexpected result: survives syntax');
+    }
   }
 }
 
@@ -86,17 +85,21 @@ def load(rows):
         'in ${frame.functionName}${source == null ? '' : ': $source'}',
       );
     }
-    _check(runtime.exception.excType == 'ValueError', 'excType');
-    _check(runtime.traceback.length >= 3, 'traceback depth');
+    if (runtime.exception.excType != 'ValueError') {
+      throw StateError('unexpected result: excType');
+    }
+    if (runtime.traceback.length < 3) {
+      throw StateError('unexpected result: traceback depth');
+    }
     print('msg: ${runtime.display(.msg)}');
     print('--- display() ---\n${runtime.display()}');
   }
 
   // The session survives: earlier definitions are still there.
-  _check(
-    await session.feedRun('load(["4", "5"])') == MontyValue.fromDart([4, 5]),
-    'session survives',
-  );
+  if (!(await session.feedRun('load(["4", "5"])') ==
+      MontyValue.fromDart([4, 5]))) {
+    throw StateError('unexpected result: session survives');
+  }
 }
 
 // ── MontyTypingError ─────────────────────────────────────────────────────────
@@ -107,17 +110,16 @@ Future<void> _typingError(MontySession session) async {
     throw StateError('expected MontyTypingError');
   } on MontyTypingError catch (typing) {
     print(_describe(typing));
-    _check(typing.display() == typing.toString(), 'typing display');
-    _check(
-      await session.feedRun(
-            '''
+    if (typing.display() != typing.toString()) {
+      throw StateError('unexpected result: typing display');
+    }
+    if (!(await session.feedRun('''
 x: int = 1
 x
-''',
-          ) ==
-          const MontyInt(1),
-      'survives typing',
-    );
+''') ==
+        const MontyInt(1))) {
+      throw StateError('unexpected result: survives typing');
+    }
   }
 }
 
@@ -139,7 +141,9 @@ while True:
       } on MontyCrashedError catch (crashed) {
         print(_describe(crashed));
         print('timedOut=${crashed.timedOut} exitStatus=${crashed.exitStatus}');
-        _check(crashed.timedOut, 'timedOut');
+        if (!crashed.timedOut) {
+          throw StateError('unexpected result: timedOut');
+        }
       }
     }),
     requestTimeout: const Duration(milliseconds: 500),
@@ -153,7 +157,3 @@ String _describe(MontyError error) => switch (error) {
   MontyTypingError() => 'the type check failed:\n$error',
   MontyCrashedError() => 'restart the work: $error',
 };
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
-}

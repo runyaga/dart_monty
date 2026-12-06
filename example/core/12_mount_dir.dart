@@ -75,8 +75,12 @@ import os
           };
           print('mount read: $text');
           print('os answer:  $env');
-          _check(text == const MontyString('from the host disk'), 'mount read');
-          _check(env == const MontyString('test'), 'os.getenv via os:');
+          if (text != const MontyString('from the host disk')) {
+            throw StateError('unexpected result: mount read');
+          }
+          if (env != const MontyString('test')) {
+            throw StateError('unexpected result: os.getenv via os:');
+          }
 
           // Overlay writes vanish when their feed ends...
           // open() returns a sandbox file handle and the feed returns the
@@ -91,12 +95,18 @@ import os
             mount: [mount],
           );
           print('next feed:  $after');
-          _check(after == text, 'overlay writes end with their feed');
+          if (after != text) {
+            throw StateError(
+              'unexpected result: overlay writes end with their feed',
+            );
+          }
 
           // ...so the host file keeps its original content.
           final hostText = await note.readAsString();
           print('host file:  ${hostText.trim()}');
-          _check(hostText == 'from the host disk', 'host file untouched');
+          if (hostText != 'from the host disk') {
+            throw StateError('unexpected result: host file untouched');
+          }
         }),
       );
     } finally {
@@ -105,8 +115,4 @@ import os
   } finally {
     await hostDir.delete(recursive: true);
   }
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

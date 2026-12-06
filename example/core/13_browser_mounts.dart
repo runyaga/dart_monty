@@ -58,7 +58,9 @@ Future<void> main() async {
       print('source: ${identical(readOnly.source, source)}');
       print('virtual path: ${readOnly.virtualPath}');
       print('mode: ${readOnly.mode}');
-      _check(identical(readOnly.source, source), 'the mount holds its source');
+      if (!identical(readOnly.source, source)) {
+        throw StateError('unexpected result: the mount holds its source');
+      }
 
       await Monty.withPool(
         (monty) => monty.withSession((session) async {
@@ -75,7 +77,9 @@ Path('/readonly/notes/readme.txt').read_text()
             mount: [readOnly],
           );
           print('read-only read: $text');
-          _check(text == const MontyString('read me'), 'the read-only read');
+          if (text != const MontyString('read me')) {
+            throw StateError('unexpected result: the read-only read');
+          }
 
           // Path stays in this session's globals, so the repeated imports are
           // redundant. Each feed still receives its mount list explicitly.
@@ -95,10 +99,11 @@ Path('/overlay/scratch.txt').exists()
             mount: [overlay],
           );
           print('overlay write: $gone');
-          _check(
-            gone == const MontyBool(false),
-            'the overlay ends with its feed',
-          );
+          if (gone != const MontyBool(false)) {
+            throw StateError(
+              'unexpected result: the overlay ends with its feed',
+            );
+          }
 
           // A read-write write reaches the source. For an in-memory source,
           // persistence means retention in that source, not a save to disk.
@@ -117,10 +122,9 @@ Path('/data/notes/answer.txt').read_text()
             mount: [readWrite],
           );
           print('read-write write: $kept');
-          _check(
-            kept == const MontyString('kept'),
-            'the read-write write stays',
-          );
+          if (kept != const MontyString('kept')) {
+            throw StateError('unexpected result: the read-write write stays');
+          }
 
           // The source holds the write of the read-write mount.
           final tree = source.tree();
@@ -131,7 +135,9 @@ Path('/data/notes/answer.txt').read_text()
           }
           final answer = utf8.decode(answerBytes);
           print('answer.txt: $answer');
-          _check(answer == 'kept', 'the source holds the write');
+          if (answer != 'kept') {
+            throw StateError('unexpected result: the source holds the write');
+          }
         }),
       );
     } finally {
@@ -142,8 +148,4 @@ Path('/data/notes/answer.txt').read_text()
   } finally {
     source.close();
   }
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }

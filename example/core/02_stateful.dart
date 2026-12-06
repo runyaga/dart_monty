@@ -30,12 +30,16 @@ Future<void> main() async {
       await session.feedRun('y = 20');
       final sum = await session.feedRun('x + y');
       print('x + y = $sum');
-      _check(sum == const MontyInt(30), 'x + y');
+      if (sum != const MontyInt(30)) {
+        throw StateError('unexpected result: x + y');
+      }
 
       await session.feedRun('def square(n): return n * n');
       final squared = await session.feedRun('square(7)');
       print('square(7) = $squared');
-      _check(squared == const MontyInt(49), 'square(7)');
+      if (squared != const MontyInt(49)) {
+        throw StateError('unexpected result: square(7)');
+      }
 
       // ── Inputs bind persistent Python globals, replacing existing names ───
       // sum is a Python builtin.
@@ -49,7 +53,9 @@ Future<void> main() async {
       );
       final total = await session.feedRun('total');
       print('sum = $total');
-      _check(total == const MontyInt(15), 'total');
+      if (total != const MontyInt(15)) {
+        throw StateError('unexpected result: total');
+      }
 
       // ── dump / loadSession ────────────────────────────────────────────────
       await session.feedRun('counter = 2');
@@ -62,7 +68,9 @@ Future<void> main() async {
       await session.feedRun('counter += 100'); // changes this session only
       final mutated = await session.feedRun('counter');
       print('mutated: $mutated');
-      _check(mutated == const MontyInt(102), 'mutated');
+      if (mutated != const MontyInt(102)) {
+        throw StateError('unexpected result: mutated');
+      }
 
       // Restore into a fresh session: it starts where the dump was taken.
       // This checkout needs the second worker because session is still open.
@@ -70,11 +78,12 @@ Future<void> main() async {
         await restored.loadSession(saved);
         final counter = await restored.feedRun('counter');
         print('restored: $counter');
-        _check(counter == const MontyInt(2), 'restored counter');
-        _check(
-          await restored.feedRun('square(3)') == const MontyInt(9),
-          'restored function',
-        );
+        if (counter != const MontyInt(2)) {
+          throw StateError('unexpected result: restored counter');
+        }
+        if (await restored.feedRun('square(3)') != const MontyInt(9)) {
+          throw StateError('unexpected result: restored function');
+        }
       });
     } finally {
       await session.close();
@@ -97,12 +106,10 @@ seen
     // Python False becomes MontyBool(false), so this prints
     // a new session sees x: MontyBool(false)
     print('a new session sees x: $seesX');
-    _check(seesX == const MontyBool(false), 'isolation');
+    if (seesX != const MontyBool(false)) {
+      throw StateError('unexpected result: isolation');
+    }
   } finally {
     await monty.close();
   }
-}
-
-void _check(bool ok, String what) {
-  if (!ok) throw StateError('unexpected result: $what');
 }
