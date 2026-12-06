@@ -261,7 +261,7 @@ f"{len(ledger)} entries, total=\${balance()}"`,
         stepOut.textContent = `Restored ${activeCp.label} (${res.bytes} bytes) into a fresh session.`;
       } else {
         stepOut.className = 'dm-pre err';
-        stepOut.textContent = res.error;
+        stepOut.textContent = formatResult(res);
       }
       return res;
     }
@@ -284,6 +284,11 @@ f"{len(ledger)} entries, total=\${balance()}"`,
       destroyBtn.disabled = true;
       try {
         const res = JSON.parse(await window.SnapshotsDemo.destroyWorker());
+        if (!res.ok) {
+          stepOut.className = 'dm-pre err';
+          stepOut.textContent = formatResult(res);
+          return res;
+        }
         stepOut.className = 'dm-pre warn';
         stepOut.textContent = res.message + ' Try querying `balance()`. It raises NameError until you upload or rewind a snapshot.';
         statusEl.textContent = 'Worker wiped (empty)';
@@ -307,7 +312,7 @@ f"{len(ledger)} entries, total=\${balance()}"`,
         stepOut.textContent = `Uploaded & restored ${label} (${res.bytes} bytes) into a fresh worker.`;
       } else {
         stepOut.className = 'dm-pre err';
-        stepOut.textContent = res.error;
+        stepOut.textContent = formatResult(res);
       }
       return res;
     }
@@ -333,7 +338,7 @@ f"{len(ledger)} entries, total=\${balance()}"`,
         })));
         if (!res.ok) {
           branchAOut.className = 'dm-pre err';
-          branchAOut.textContent = res.error;
+          branchAOut.textContent = formatResult(res);
           return res;
         }
         branchAOut.className = 'dm-pre ' + (res.branchA.ok ? 'ok' : 'err');

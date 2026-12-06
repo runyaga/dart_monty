@@ -122,14 +122,15 @@ print(f"Ran {len(tasks)} tasks in {total}ms total")
       runBtn.disabled = true;
       try {
         const res = JSON.parse(await window.HomeDemo.run(codeEl.value));
-        latencyEl.textContent = `${res.durationMs.toFixed(1)} ms`;
         if (res.ok) {
+          latencyEl.textContent = `${res.durationMs.toFixed(1)} ms`;
           outEl.className = 'dm-pre ok';
           const lines = [];
           if (res.prints) lines.push(res.prints.trimEnd());
           lines.push('=> ' + JSON.stringify(res.value, null, 2));
           outEl.textContent = lines.join('\n');
         } else {
+          latencyEl.textContent = '';
           outEl.className = 'dm-pre err';
           outEl.textContent = res.error;
         }
@@ -145,7 +146,7 @@ print(f"Ran {len(tasks)} tasks in {total}ms total")
       try {
         const res = JSON.parse(await window.HomeDemo.benchmark());
         if (!res.ok) {
-          benchNote.textContent = 'Error: ' + res.error;
+          benchNote.textContent = res.error;
           return res;
         }
         benchTotal.textContent = `Total: ${res.totalMs.toFixed(1)} ms`;

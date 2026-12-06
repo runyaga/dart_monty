@@ -269,7 +269,7 @@ TAX_PCT: int</pre>
     }
 
     function renderAgentState(res) {
-      if (res.state === 'suspended') {
+      if (res.ok && res.state === 'suspended') {
         const requestId = `${myAgentTab}-req-${++nextSuspensionSeq}`;
         currentSuspensionId = requestId;
         callState.textContent = `Suspended: ${res.functionName}()`;
@@ -296,7 +296,7 @@ TAX_PCT: int</pre>
       currentSuspensionId = null;
       if (agentChannel) agentChannel.postMessage({ type: 'tool-cleared', sender: myAgentTab, requestId: clearedId });
       callControls.style.display = 'none';
-      if (res.state === 'complete') {
+      if (res.ok && res.state === 'complete') {
         callState.textContent = 'Complete';
         callState.className = 'dm-pill ok';
         callSummary.textContent = 'Agent run completed.';
@@ -304,12 +304,13 @@ TAX_PCT: int</pre>
         agentOut.textContent = (res.prints ? res.prints.trimEnd() + '\n' : '') + '=> ' + JSON.stringify(res.value, null, 2);
         logAgent('COMPLETE', JSON.stringify(res.value));
       } else {
+        const error = res.error || 'Failed';
         callState.textContent = 'Error';
         callState.className = 'dm-pill err';
-        callSummary.textContent = res.error || 'Failed';
+        callSummary.textContent = error;
         agentOut.className = 'dm-pre err';
-        agentOut.textContent = (res.prints ? res.prints.trimEnd() + '\n' : '') + (res.error || 'Error');
-        logAgent('ERROR', res.error || 'Error');
+        agentOut.textContent = (res.prints ? res.prints.trimEnd() + '\n' : '') + error;
+        logAgent('ERROR', error);
       }
     }
 
@@ -368,7 +369,7 @@ TAX_PCT: int</pre>
       let binary = '';
       for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i]);
       const res = JSON.parse(await window.AgentDemo.uploadSuspended(btoa(binary)));
-      logAgent('RESTORE', `Loaded ${file.name} (${buf.length} bytes)`);
+      if (res.ok) logAgent('RESTORE', `Loaded ${file.name} (${buf.length} bytes)`);
       renderAgentState(res);
       agentUpload.value = '';
     });
@@ -378,10 +379,16 @@ TAX_PCT: int</pre>
     rejectBtn.addEventListener('click', rejectCall);
     dumpBtn.addEventListener('click', dumpSuspended);
     agentWipeBtn.addEventListener('click', async () => {
+      const res = JSON.parse(await window.AgentDemo.wipe());
+      if (!res.ok) {
+        agentOut.className = 'dm-pre err';
+        agentOut.textContent = res.error;
+        logAgent('ERROR', res.error);
+        return;
+      }
       const clearedId = currentSuspensionId;
       currentSuspensionId = null;
       if (agentChannel) agentChannel.postMessage({ type: 'tool-cleared', sender: myAgentTab, requestId: clearedId });
-      const res = JSON.parse(await window.AgentDemo.wipe());
       callControls.style.display = 'none';
       callState.textContent = 'Wiped';
       callState.className = 'dm-pill warn';
@@ -440,7 +447,9 @@ sub.deposit(100)
           allowInit: document.getElementById('pol-init').checked,
           typeCheck: document.getElementById('pol-typecheck').checked,
         })));
-        walletPill.textContent = `Wallet("${res.dartWallet.owner}", balance=${res.dartWallet.balance})`;
+        walletPill.textContent = res.dartWallet
+          ? `Wallet("${res.dartWallet.owner}", balance=${res.dartWallet.balance})`
+          : 'Wallet unavailable';
         interopOut.className = 'dm-pre ' + (res.ok ? 'ok' : 'err');
         interopOut.textContent = res.ok
           ? '=> ' + JSON.stringify(res.value, null, 2) + `\n(${res.durationMs.toFixed(1)} ms)`
