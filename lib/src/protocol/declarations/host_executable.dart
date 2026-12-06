@@ -4,6 +4,15 @@ part of 'host_default.dart';
 abstract interface class HostCall {
   /// The unique invocation identity within this checkout.
   String get invocationId;
+
+  /// The durable operation identity retained for recovery.
+  String get operationId;
+
+  /// The instance or class receiver, or null for free and static calls.
+  Object? get receiver;
+
+  /// Registers cooperative cleanup, called immediately after cancellation.
+  void onCancel(void Function(Object? reason) hook);
 }
 
 /// A declared callback requires registered checkout dispatch.
@@ -170,6 +179,19 @@ HostExecutable _checkExecutableHints(
 
 /// Checkout invocation context for declared callable and member dispatch.
 final class HostInvocation {
+  /// Retains declaration provenance on a checkout adapter.
+  static void attachAdapter(ExternalFunction adapter, ExternalFunction source) {
+    HostExecutable._entries[adapter] = HostExecutable.of(source);
+  }
+
+  static final _receiverCheckKey = Object();
+
+  /// Checks a declared wrapper before entering member dispatch.
+  static void checkReceiver(Object receiver) {
+    final check = Zone.current[_receiverCheckKey] as void Function(Object)?;
+    check?.call(receiver);
+  }
+
   /// Attaches receiver identity without changing the implementation shape.
   static void attachReceiver(ExternalFunction function, Object receiver) {
     final executable = HostExecutable.of(function);
@@ -198,28 +220,6 @@ final class HostInvocation {
   static final _callableCheckKey = Object();
   static final _callableValidateKey = Object();
 
-  /// Validates a callable through the current checkout.
-  static void _validateCallable(Object reference) {
-    final validate =
-        Zone.current[_callableValidateKey] as void Function(Object)?;
-    validate?.call(reference);
-  }
-
-  /// Checks callable identity through the current checkout.
-  static bool _acceptsCallable(
-    ExternalFunction function,
-    HostCallableShape shape,
-  ) {
-    final check =
-        Zone.current[_callableCheckKey]
-            as bool Function(ExternalFunction, HostCallableShape)?;
-    try {
-      return check?.call(function, shape) ?? false;
-    } on UndeclaredHostCallable {
-      return false;
-    }
-  }
-
   /// Runs wrapper dispatch with the checkout-owned binder.
   static V scope<V>(
     V Function() body,
@@ -231,10 +231,15 @@ final class HostInvocation {
     dispatch, {
     required bool Function(ExternalFunction, HostCallableShape) acceptsCallable,
     required void Function(Object)? validateCallable,
+    void Function(Object)? validateReceiver,
   }) => runZoned(
-    body,
+    () => ClassTypeDeclarationInternal.withEagerReads(
+      body,
+      owner: acceptsCallable,
+    ),
     zoneValues: {
       _dispatchKey: dispatch,
+      _receiverCheckKey: validateReceiver,
       _callableCheckKey: acceptsCallable,
       _callableValidateKey: validateCallable,
     },
@@ -255,5 +260,28 @@ final class HostInvocation {
             )?;
     if (callback == null) throw _UndeclaredHostCallable(function.name);
     return callback(function, args, kwargs);
+  }
+}
+
+/// Validates a callable through the current checkout.
+void _validateInvocationCallable(Object reference) {
+  final validate =
+      Zone.current[HostInvocation._callableValidateKey]
+          as void Function(Object)?;
+  validate?.call(reference);
+}
+
+/// Checks callable identity through the current checkout.
+bool _acceptsInvocationCallable(
+  ExternalFunction function,
+  HostCallableShape shape,
+) {
+  final check =
+      Zone.current[HostInvocation._callableCheckKey]
+          as bool Function(ExternalFunction, HostCallableShape)?;
+  try {
+    return check?.call(function, shape) ?? false;
+  } on UndeclaredHostCallable {
+    return false;
   }
 }

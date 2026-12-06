@@ -461,6 +461,9 @@ final class HostAttribute
 abstract interface class HostCall
   HostCall.invocationId: abstract getter -> String
   HostCall.new: constructor()
+  HostCall.onCancel: abstract method(void Function(Object?) hook) -> void
+  HostCall.operationId: abstract getter -> String
+  HostCall.receiver: abstract getter -> Object?
 final class HostCallableShape
   HostCallableShape.isAsync: final field bool
   HostCallableShape.new: constructor({required List<HostParameter<Object?>> parameters, required HostType<Object?> result, List<HostCallableShape> overloads = const [], bool isAsync = false})
@@ -530,6 +533,7 @@ final class HostParameters<A>
   HostParameters.varArgs: method<T>(String name, HostType<T> type) -> HostParameters<(A, List<T>)>
   HostParameters.varKeywords: method<T>(String name, HostType<T> type) -> HostParameters<(A, Map<String, T>)>
 final class HostSignature<A, R>
+  HostSignature.bindAsync: method(String name, Future<R> Function(HostCall, A) handler, {String? docstring}) -> ExternalFunction
   HostSignature.bindClassMethod: method<T extends Object>(String name, HostType<T> receiver, R Function(HostCall, ClassType<T>, A) handler, {String? docstring}) -> HostMember<T>
   HostSignature.bindConstructor: method(R Function(HostCall, A) handler, {String? docstring}) -> HostConstructor<R>
   HostSignature.bindMethod: method<T extends Object>(String name, HostType<T> receiver, R Function(HostCall, T, A) handler, {String? docstring}) -> HostMember<T>

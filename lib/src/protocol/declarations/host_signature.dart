@@ -33,8 +33,33 @@ final class HostSignature<A, R> {
       (_, _) => throw _UndeclaredHostCallable(name),
       docstring: docstring,
     );
+    HostExecutable._entries[function] = HostExecutable._(shape, (call, values) {
+      return _synchronousHostResult(name, handler(call, _product(values)));
+    });
+    return function;
+  }
+
+  /// Binds an implementation with fixed Python coroutine identity.
+  ExternalFunction bindAsync(
+    String name,
+    Future<R> Function(HostCall, A) handler, {
+    String? docstring,
+  }) {
+    if (!isValidIdentifier(name)) {
+      throw InvalidHostDeclaration._(name, 'Invalid Python callable name');
+    }
+    final function = ExternalFunction(
+      name,
+      (_, _) => throw _UndeclaredHostCallable(name),
+      docstring: docstring,
+    );
     HostExecutable._entries[function] = HostExecutable._(
-      shape,
+      HostCallableShape(
+        parameters: shape.parameters,
+        result: shape.result,
+        overloads: shape.overloads,
+        isAsync: true,
+      ),
       (call, values) => handler(call, _product(values)),
     );
     return function;
@@ -160,4 +185,16 @@ extension<A, R> on HostSignature<A, R> {
       ),
     );
   }
+}
+
+R _synchronousHostResult<R>(String name, R result) {
+  if (result is Future) {
+    result.ignore();
+    throw HostCallbackContractError._(
+      name,
+      null,
+      'A synchronous host callback returned a Future',
+    );
+  }
+  return result;
 }

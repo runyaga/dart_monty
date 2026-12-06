@@ -743,7 +743,19 @@ ArgumentError _hashabilityRefusal(
 }
 
 int _run(ArenaWriter writer, Object? value, {required bool parity}) =>
-    _runWrite(_ArenaWrite(writer, ordered: false), value, parity: parity);
+    _withWriteReads(
+      writer,
+      () =>
+          _runWrite(_ArenaWrite(writer, ordered: false), value, parity: parity),
+    );
+
+T _withWriteReads<T>(ArenaWriter writer, T Function() read) {
+  final scope = writer._objects?.invocationScope;
+  return withArenaWriteReads(
+    read,
+    checkout: scope == null ? null : (body) => scope(null, body),
+  );
+}
 
 /// Shares emitted conversion results and cycle detection during one root.
 final class _ArenaWrite {
@@ -802,7 +814,7 @@ int _addRoot(
   ArenaWriter writer,
   Object? value, {
   required bool parity,
-}) => ClassTypeDeclarationInternal.withEagerReads(() {
+}) => _withWriteReads(writer, () {
   final write = _ArenaWrite(writer);
   final root = _convertForWrite(write, value, defer: false);
 

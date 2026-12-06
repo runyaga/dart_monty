@@ -19,6 +19,7 @@ final class HostValueConversion {
        _readRawWrappers = readRawWrappers;
 
   static final _wrapperReads = Expando<Iterable<Object?> Function(Object)>();
+  static final _wrapperChecks = Expando<void Function(Object)>();
 
   final bool _allowCoercion;
   final bool _readRawWrappers;
@@ -46,8 +47,13 @@ final class HostValueConversion {
 /// Attaches checkout receiver validation to [conversion]'s wrapper reads.
 void readHostWrappersWith(
   HostValueConversion conversion,
-  Iterable<Object?> Function(Object) read,
-) => HostValueConversion._wrapperReads[conversion.acceptsCallable] = read;
+  Iterable<Object?> Function(Object) read, {
+  required void Function(Object) validateReceiver,
+}) {
+  HostValueConversion._wrapperReads[conversion.acceptsCallable] = read;
+  HostValueConversion._wrapperChecks[conversion.acceptsCallable] =
+      validateReceiver;
+}
 
 /// Reads eager wrapper children within the caller's invocation scope.
 Iterable<Object?> hostWrapperChildren(Object value) => switch (value) {
@@ -377,7 +383,7 @@ Object? _decodeNominal(
   HostValueConversion context,
 ) {
   if (value is ClassInstance<Object>) {
-    return _decodeClassInstance(type, value, path);
+    return _decodeClassInstance(type, value, path, context);
   }
   final payload = _nominalPayload(type, value, path);
   final decoded = _decode(
@@ -620,14 +626,19 @@ HostType<Object?> _elementType(HostType<Object?> type) =>
     };
 
 MontyValue _validateAny(MontyValue value, HostValueConversion context) =>
-    ClassTypeDeclarationInternal.withEagerReads(() {
-      visitHostValues(value, (current) {
-        if (_isCallableReference(current)) {
-          context.validateCallable?.call(current);
-        }
-      }, wrapperChildren: (wrapper) => _anyWrapperChildren(wrapper, context));
-      return value;
-    });
+    ClassTypeDeclarationInternal.withEagerReads(
+      () {
+        visitHostValues(value, (current) {
+          if (_isCallableReference(current)) {
+            context.validateCallable?.call(current);
+          }
+        }, wrapperChildren: (wrapper) => _anyWrapperChildren(wrapper, context));
+        return value;
+      },
+      owner: identical(context.acceptsCallable, _acceptsInvocationCallable)
+          ? Zone.current[HostInvocation._callableCheckKey]
+          : context.acceptsCallable,
+    );
 
 Iterable<Object?> _anyWrapperChildren(
   Object value,
@@ -658,7 +669,12 @@ Object _decodeClassInstance(
   HostType<Object?> type,
   ClassInstance<Object> value,
   String path,
+  HostValueConversion context,
 ) {
+  final check =
+      HostValueConversion._wrapperChecks[context.acceptsCallable] ??
+      HostInvocation.checkReceiver;
+  check(value.classType);
   final declared = value.classType.value.type;
   if (!HostClassDeclaration.sameClassResult(declared, type) ||
       !type._accepts(value.value)) {
@@ -668,8 +684,8 @@ Object _decodeClassInstance(
 }
 
 final _memberConversion = HostValueConversion.checked(
-  const HostValueConversion(acceptsCallable: HostInvocation._acceptsCallable),
-  validateCallable: HostInvocation._validateCallable,
+  const HostValueConversion(acceptsCallable: _acceptsInvocationCallable),
+  validateCallable: _validateInvocationCallable,
   allowCoercion: true,
   readRawWrappers: true,
 );

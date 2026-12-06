@@ -833,12 +833,82 @@ T _wrappedValue<T extends Object>(Object wrapper) =>
 
 final _eagerReadKey = Object();
 
-R _withEagerReads<R>(R Function() read) => Zone.current[_eagerReadKey] == null
-    ? runZoned(read, zoneValues: {_eagerReadKey: _EagerReads()})
-    : read();
+const _inheritEagerReads = Object();
+
+typedef _EagerReadContext = ({
+  Object? owner,
+  bool writing,
+  Map<Object?, _EagerReads> checkouts,
+  _EagerReads reads,
+});
+
+R _withEagerReads<R>(R Function() read) =>
+    _runWithEagerReads(read, _inheritEagerReads, false);
+
+R _runWithEagerReads<R>(R Function() read, Object? owner, bool forWrite) {
+  final enclosing = Zone.current[_eagerReadKey] as _EagerReadContext?;
+  final checkout = identical(owner, _inheritEagerReads)
+      ? enclosing?.owner
+      : owner;
+  if (!forWrite && enclosing != null && identical(enclosing.owner, checkout)) {
+    return read();
+  }
+  final context = _eagerReadContext(checkout, enclosing, forWrite);
+  try {
+    return runZoned(read, zoneValues: {_eagerReadKey: context});
+  } on Object {
+    context.checkouts.remove(checkout);
+    rethrow;
+  }
+}
+
+_EagerReadContext _eagerReadContext(
+  Object? owner,
+  _EagerReadContext? enclosing,
+  bool forWrite,
+) {
+  final checkouts = forWrite
+      ? Map<Object?, _EagerReads>.identity()
+      : enclosing?.checkouts ?? Map<Object?, _EagerReads>.identity();
+  final reads = checkouts.putIfAbsent(owner, _EagerReads.new);
+  if (forWrite && enclosing != null && !enclosing.writing) {
+    _consumeEagerReads(reads, enclosing.checkouts[owner]);
+  }
+  return (
+    owner: owner,
+    writing: forWrite || (enclosing?.writing ?? false),
+    checkouts: checkouts,
+    reads: reads,
+  );
+}
+
+void _consumeEagerReads(_EagerReads reads, _EagerReads? validated) {
+  if (validated == null) return;
+  // A write consumes pending validation snapshots from its checkout.
+  reads.attributes.addAll(validated.attributes);
+  validated.attributes.clear();
+}
 
 final class _EagerReads {
   final attributes = Map<Object, Map<String, Object?>>.identity();
+}
+
+R _readInEagerScope<R>(
+  R Function() read,
+  Object? owner,
+  bool forWrite,
+  Object? Function(Object? Function())? checkout,
+) {
+  var checkoutOwner = owner;
+  if (checkout != null) {
+    // Snapshot ownership follows the checkout without entering its dispatch.
+    checkout(() {
+      checkoutOwner =
+          (Zone.current[_eagerReadKey] as _EagerReadContext?)?.owner;
+      return null;
+    });
+  }
+  return _runWithEagerReads(read, checkoutOwner, forWrite);
 }
 
 Map<String, Object?> _readEagerAttributes(
@@ -846,7 +916,7 @@ Map<String, Object?> _readEagerAttributes(
   Map<String, Object?> Function() read, {
   required bool cache,
 }) => _withEagerReads(() {
-  final context = Zone.current[_eagerReadKey] as _EagerReads;
+  final context = (Zone.current[_eagerReadKey] as _EagerReadContext).reads;
   final existing = context.attributes[wrapper];
   if (existing != null) return existing;
   if (!cache) return read();
@@ -873,7 +943,10 @@ extension ClassTypeInternal<T extends Object> on ClassType<T> {
     String name,
     List<MontyValue> args,
     Map<String, MontyValue> kwargs,
-  ) => _callMethod(name, args, kwargs);
+  ) {
+    if (isDeclaredHostWrapper(this)) HostInvocation.checkReceiver(this);
+    return _callMethod(name, args, kwargs);
+  }
 }
 
 /// [ClassInstance]'s dispatch members, which the session calls. The public
@@ -891,7 +964,10 @@ extension ClassInstanceInternal<T extends Object> on ClassInstance<T> {
     String name,
     List<MontyValue> args,
     Map<String, MontyValue> kwargs,
-  ) => _callMethod(name, args, kwargs);
+  ) {
+    if (isDeclaredHostWrapper(this)) HostInvocation.checkReceiver(this);
+    return _callMethod(name, args, kwargs);
+  }
 }
 
 /// [ExternalFunction]'s dispatch members, which the session calls. The
@@ -1207,9 +1283,18 @@ extension ClassTypeDeclarationInternal<T extends Object> on ClassType<T> {
   Iterable<HostCallableShape> get declarationShapes =>
       value._declaration?.shapes ?? const [];
 
-  /// Shares validated eager attribute snapshots during one serialization.
-  static R withEagerReads<R>(R Function() read) => _withEagerReads(read);
+  /// Shares validated eager attribute snapshots per checkout and serialization.
+  static R withEagerReads<R>(
+    R Function() read, {
+    Object? owner = _inheritEagerReads,
+  }) => _readInEagerScope(read, owner, false, null);
 }
+
+/// Gives one arena write its own snapshots inside [checkout]'s owner.
+R withArenaWriteReads<R>(
+  R Function() read, {
+  required Object? Function(Object? Function())? checkout,
+}) => _readInEagerScope(read, _inheritEagerReads, true, checkout);
 
 Map<String, Object?> _instanceAttributes<T extends Object>(
   ClassInstance<T> wrapper,

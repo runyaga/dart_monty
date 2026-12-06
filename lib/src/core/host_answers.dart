@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:dart_monty/src/core/host_bindings.dart';
+import 'package:dart_monty/src/core/host_invocation.dart';
 import 'package:dart_monty/src/core/mount/mount_dir.dart';
 import 'package:dart_monty/src/protocol/arena_nodes.dart'
     show rustDebug, uuidString;
@@ -109,6 +110,8 @@ FutureOr<T> Function(List<MontyValue>, Map<String, MontyValue>) coroutine<T>(
   FutureOr<T> marked(List<MontyValue> args, Map<String, MontyValue> kwargs) =>
       function(args, kwargs);
   _coroutines[marked] = true;
+  _declaredCoroutines[marked] =
+      Zone.current[FrozenHostBindings] as bool? ?? false;
 
   return marked;
 }
@@ -120,6 +123,7 @@ bool isCoroutine(ProtoExternalFunction function) =>
     _coroutines[function] ?? false;
 
 final Expando<bool> _coroutines = Expando('coroutine');
+final Expando<bool> _declaredCoroutines = Expando('declared coroutine');
 
 /// Whether the named OS call accepts a future answer.
 bool acceptsFuture(String name) =>
@@ -533,6 +537,9 @@ final class HostAnswers {
   /// Callback context for this checkout, absent without instrumentation.
   final TelemetryRecorder? _recorder;
   final R Function<R>(R Function())? _callbackScope;
+  late final _invocations = HostInvocationScope(objects);
+  bool _disposed = false;
+  bool _hasDeclaredCalls = false;
 
   /// What names the sandbox leaves undefined resolve to: a host function
   /// ([ExternalFunction]), or any other value, converted when the name is
@@ -559,6 +566,7 @@ final class HostAnswers {
 
   /// Coroutines started and not yet delivered, by call id.
   final Set<int> _running = {};
+  final Set<int> _declared = {};
 
   /// System sleeps still waiting: each one's timer and completion.
   final Set<(Timer, Completer<void>)> _sleeps = {};
@@ -695,9 +703,12 @@ final class HostAnswers {
       }
       await (_wake = Completer<void>()).future;
     }
+    _checkSettledFeed(this);
     final results = <(int, _Outcome)>[];
     while (_settled.isNotEmpty) {
-      results.add(_settled.removeFirst());
+      final result = _settled.removeFirst();
+      _declared.remove(result.$1);
+      results.add(result);
     }
 
     return futuresRequest(
@@ -711,6 +722,10 @@ final class HostAnswers {
   /// the drive). A sleep the drive still awaits returns at once. One behind
   /// a pending future settles, unread.
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _invocations.cancel();
+    _dropDeclaredCalls(this);
     _mounts.table?.close();
     for (final (timer, done) in [..._sleeps]) {
       timer.cancel();
@@ -777,15 +792,15 @@ final class HostAnswers {
     bool eager,
     Future<Object?> work, {
     bool parity = false,
+    bool declared = false,
   }) async {
+    _hasDeclaredCalls |= declared;
     final outcome = _Outcome.of(work, parity: parity);
-    if (eager) {
-      return futuresRequest([
-        (callId, (await outcome).result),
-      ], objects: objects);
-    }
+    _checkCoroutineStart(this, outcome, declared);
+    if (eager) return _eagerCoroutineAnswer(this, callId, outcome, declared);
     _running.add(callId);
-    unawaited(_settleWhenDone(callId, outcome));
+    if (declared) _declared.add(callId);
+    unawaited(_settleWhenDone(callId, outcome, declared: declared));
 
     return _resume(callId, pb.ExtFunctionResult(future: callId));
   }
@@ -808,13 +823,16 @@ final class HostAnswers {
 
   /// Queues [callId]'s [outcome] once it is known, and wakes a [settle]
   /// waiting for one.
-  Future<void> _settleWhenDone(int callId, Future<_Outcome> outcome) async {
+  Future<void> _settleWhenDone(
+    int callId,
+    Future<_Outcome> outcome, {
+    required bool declared,
+  }) async {
     final settled = await outcome;
     _running.remove(callId);
+    if (_disposed && declared) return;
     _settled.add((callId, settled));
-    final wake = _wake;
-    _wake = null;
-    if (wake != null && !wake.isCompleted) wake.complete();
+    _wakeSettler(this);
   }
 }
 
@@ -1114,6 +1132,11 @@ Future<pb.ParentRequest> _functionCall(
   ExternalFunction entry,
 ) {
   final rawFn = entry.callback;
+  final declared = _declaredCoroutines[rawFn] ?? false;
+  if (_disposedDeclaredCall(host, declared)) {
+    return Future.error(StateError('Host feed is disposed'));
+  }
+  host.objects.callableReference(entry);
   // Building the argument values is inside the guarded body too: a value
   // this driver cannot carry fails the call in Python, and the worker,
   // suspended on it, still gets its answer.
@@ -1126,17 +1149,7 @@ Future<pb.ParentRequest> _functionCall(
   }
 
   FutureOr<Object?> callback() => _invoke(host, invoke);
-  const parity = true;
-  if (!(_coroutines[rawFn] ?? false)) {
-    return _resumeWith(call.callId, callback, host.objects);
-  }
-
-  return host._coroutine(
-    call.callId,
-    call.allowEagerAwait,
-    _started(callback),
-    parity: parity,
-  );
+  return _functionCallResult(host, call, callback, rawFn, declared);
 }
 
 /// Answers host modules before searching candidate files.
@@ -1964,7 +1977,7 @@ R _invoke<R>(HostAnswers host, R Function() body) {
 
 R _inCallback<R>(HostAnswers host, R Function() body) {
   final scope = host._callbackScope;
-  return scope == null ? body() : scope(body);
+  return host._invocations.run(() => scope == null ? body() : scope(body));
 }
 
 R _invoke3<R, A, B, C>(
@@ -2159,3 +2172,68 @@ pb.ParentRequest _attribute(HostObjects objects, String id, String name) =>
     ClassTypeDeclarationInternal.withEagerReads(
       () => _attributeWithEagerReads(objects, id, name),
     );
+
+bool _disposedDeclaredCall(HostAnswers host, bool declared) =>
+    host._disposed && declared;
+
+void _checkSettledFeed(HostAnswers host) {
+  if (host._disposed && host._hasDeclaredCalls && !host._hasPending) {
+    throw StateError('Host feed is disposed');
+  }
+}
+
+void _dropDeclaredCalls(HostAnswers host) {
+  host._running.removeAll(host._declared);
+  host._settled.removeWhere((result) => host._declared.contains(result.$1));
+  host._declared.clear();
+  if (!host._hasPending) _wakeSettler(host);
+}
+
+void _wakeSettler(HostAnswers host) {
+  final wake = host._wake;
+  host._wake = null;
+  if (wake != null && !wake.isCompleted) wake.complete();
+}
+
+void _checkCoroutineStart(
+  HostAnswers host,
+  Future<_Outcome> outcome,
+  bool declared,
+) {
+  if (_disposedDeclaredCall(host, declared)) {
+    unawaited(outcome);
+    throw StateError('Host feed is disposed');
+  }
+}
+
+Future<pb.ParentRequest> _eagerCoroutineAnswer(
+  HostAnswers host,
+  int callId,
+  Future<_Outcome> outcome,
+  bool declared,
+) async {
+  final settled = await outcome;
+  if (_disposedDeclaredCall(host, declared)) {
+    throw StateError('Host feed is disposed');
+  }
+  return futuresRequest([(callId, settled.result)], objects: host.objects);
+}
+
+Future<pb.ParentRequest> _functionCallResult(
+  HostAnswers host,
+  pb.FunctionCall call,
+  FutureOr<Object?> Function() callback,
+  Function rawFn,
+  bool declared,
+) {
+  if (!(_coroutines[rawFn] ?? false)) {
+    return _resumeWith(call.callId, callback, host.objects);
+  }
+  return host._coroutine(
+    call.callId,
+    call.allowEagerAwait,
+    _started(callback),
+    parity: true,
+    declared: declared,
+  );
+}

@@ -1964,18 +1964,12 @@ void visitHostValues(
   void Function(Object) visit, {
   Iterable<Object?> Function(Object)? wrapperChildren,
 }) {
-  final seen = Zone.current[_walkKey] as Set<Object>? ?? Set<Object>.identity();
-  runZoned(
-    () => _walkHostValues(
-      root,
-      seen: seen,
-      wrapperChildren: wrapperChildren,
-    ).forEach(visit),
-    zoneValues: {_walkKey: seen},
-  );
+  _walkHostValues(
+    root,
+    seen: Set<Object>.identity(),
+    wrapperChildren: wrapperChildren,
+  ).forEach(visit);
 }
-
-final _walkKey = Object();
 
 Iterable<Object?> _children(
   Object value,

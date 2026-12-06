@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:collection';
 
 import 'package:collection/collection.dart';
 import 'package:dart_monty/src/core/host_answers.dart'
-    show HostModules, ModuleRegistration;
+    show HostModules, ModuleRegistration, coroutine;
 import 'package:dart_monty/src/core/host_argument_binder.dart';
+import 'package:dart_monty/src/core/host_invocation.dart';
 import 'package:dart_monty/src/protocol/declarations/host_default.dart';
 import 'package:dart_monty/src/protocol/host_objects.dart';
 import 'package:dart_monty/src/protocol/values/monty_value.dart';
@@ -232,12 +234,6 @@ final class FrozenHostBindings {
   }
 }
 
-final class _Invocation implements HostCall {
-  const _Invocation(this.invocationId);
-  @override
-  final String invocationId;
-}
-
 final class _DeclaredLookup extends MapBase<String, MontyValue> {
   _DeclaredLookup(this.declared, this.raw, this.slots);
   final Set<String> slots;
@@ -397,12 +393,17 @@ extension on FrozenHostBindings {
       _pipelines.putIfAbsent((name, shape), () {
         final binder = _createBinder(name, shape.parameters);
         return (executable, args, kwargs) {
+          final scope = _claimInvocationScope(this, name);
           final bound = binder(args, kwargs);
           final arguments = [
             for (final parameter in shape.parameters)
               _boundArgument(parameter, bound, _conversion),
           ];
-          return executable.invoke(_Invocation('${++_invocations}'), arguments);
+          return scope.invoke(
+            '${++_invocations}',
+            (call) => executable.invoke(call, arguments),
+            receiver: executable.receiver,
+          );
         };
       });
 }
@@ -416,18 +417,11 @@ extension on FrozenHostBindings {
       final function = entry.value;
       final executable = HostExecutable.of(function);
       _shapes[entry.key] = executable.shape;
-      final invoke = _pipeline(function.name, executable.shape);
-      _functions[entry.key] = ExternalFunction(entry.key, (args, kwargs) {
-        final result = invoke(executable, args, kwargs);
-        return conversion.encode(
-          executable.shape.result,
-          result,
-          path: entry.key,
-        );
-      }, docstring: function.docstring);
-      FrozenHostBindings._declarations[_functions[entry.key] ??
-              (throw StateError('Missing callable adapter'))] =
-          executable.shape;
+      final adapter = _functionAdapter(this, entry, conversion);
+      HostInvocation.attachAdapter(adapter, function);
+      _references[adapter] = entry.key;
+      _functions[entry.key] = adapter;
+      FrozenHostBindings._declarations[adapter] = executable.shape;
     }
   }
 }
@@ -572,6 +566,7 @@ extension on FrozenHostBindings {
       _dispatchMember,
       acceptsCallable: _conversion.acceptsCallable,
       validateCallable: _conversion.validateCallable,
+      validateReceiver: _receiverValidator(this, view),
     );
   }
 }
@@ -599,7 +594,12 @@ extension on FrozenHostBindings {
       readRawWrappers: false,
       validateCallable: (reference) => objects.callableReference(reference),
     );
-    readHostWrappersWith(conversion, _wrapperChildren);
+    readHostWrappersWith(
+      conversion,
+      _wrapperChildren,
+      validateReceiver: (receiver) =>
+          _scope(receiver as MontyValue, () => null),
+    );
 
     return conversion;
   }
@@ -674,3 +674,55 @@ Map<String, ClassType<Object>> _bindingClasses(HostBindings? bindings) => {
   for (final wrapper in bindings?.classes ?? <ClassType<Object>>[])
     if (!_classPath(wrapper).contains('.')) _classPath(wrapper): wrapper,
 };
+
+HostInvocationScope _claimInvocationScope(
+  FrozenHostBindings bindings,
+  String name,
+) {
+  final scope = HostInvocationScope.current ?? HostInvocationScope();
+  if (!scope.claim(bindings.objects)) HostInvocation.unregistered(name);
+  return scope;
+}
+
+void Function(Object)? _receiverValidator(
+  FrozenHostBindings bindings,
+  ClassType<Object>? view,
+) => bindings._hasNoDeclarations && view != null && !isDeclaredHostWrapper(view)
+    ? null
+    : (receiver) => bindings._scope(receiver as MontyValue, () => null);
+
+ExternalFunction _functionAdapter(
+  FrozenHostBindings bindings,
+  MapEntry<String, ExternalFunction> entry,
+  HostValueConversion conversion,
+) {
+  final executable = HostExecutable.of(entry.value);
+  final pipeline = bindings._pipeline(entry.value.name, executable.shape);
+  Object? invoke(List<MontyValue> args, Map<String, MontyValue> kwargs) =>
+      _encodeFunctionResult(
+        pipeline(executable, args, kwargs),
+        executable.shape.result,
+        conversion,
+        entry.key,
+      );
+  return ExternalFunction(
+    entry.key,
+    executable.shape.isAsync
+        ? runZoned(
+            () => coroutine(invoke),
+            // Only adapter construction carries the declaration marker.
+            zoneValues: {FrozenHostBindings: true},
+          )
+        : invoke,
+    docstring: entry.value.docstring,
+  );
+}
+
+Object? _encodeFunctionResult(
+  Object? result,
+  HostType<Object?> type,
+  HostValueConversion conversion,
+  String path,
+) => result is Future<Object?>
+    ? result.then((value) => conversion.encode(type, value, path: path))
+    : conversion.encode(type, result, path: path);
