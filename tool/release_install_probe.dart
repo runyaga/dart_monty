@@ -12,10 +12,12 @@ Future<void> main(List<String> arguments) async {
     File(arguments[0]).readAsStringSync(),
   );
   final target = manifest.targetFor(arguments[1]);
-  if (target == null || target.library == null) {
+  final worker = target?.worker;
+  final library = target?.library;
+  if (worker == null || library == null) {
     throw StateError('release requires worker and library artifacts');
   }
-  for (final artifact in [target.worker, target.library!]) {
+  for (final artifact in [worker, library]) {
     final archive = artifact.archive;
     if (archive == null) throw StateError('release archive required');
     final url = arguments[3]

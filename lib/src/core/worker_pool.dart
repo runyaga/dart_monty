@@ -110,7 +110,9 @@ final class WorkerPool {
       transport.isolation,
       open ?? () => transport.open(workerLocation: location),
     );
-    final channels = await pool._startAll(options._initialWorkers);
+    final channels = await pool._startAll(
+      options._initialWorkers(transport.isolation),
+    );
     for (final channel in channels) {
       pool._idleWorkers.add(_newWorker(pool, channel));
     }
@@ -384,10 +386,14 @@ final class PoolOptions {
   /// The executable path, web asset base or FFI library path.
   final String? workerLocation;
 
-  int get _initialWorkers =>
-      backend == MontyBackend.ffi || backend == MontyBackend.ffiWasm
-      ? 0
-      : minProcesses;
+  /// In-process transports start lazily, so only isolated workers prestart.
+  ///
+  /// The resolved transport decides, because the default resolves to FFI on
+  /// iOS.
+  int _initialWorkers(Isolation isolation) => switch (isolation) {
+    Isolation.none || Isolation.wasm => 0,
+    Isolation.process || Isolation.webWorker => minProcesses,
+  };
 
   /// Throws [ArgumentError] for a setting upstream's constructor refuses,
   /// in its order and with its message: a negative [minProcesses] or

@@ -79,6 +79,44 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # iOS cannot start a worker process, so its targets publish only the library.
+  ios:
+    if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: [self-hosted, macOS, ARM64, shared]
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [ios-arm64, ios-arm64-simulator, ios-x64-simulator]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check release tag and package version
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
+          test "$(sed -n 's/^version: //p' pubspec.yaml)" = "${TAG#v}"
+      - uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1
+        with:
+          sdk: 3.14.0
+      - run: dart pub get
+      - name: Build the iOS library
+        env:
+          TARGET: ${{ matrix.target }}
+        run: bash tool/build_ios_library.sh "$TARGET"
+      - name: Pack the library
+        env:
+          TARGET: ${{ matrix.target }}
+        run: dart run tool/worker_release.dart pack --target "$TARGET" --bin-dir "lib/src/bin/$TARGET" --out dist/native
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: native-${{ matrix.target }}
+          path: dist/native
+          if-no-files-found: error
+          retention-days: 1
+
   wasm:
     # The pinned wasm build runs directly on Linux ARM64.
     if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
@@ -185,7 +223,7 @@ jobs:
 
   release:
     if: github.repository == vars.PUBLIC_EXPORT_REPOSITORY && github.ref_type == 'tag' && startsWith(github.ref, 'refs/tags/v')
-    needs: [native, wasm, demos]
+    needs: [native, ios, wasm, demos]
     runs-on: [self-hosted, Linux, shared]
     timeout-minutes: 15
     permissions:

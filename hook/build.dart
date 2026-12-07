@@ -155,19 +155,17 @@ Future<bool> _installPrebuilt(
     final override = _workerMirror(input);
     root = workerCacheRoot(environment: environment);
     final manifestTarget = targetData.manifestTarget;
-    workerUrl = workerArchiveUrl(
-      manifest: manifest,
-      target: targetData.target,
-      artifact: manifestTarget.worker,
-      mirrorOverride: override,
-    );
-    final worker = await _installArtifact(
-      manifestTarget.worker,
-      root,
-      workerUrl,
-      manifest.version,
-    );
-    _logInstall(worker);
+    if (manifestTarget.worker case final artifact?) {
+      workerUrl = workerArchiveUrl(
+        manifest: manifest,
+        target: targetData.target,
+        artifact: artifact,
+        mirrorOverride: override,
+      );
+      _logInstall(
+        await _installArtifact(artifact, root, workerUrl, manifest.version),
+      );
+    }
 
     final library = manifestTarget.library;
     if (_wantsWorker(input) && library != null) {
@@ -237,9 +235,15 @@ Future<bool> _installLibraryIfWanted(
 _prebuiltTarget(BuildInput input, WorkerManifest manifest) {
   final code = input.config.code;
   final os = code.targetOS;
-  if (os != OS.macOS && os != OS.linux && os != OS.windows) return null;
+  if (os != OS.macOS && os != OS.linux && os != OS.windows && os != OS.iOS) {
+    return null;
+  }
   final arch = code.targetArchitecture;
-  final target = hookWorkerHostKey(os.toString(), arch.toString());
+  final simulator =
+      os == OS.iOS && code.iOS.targetSdk == IOSSdk.iPhoneSimulator;
+  final target =
+      '${hookWorkerHostKey(os.toString(), arch.toString())}'
+      '${simulator ? '-simulator' : ''}';
   final manifestTarget = manifest.targetFor(target);
   if (manifestTarget == null) return null;
 
@@ -301,6 +305,7 @@ Future<void> _installPrebuiltLibrary(
   await _copyLibraryAsset(
     input,
     output,
+    installation.target,
     installedLibrary,
     library,
     assetName,
@@ -311,6 +316,7 @@ Future<void> _installPrebuiltLibrary(
 Future<void> _copyLibraryAsset(
   BuildInput input,
   BuildOutputBuilder output,
+  String target,
   WorkerInstall installedLibrary,
   WorkerArtifact library,
   String assetName,
@@ -321,10 +327,10 @@ Future<void> _copyLibraryAsset(
   })?
   copyLibraryForTesting,
 ) async {
+  // The shared directory serves every configuration, and an iOS device and
+  // an arm64 simulator share an architecture, so the path names the target.
   final outputFile = File.fromUri(
-    input.outputDirectoryShared.resolve(
-      '${input.config.code.targetArchitecture}/${library.file}',
-    ),
+    input.outputDirectoryShared.resolve('$target/${library.file}'),
   );
   final source = File(installedLibrary.path);
   if (copyLibraryForTesting == null) {

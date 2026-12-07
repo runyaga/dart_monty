@@ -1,4 +1,5 @@
-/// The native channel factory: a worker process per channel.
+/// The native channel factory: a worker process per channel, or in-process
+/// FFI on iOS.
 ///
 /// Internal to the package; nothing here is exported.
 library;
@@ -12,6 +13,7 @@ import 'package:dart_monty/src/transport/channel_factory.dart'
     show ChannelFactory;
 import 'package:dart_monty/src/transport/ffi_channel_factory.dart';
 import 'package:dart_monty/src/transport/monty_channel.dart';
+import 'package:dart_monty/src/transport/native_backend.dart';
 import 'package:dart_monty/src/transport/process_channel.dart';
 import 'package:dart_monty/src/transport/spawn_handle.dart';
 import 'package:dart_monty/src/transport/wasm_channel_factory.dart';
@@ -19,16 +21,16 @@ import 'package:dart_monty/src/transport/wasm_host_guidance.dart';
 import 'package:dart_monty/src/transport/worker/worker_locator.dart';
 import 'package:dart_monty/src/transport/worker/worker_manifest_data.dart';
 
-/// The native transport: one worker process per channel.
+/// The native transport: one worker process per channel, or in-process FFI
+/// on iOS.
 ChannelFactory platformChannelFactory([
   MontyBackend backend = MontyBackend.platformDefault,
-]) => switch (backend) {
-  MontyBackend.platformDefault ||
+]) => switch (nativeBackend(backend, ios: Platform.isIOS)) {
   MontyBackend.process => const _ChannelFactoryIo(Isolation.process),
   MontyBackend.ffi => ffiChannelFactory(),
   MontyBackend.ffiWasm => _wasmFactory(),
-  _ => throw MontyBackendException(
-    backend,
+  final unavailable => throw MontyBackendException(
+    unavailable,
     'Backend unavailable on this platform.',
   ),
 };

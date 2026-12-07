@@ -1,6 +1,7 @@
 /// The transport selected for every interpreter in a pool.
 enum MontyBackend {
-  /// Process on native platforms and browser worker on the web.
+  /// Process on native platforms, in-process FFI on iOS and browser worker
+  /// on the web.
   platformDefault,
 
   /// A separate native process.
@@ -19,9 +20,9 @@ enum MontyBackend {
 /// The isolation provided by the selected transport.
 ///
 /// Pool reporting resolves [MontyBackend.platformDefault] to [process] on
-/// native platforms and [webWorker] in browsers. Explicit [MontyBackend.ffi]
-/// selects [none]. Isolation describes the interpreter's fault boundary,
-/// not a boundary around Dart host callbacks.
+/// native platforms, [none] on iOS and [webWorker] in browsers. Explicit
+/// [MontyBackend.ffi] selects [none]. Isolation describes the interpreter's
+/// fault boundary, not a boundary around Dart host callbacks.
 enum Isolation {
   /// A separate operating system process.
   process,

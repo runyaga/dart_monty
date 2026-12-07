@@ -129,17 +129,20 @@ limits apply. [`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.1
 
 ## FFI on iOS
 
-Select `MontyBackend.ffi` and set `build_worker: true` under
-`hooks.user_defines.dart_monty` in the root pubspec. The build hook compiles
-the library from `native/worker` for the device or simulator target and
-bundles it as a code asset. iOS has no prebuilt library. The pub.dev archive
-omits `native/`, so depend on `dart_monty` through a git or path dependency on
-the repository, and install the Rust toolchain pinned in
-`native/rust-toolchain.toml` with the iOS targets. The build runs on the Mac
-that builds the app, and the app contains only the compiled library. Other
-platforms use the pub.dev package and its prebuilt workers. The backend loads the
+The default backend selects FFI on iOS, and `MontyBackend.process` raises
+`MontyBackendException` there. Set `build_worker: true` under
+`hooks.user_defines.dart_monty` in the root pubspec. The build hook installs
+the verified prebuilt library for the `ios-arm64`, `ios-arm64-simulator` and
+`ios-x64-simulator` targets and bundles it as a code asset. iOS targets
+publish no worker executable. A repository checkout whose manifest lists no
+targets compiles the library from `native/worker`, which needs the Rust
+toolchain pinned in `native/rust-toolchain.toml` with the iOS targets. The backend loads the
 library in-process with `Isolation.none`. Each checkout requires
 `maxFeedDuration` or `maxTurnDuration` in `ResourceLimits`.
+The browser worker assets are declared for web builds only, so a repository
+checkout without the untracked `dart_monty_worker.wasm` builds for iOS with
+Flutter 3.41 or later. Earlier Flutter releases ignore the platform filter and
+need the file, which `tool/build_worker_wasm.sh` builds.
 Release checks use the iOS simulator.
 
 ## Browser worker on web

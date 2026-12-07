@@ -46,11 +46,9 @@ verified prebuilt library. See [Deployment](../reference/deployment.md#native-as
 ### iOS
 
 Set `build_worker: true` under `hooks.user_defines.dart_monty` in the root
-pubspec and select `MontyBackend.ffi`. The build hook bundles the in-process
-worker library for the iOS device or simulator target. It builds from
-source on the Mac that builds the app, so depend on the repository through
-git or a path and install the pinned Rust toolchain. Other platforms use the
-pub.dev package.
+pubspec. The default backend on iOS is `MontyBackend.ffi`. The build hook
+installs the verified prebuilt worker library for iOS devices and simulators,
+so an iOS app needs no Rust toolchain.
 Supply a feed or turn duration limit at checkout. See
 [iOS deployment](../reference/deployment.md#ffi-on-ios).
 

@@ -19,6 +19,9 @@ const _targets = {
     'dart_monty_worker.exe',
     'dart_monty_worker.dll',
   ),
+  'ios-arm64': _TargetFiles(null, 'libdart_monty_worker.dylib'),
+  'ios-arm64-simulator': _TargetFiles(null, 'libdart_monty_worker.dylib'),
+  'ios-x64-simulator': _TargetFiles(null, 'libdart_monty_worker.dylib'),
 };
 
 /// Runs the release-asset command specified by [arguments].
@@ -76,11 +79,13 @@ void packWorkerRelease(
   if (names == null) {
     throw WorkerRelease('unsupported target "$target".');
   }
-  final worker = _readRequired(binDir, names.worker);
+  final workerFile = names.worker;
+  final worker = workerFile == null ? null : _readRequired(binDir, workerFile);
   final library = _readRequired(binDir, names.library);
   out.createSync(recursive: true);
   final entry = <String, Object?>{
-    'worker': _packArtifact(target, names.worker, worker, out, false),
+    if (workerFile != null && worker != null)
+      'worker': _packArtifact(target, workerFile, worker, out, false),
     'library': _packArtifact(target, names.library, library, out, true),
   };
   _writeJson(File(path.join(out.path, '$target.fragment.json')), entry);
@@ -288,7 +293,11 @@ Map<String, _ArchivedArtifact> _archivesFor(
       continue;
     }
     final names = _targets[target]!;
-    _addArchive(found, entry.worker, target, names.worker, false);
+    final worker = entry.worker;
+    final workerFile = names.worker;
+    if (worker != null && workerFile != null) {
+      _addArchive(found, worker, target, workerFile, false);
+    }
     final library = entry.library;
     if (library == null) {
       if (!allowPartial) {
@@ -460,7 +469,8 @@ void _writeText(File file, String contents) {
 final class _TargetFiles {
   const _TargetFiles(this.worker, this.library);
 
-  final String worker;
+  /// The worker executable, or null for a target that runs only in-process.
+  final String? worker;
   final String library;
 }
 

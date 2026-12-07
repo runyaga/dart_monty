@@ -84,11 +84,9 @@ run on whichever backend the app already provisions.
 
 Browsers use the package's Web Worker and WASM assets. Flutter web bundles
 them automatically. Other web deployments serve both files together and
-pass their directory URL as `workerLocation`. iOS uses `MontyBackend.ffi` with
-the same `build_worker: true` setting, and there the build hook compiles the
-worker from repository sources, so iOS apps use a git or path
-dependency on this repository and need a Rust toolchain on the Mac that builds
-the app.
+pass their directory URL as `workerLocation`. iOS defaults to `MontyBackend.ffi` with
+the same `build_worker: true` setting, and the build hook installs the
+prebuilt library for iOS devices and simulators.
 
 In-process FFI requires a feed or turn duration limit and uses cooperative
 memory checks. See [Deployment](https://runyaga.github.io/dart_monty/reference/deployment.html) for backend recipes

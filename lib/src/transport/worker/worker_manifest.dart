@@ -44,22 +44,9 @@ final class WorkerManifest {
         throw WorkerManifestError._('targets.$key is unsupported.');
       }
       final target = _stringMap(value, 'targets.$key');
-      final worker = target['worker'];
-      if (worker is! Map) {
-        throw WorkerManifestError._('targets.$key.worker must be a map.');
-      }
-      final library = target['library'];
-      if (target.containsKey('library') && library is! Map) {
-        throw WorkerManifestError._(
-          'targets.$key.library must be a map.',
-        );
-      }
-      targets[key] = WorkerTarget(
-        worker: _artifact(worker, 'targets.$key.worker'),
-        library: !target.containsKey('library')
-            ? null
-            : _artifact(library, 'targets.$key.library'),
-      );
+      targets[key] = _libraryOnlyTargets.contains(key)
+          ? _libraryTarget(target, 'targets.$key')
+          : _workerTarget(target, 'targets.$key');
     }
 
     return WorkerManifest(
@@ -158,14 +145,14 @@ final class WorkerArtifact {
 final class WorkerTarget {
   /// Creates a target description.
   const WorkerTarget({
-    required this.worker,
+    this.worker,
     // worker_install_hook_test.dart supplies a nullable library artifact.
     // ignore: unnecessary-optional-parameters
     this.library,
   });
 
-  /// Worker executable artifact.
-  final WorkerArtifact worker;
+  /// Worker executable artifact, absent on targets that run only in-process.
+  final WorkerArtifact? worker;
 
   /// Optional host-library artifact.
   // worker_release.dart reads optional library release artifacts.
@@ -283,12 +270,52 @@ void _checkKeys(Map<String, Object?> map, Set<String> allowed, String key) {
   }
 }
 
-const _supportedTargets = {
+const Set<String> _supportedTargets = {
   'macos-arm64',
   'linux-x64',
   'linux-arm64',
   'windows-x64',
+  ..._libraryOnlyTargets,
 };
+
+/// Targets that cannot start a worker process and publish only the library.
+const _libraryOnlyTargets = {
+  'ios-arm64',
+  'ios-arm64-simulator',
+  'ios-x64-simulator',
+};
+
+/// Parses the library-only target at [key]: a library and no worker.
+WorkerTarget _libraryTarget(Map<String, Object?> target, String key) {
+  if (target.containsKey('worker')) {
+    throw WorkerManifestError._(
+      '$key.worker must be absent: the target runs only in-process.',
+    );
+  }
+  final library = target['library'];
+  if (library is! Map) {
+    throw WorkerManifestError._('$key.library must be a map.');
+  }
+
+  return WorkerTarget(library: _artifact(library, '$key.library'));
+}
+
+/// Parses the worker target at [key]: a worker and an optional library.
+WorkerTarget _workerTarget(Map<String, Object?> target, String key) {
+  final worker = target['worker'];
+  if (worker is! Map) {
+    throw WorkerManifestError._('$key.worker must be a map.');
+  }
+  final library = target['library'];
+  if (target.containsKey('library') && library is! Map) {
+    throw WorkerManifestError._('$key.library must be a map.');
+  }
+
+  return WorkerTarget(
+    worker: _artifact(worker, '$key.worker'),
+    library: library is Map ? _artifact(library, '$key.library') : null,
+  );
+}
 
 Map<String, Object?> _decode(String source) {
   try {
@@ -328,7 +355,7 @@ String? _optionalString(Map<String, Object?> map, String key) {
   return value;
 }
 
-WorkerArtifact _artifact(Object? value, String key) {
+WorkerArtifact _artifact(Object value, String key) {
   final artifact = _stringMap(value, key);
   final file = _requiredBasename(artifact, 'file', key);
   final bytes = _requiredPositiveInt(artifact, 'bytes', key);

@@ -24,6 +24,9 @@ STABLE = re.compile(r'v([0-9]+)\.([0-9]+)\.([0-9]+)')
 RELEASE_TAG = re.compile(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]*)?')
 
 
+# iOS targets publish only the in-process library.
+IOS_TARGETS = ('ios-arm64', 'ios-arm64-simulator', 'ios-x64-simulator')
+
 def validate_provenance(value):
     if (not isinstance(value, dict) or value.get('schema') != 1 or
             not isinstance(value.get('source_commit'), str) or
@@ -237,7 +240,8 @@ def verify_native_release(tag, assets, directory, opener, runner=subprocess.run)
     targets = ('linux-x64', 'linux-arm64', 'macos-arm64', 'windows-x64')
     required = {'worker-manifest.json'} | {
         f'{prefix}-{target}.gz' for target in targets
-        for prefix in ('dart_monty_worker', 'dart_monty_worker_library')}
+        for prefix in ('dart_monty_worker', 'dart_monty_worker_library')} | {
+        f'dart_monty_worker_library-{target}.gz' for target in IOS_TARGETS}
     if not required.issubset(assets):
         raise ValueError('release omits one or more native archives')
     for name in required:
@@ -524,7 +528,8 @@ def run_public(command, args, opener=urllib.request.urlopen, runner=subprocess.r
                            'dart_monty_worker.wasm', 'browser-worker-sha256.txt',
                            demo_tar_name, f'demo-site-{args.tag}.tar.gz.sha256'} | {
             f'{prefix}-{target}.gz' for target in ('linux-x64', 'linux-arm64', 'macos-arm64', 'windows-x64')
-            for prefix in ('dart_monty_worker', 'dart_monty_worker_library')}
+            for prefix in ('dart_monty_worker', 'dart_monty_worker_library')} | {
+            f'dart_monty_worker_library-{target}.gz' for target in IOS_TARGETS}
         superseded_demo = re.compile(
             r'^demo-site-' + re.escape(args.tag) + r'(?:-[0-9a-f]{12})?\.tar\.gz$'
         )

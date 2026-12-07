@@ -3,15 +3,15 @@
 Native process execution needs a worker executable. In-process FFI needs the
 worker library. The [build hook](#build-hook) installs verified prebuilt
 workers when the manifest lists the target. Supported target keys cover macOS
-arm64, Linux x64 and arm64, and Windows x64.
+arm64, Linux x64 and arm64, Windows x64, and the iOS targets `ios-arm64`,
+`ios-arm64-simulator` and `ios-x64-simulator`, which publish only the library.
 The bundled release manifest is defined in
 [`worker_manifest_data.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/lib/src/transport/worker/worker_manifest_data.dart).
 Supported target keys do not imply that this release publishes an archive
 for every key.
 For iOS, enabling [`build_worker: true`](#build-hook) under
-`hooks.user_defines.dart_monty` builds and bundles the worker library for the
-device or simulator. This requires a repository git or path dependency and
-the pinned Rust toolchain, because published packages omit the native sources.
+`hooks.user_defines.dart_monty` installs and bundles the prebuilt worker
+library for the device or simulator.
 See [FFI on iOS](deployment.md#ffi-on-ios).
 The hook returns without native assets on Android. Other unlisted operating
 systems are not guaranteed to be skipped when `build_worker: true`.

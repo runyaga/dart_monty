@@ -327,7 +327,7 @@ extension MontyInternal on Monty {
     SessionConfig options = const SessionConfig(),
   ]) async {
     options.validate();
-    _validateCheckoutBackend(_pool.options.backend, options);
+    _validateCheckoutIsolation(_pool.isolation, options);
     final lease = await _pool.acquire();
     _trackOpeningLease(this, lease);
     try {
@@ -383,9 +383,9 @@ extension MontyInternal on Monty {
   int get liveWorkers => _pool.liveWorkers;
 }
 
-void _validateCheckoutBackend(MontyBackend backend, SessionConfig options) {
+void _validateCheckoutIsolation(Isolation isolation, SessionConfig options) {
   final limits = options.limits ?? const ResourceLimits();
-  if (backend == MontyBackend.ffi &&
+  if (isolation == Isolation.none &&
       limits.maxFeedDuration == null &&
       limits.maxTurnDuration == null) {
     throw ArgumentError(
