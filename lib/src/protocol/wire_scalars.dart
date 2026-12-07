@@ -9,8 +9,8 @@
 /// - zigzag, with a logical shift, for the full i64 range;
 /// - IEEE 754 bits to and from a double, through two 32-bit halves, so a
 ///   NaN from the worker keeps its sign and payload there and back (see
-///   [montyFloatOf] for dart2js), and a NaN made in Dart is sent as Python's
-///   `float('nan')` (see [montyFloatNode]);
+///   [montyFloatOf] for dart2js). [MontyFloat.fromBits] retains explicit NaN
+///   bits, and a plain double NaN is sent as Python's `float('nan')`;
 /// - a big integer's magnitude to and from bytes in one step, linear in its
 ///   length.
 ///
@@ -61,7 +61,7 @@ BigInt bigIntOfNode(pb.BigInt big) {
   return big.negative ? -magnitude : magnitude;
 }
 
-/// The wire bits of each NaN [montyFloatOf] decoded, for [montyFloatNode].
+/// Retained NaN bits for decoded floats and [MontyFloat.fromBits].
 final Expando<Int64> _nanBits = Expando('NaN wire bits');
 
 /// The [MontyFloat] a `float` node carries.
@@ -87,12 +87,10 @@ final Int64 _pythonNan = Int64.fromInts(0x7ff80000, 0);
 
 /// A node carrying [value].
 ///
-/// A non-NaN double is sent bit for bit, `-0.0` included. A NaN that
-/// [montyFloatOf] decoded is sent with the bits it arrived with. Any other
-/// NaN was made in Dart, and is sent as Python's `float('nan')`, as
-/// upstream's host sends a NaN: `double.nan` is `0.0 / 0.0`, whose bits are
-/// the host's (fff8000000000000 on x86_64), and Python would read that as a
-/// negative NaN.
+/// Non-NaN doubles, decoded NaNs and [MontyFloat.fromBits] retain their bits,
+/// matching upstream's host. A plain double NaN is sent as Python's
+/// `float('nan')`, 7ff8000000000000. `double.nan` is `0.0 / 0.0`, whose bits
+/// are fff8000000000000 on x86_64, which Python reads as a negative NaN.
 pb.MontyNode montyFloatNode(MontyFloat value) => pb.MontyNode(
   float: value.value.isNaN
       ? _nanBits[value] ?? _pythonNan

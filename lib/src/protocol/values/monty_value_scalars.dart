@@ -125,6 +125,25 @@ final class MontyFloat extends MontyValue {
   /// Creates a [MontyFloat] with the given [value].
   const MontyFloat(this.value);
 
+  /// Creates a float from an unsigned 64-bit IEEE 754 pattern.
+  ///
+  /// Host callbacks can return NaNs with an exact sign and payload on every
+  /// compiler. The carrier retains [bits] even if [value] loses NaN bits.
+  /// Throws [ArgumentError] when [bits] is outside 0..2^64-1.
+  factory MontyFloat.fromBits(BigInt bits) {
+    if (bits.isNegative || bits.bitLength > 64) {
+      throw ArgumentError.value(
+        bits,
+        'bits',
+        'must be an unsigned 64-bit value',
+      );
+    }
+
+    return montyFloatOf(
+      pb.MontyNode(float: Int64.parseHex(bits.toRadixString(16))),
+    );
+  }
+
   /// The underlying double value.
   final double value;
 

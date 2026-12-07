@@ -9,6 +9,7 @@ import 'package:dart_monty/src/protocol/duration_conversion_exception.dart';
 import 'package:dart_monty/src/protocol/host_objects.dart' show HostObjects;
 import 'package:dart_monty/src/protocol/monty_snapshot.dart'
     show ExternalException;
+import 'package:dart_monty/src/protocol/proto/monty/v1/monty.pb.dart' as pb;
 import 'package:dart_monty/src/protocol/python_exception.g.dart'
     show PythonException;
 import 'package:dart_monty/src/protocol/python_rules.dart'
@@ -23,6 +24,8 @@ import 'package:dart_monty/src/protocol/python_rules.dart'
 import 'package:dart_monty/src/protocol/values/dict_hash.dart';
 import 'package:dart_monty/src/protocol/values/double_text.dart';
 import 'package:dart_monty/src/protocol/values/value_graph_budget.dart';
+import 'package:dart_monty/src/protocol/wire_scalars.dart' show montyFloatOf;
+import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:meta/meta.dart';
 
 part 'host_class.dart';

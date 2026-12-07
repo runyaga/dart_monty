@@ -1073,6 +1073,7 @@ final class MontyFileHandle extends MontyValue
 final class MontyFloat extends MontyValue
   MontyFloat.==: operator(Object other) -> bool
   MontyFloat.dartValue: getter -> double
+  MontyFloat.fromBits: factory constructor(BigInt bits)
   MontyFloat.hashCode: getter -> int
   MontyFloat.new: const constructor(double value)
   MontyFloat.toDart: method() -> double
