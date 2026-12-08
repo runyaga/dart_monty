@@ -13,7 +13,7 @@ For iOS, enabling [`build_worker: true`](#build-hook) under
 `hooks.user_defines.dart_monty` installs and bundles the prebuilt worker
 library for the device or simulator.
 See [FFI on iOS](deployment.md#ffi-on-ios).
-The hook returns without native assets on Android. Other unlisted operating
+Android is unsupported, and the hook builds no worker library for it. Other unlisted operating
 systems are not guaranteed to be skipped when `build_worker: true`.
 
 ## Worker selection
@@ -86,6 +86,12 @@ sources.
 The string-valued `worker_mirror` user define overrides the release mirror
 for worker and library archives. A non-string, non-null value fails on an
 eligible target. Downloads use SHA-256 verification.
+
+The `dart` command writes analytics session state under the home directory.
+If that write fails in a sandbox or a read-only home, prefix the command with
+`DASH__SUPPRESS_ANALYTICS=true`, for example
+`DASH__SUPPRESS_ANALYTICS=true dart run`. The build hook starts no Dart
+process of its own.
 
 ## Optional wasm host
 

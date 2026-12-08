@@ -26,7 +26,7 @@ See [Deployment](../reference/deployment.md) for supported platforms, backend se
 platform requirements. Release checks cover desktop and server VM on Linux x64 and arm64,
 macOS arm64 and Windows x64, Chrome and Firefox under dart2js and dart2wasm,
 iOS with the in-process FFI backend, and Safari under dart2js.
-iOS release checks run on the simulator. Android is outside the release checks.
+iOS release checks run on the simulator. Android is unsupported.
 
 ### Native desktop and server
 

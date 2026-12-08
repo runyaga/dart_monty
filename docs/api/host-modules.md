@@ -1,8 +1,9 @@
 # Host modules
 
 `ExternalModule` exposes a named group of values and host functions through
-Python imports. Register modules with `externalModules` on `withSession` or
-`checkout`. The session retains the map for imports and dotted calls.
+Python imports. `withSession` takes `Map<String, ModuleRegistration>?` as its
+`externalModules` argument. Register modules with that map or with `checkout`.
+The session retains the map for imports and dotted calls.
 
 `ModuleRegistration.module(tools)` registers a direct module.
 `ModuleRegistration.factory(() => tools)` registers a lazy factory with an

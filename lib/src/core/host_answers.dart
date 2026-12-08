@@ -38,9 +38,9 @@ part 'host_answers_mounts.dart';
 part 'host_answers_type_hints.dart';
 part 'host_declaration_hints.dart';
 
-/// A direct module or a lazily invoked module factory.
+/// Registers an [ExternalModule] directly or through a lazy factory.
 final class ModuleRegistration {
-  /// Registers a module that is read from the live map.
+  /// Wraps an [ExternalModule] for registration in `withSession`.
   const ModuleRegistration.module(ExternalModule module)
     : _module = module,
       _factory = null;

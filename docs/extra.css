@@ -51,3 +51,9 @@
 .dm-pub-source .md-source__fact::before {
   display: none;
 }
+
+/* Code in a table column other than the last breaks only at spaces. */
+.md-typeset table:not([class]) td:not(:last-child) code {
+  word-break: normal;
+  overflow-wrap: normal;
+}

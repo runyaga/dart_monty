@@ -590,6 +590,7 @@ String _pyReprRune(int rune, String quote) {
 /// the sandbox through the session's `externalModules` mapping, and the
 /// arena writer refuses one that arrives as an ordinary value.
 ///
+/// Register this value with `ModuleRegistration.module` in `withSession`.
 /// The module API is documented in `docs/api/host-modules.md`.
 final class ExternalModule extends MontyValue {
   /// Creates a module from a shallow copy of [attrs].
