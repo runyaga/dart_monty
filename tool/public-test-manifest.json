@@ -1831,17 +1831,17 @@
         "cell": "vm-unit",
         "expected_skip_identities": [],
         "group": "unit",
-        "passed": 214,
+        "passed": 276,
         "skipped": 0,
-        "suites": 14
+        "suites": 22
       },
       {
         "cell": "vm",
         "expected_skip_identities": [],
         "group": "acceptance",
-        "passed": 499,
+        "passed": 521,
         "skipped": 0,
-        "suites": 6
+        "suites": 7
       },
       {
         "cell": "vm",
@@ -1855,17 +1855,17 @@
         "cell": "chrome-dart2js",
         "expected_skip_identities": [],
         "group": "unit",
-        "passed": 51,
+        "passed": 100,
         "skipped": 0,
-        "suites": 4
+        "suites": 9
       },
       {
         "cell": "chrome-dart2js",
         "expected_skip_identities": [],
         "group": "acceptance",
-        "passed": 33,
+        "passed": 41,
         "skipped": 0,
-        "suites": 4
+        "suites": 5
       },
       {
         "cell": "chrome-dart2js",
@@ -1879,17 +1879,17 @@
         "cell": "chrome-dart2wasm",
         "expected_skip_identities": [],
         "group": "unit",
-        "passed": 51,
+        "passed": 100,
         "skipped": 0,
-        "suites": 4
+        "suites": 9
       },
       {
         "cell": "chrome-dart2wasm",
         "expected_skip_identities": [],
         "group": "acceptance",
-        "passed": 33,
+        "passed": 41,
         "skipped": 0,
-        "suites": 4
+        "suites": 5
       },
       {
         "cell": "chrome-dart2wasm",
@@ -1903,17 +1903,17 @@
         "cell": "firefox-dart2js",
         "expected_skip_identities": [],
         "group": "unit",
-        "passed": 51,
+        "passed": 100,
         "skipped": 0,
-        "suites": 4
+        "suites": 9
       },
       {
         "cell": "firefox-dart2js",
         "expected_skip_identities": [],
         "group": "acceptance",
-        "passed": 33,
+        "passed": 41,
         "skipped": 0,
-        "suites": 4
+        "suites": 5
       },
       {
         "cell": "firefox-dart2js",
@@ -1927,17 +1927,17 @@
         "cell": "firefox-dart2wasm",
         "expected_skip_identities": [],
         "group": "unit",
-        "passed": 51,
+        "passed": 100,
         "skipped": 0,
-        "suites": 4
+        "suites": 9
       },
       {
         "cell": "firefox-dart2wasm",
         "expected_skip_identities": [],
         "group": "acceptance",
-        "passed": 33,
+        "passed": 41,
         "skipped": 0,
-        "suites": 4
+        "suites": 5
       },
       {
         "cell": "firefox-dart2wasm",
