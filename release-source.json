@@ -1,1 +1,1 @@
-{"export_manifest_sha256":"144bf17ee07c8cd71372ed9e01db83c166a001c7bb6964072eef6f85074071b9","schema":1,"source_commit":"2603c2b7a88c109dc354544268d490537208a8b7","verified_release_assets":{"lib/assets/dart_monty_worker.wasm":{"bytes":18556689,"sha256":"9cc0e96cb02758627c704ad2b454439831420915534766acd3bca5fabbfb286b"}}}
+{"export_manifest_sha256":"0f226594794706abc2659008137b0c3e54383b9c7e15f64ee2219001f7ffbbe0","schema":1,"source_commit":"a9f399d1828d9c98856443f6cafe6a9dc76cbff9","verified_release_assets":{}}

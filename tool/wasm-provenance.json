@@ -1,5 +1,5 @@
 {
-  "_comment": "Provenance for committed WASM/JS assets in lib/assets/. See docs/contributor/testing.md#prerequisites for test prerequisites.",
+  "_comment": "Provenance for the release WASM asset in lib/assets/. See docs/contributor/testing.md#prerequisites for test prerequisites.",
   "_worker_source_sha256_comment": "sha256 over every file under native/worker/ (target/ and deny.toml excluded), native/rust-toolchain.toml, tool/build_worker_wasm.sh, tool/rust_remap.sh and tool/zip_epoch.py -- the INPUTS to lib/assets/dart_monty_worker.wasm. Updated by tool/prebuild.sh.",
   "assets": {
     "dart_monty_worker.wasm": {

@@ -246,7 +246,7 @@ Future<JSObject> _compileModule(String wasmUrl) async {
     throw spawnError('fetch $wasmUrl: $error');
   }
   if (!response.ok) {
-    throw spawnError('fetch $wasmUrl: HTTP ${response.status}');
+    throw spawnError(_fetchFailure(wasmUrl, response.status));
   }
   try {
     return await _compile(response);
@@ -254,6 +254,16 @@ Future<JSObject> _compileModule(String wasmUrl) async {
     throw spawnError('compile $wasmUrl: $error');
   }
 }
+
+/// The spawn failure message for an error [status] from fetching [wasmUrl].
+String _fetchFailure(String wasmUrl, int status) => status == 404
+    ? 'fetch $wasmUrl: HTTP 404. The WebAssembly worker is missing. '
+          'The pub.dev package includes it. With a path dependency, put '
+          'dart_monty_worker.wasm from the GitHub release in lib/assets/ or '
+          'build it with tool/build_worker_wasm.sh. With a git dependency, '
+          'serve dart_monty_worker.js and dart_monty_worker.wasm from one '
+          'directory and pass its URL as workerLocation.'
+    : 'fetch $wasmUrl: HTTP $status';
 
 /// [response]'s module, streamed when it is labelled as wasm.
 Future<JSObject> _compile(_Response response) async {

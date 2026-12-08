@@ -36,7 +36,5 @@ dev_dependencies:
   vm_service: ^15.0.0
 flutter:
   assets:
-  - path: lib/assets/dart_monty_worker.js
-    platforms: [web]
-  - path: lib/assets/dart_monty_worker.wasm
+  - path: lib/assets/
     platforms: [web]
