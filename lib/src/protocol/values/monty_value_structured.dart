@@ -615,6 +615,9 @@ final class ExternalModule extends MontyValue {
        _attrs = _checkedAttrs(attrs);
 
   /// Copies checked module membership for checkout registration.
+  ///
+  /// For generated host bindings. Hand-written host modules use the unnamed
+  /// constructor.
   ExternalModule.declared(
     String name, {
     String? docstring,

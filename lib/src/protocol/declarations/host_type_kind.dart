@@ -100,7 +100,7 @@ final class HostType<T> extends _HostConversionType<T> {
   final ({HostTypeKind kind, bool Function(Object?) acceptsValue}) _validation;
 }
 
-/// Descriptor metadata for hand-written host declarations.
+/// Descriptor metadata for generated host declarations.
 final class HostTypes {
   const HostTypes._();
 

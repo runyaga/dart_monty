@@ -18,6 +18,9 @@ part 'host_binding_modules.dart';
 part 'host_stub_symbols.dart';
 
 /// The free callable declarations selected for checkout.
+///
+/// For generated host bindings. Hand-written host functions use
+/// `ExternalFunction` and `ExternalModule`.
 final class HostBindings {
   /// Copies and validates binder-produced functions.
   HostBindings({

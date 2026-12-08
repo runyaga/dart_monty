@@ -13,6 +13,9 @@ no arguments passes an empty list and an empty map. `.dartValue` unwraps a
 
 ## Declaration metadata
 
+The declaration types below are for generated host bindings. Hand-written host
+functions use `ExternalFunction`, `ExternalModule` and `HostClass`.
+
 `HostCallableShape` stores handler-free parameter, result, overload and async
 metadata. Its parameter and overload lists are copied into unmodifiable storage.
 `HostParameter` records a Python name, `HostParameterKind`, `HostType` and an

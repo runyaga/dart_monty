@@ -26,6 +26,9 @@ final class HostClass<T extends Object> extends _HostClassMembers<T> {
   });
 
   /// Declares a class with typed constructor and instance members.
+  ///
+  /// For generated host bindings. Hand-written host classes use the unnamed
+  /// constructor.
   factory HostClass.declared(
     String name, {
     required HostType<T> type,

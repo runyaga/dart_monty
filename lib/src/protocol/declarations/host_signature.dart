@@ -1,6 +1,9 @@
 part of 'host_default.dart';
 
 /// A validated callback argument product and fixed return descriptor.
+///
+/// For generated host bindings. Hand-written host functions use
+/// [ExternalFunction].
 final class HostSignature<A, R> {
   const HostSignature._(this.shape, this._product);
 
