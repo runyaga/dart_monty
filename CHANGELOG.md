@@ -1,3 +1,43 @@
+## 0.160.0-rc.1
+
+### Added
+
+- Declared host callables bind Python arguments with CPython 3.14 rules for positional-only, keyword-only, `*args` and `**kwargs` parameters. An omitted argument stays distinct from an explicit `None`.
+- A declared `async` host callable crosses into Python as a coroutine. Python awaits it. A callable declared to return `HostTypes.none` completes as `None`.
+- Each feed owns its pending host calls. A feed end, a session close or a cancel runs every registered `onCancel` hook once and refuses a result that arrives afterwards.
+- `HostBindings` registers declared functions and modules for a session. Checkout evaluates recipe defaults, runs module factories once, freezes the declaration set and adds declared callables to the session stubs.
+- `DuplicateHostDeclaration`, `UndeclaredHostCallable` and `HostStubCollision` report invalid registrations at checkout. `FrozenHostDeclaration` reports a later registration or value that collides with a declared name.
+- `HostBindings.classes` declares host classes with separate class and instance views. Constructors and methods bind through the same declared signatures as free functions, fields and attributes convert through their declared types, and generated stubs include each declared class.
+- Declared receivers and bound methods are validated on every crossing into Python, including values reached through `HostTypes.any`. A bound method whose declared receiver is not registered with the checkout raises `UndeclaredHostCallable`.
+- Handler-free `HostCallableShape`, `HostParameter`, `HostDefault` and `HostType` metadata supports immutable inspection.
+- Host descriptors convert callback arguments and results with type validation. Nested unions prefer alternatives that decode without coercion.
+- `HostSignature` and `HostParameters` construct typed callback products and reject invalid signature metadata with `InvalidHostDeclaration`. The declaration builders are for generated host bindings. Hand-written host functions use `ExternalFunction`, `ExternalModule` and `HostClass`.
+- With `build_worker: true`, iOS device and simulator builds install a verified prebuilt worker library from the release, so an iOS app uses the pub.dev package with no Rust toolchain. The worker manifest gains the library-only targets `ios-arm64`, `ios-arm64-simulator` and `ios-x64-simulator`.
+- `MontyFloat.fromBits(BigInt bits)` preserves explicit IEEE 754 NaN signs and payloads in host callback results on every compiler, matching upstream. Plain Dart double NaNs remain canonical.
+
+### Changed
+
+- Eager getter snapshots, validation and class views belong to one checkout. One arena write reads a declared class getter once.
+- Declared function values require checkout registration at arena writes, including nested containers, module attributes and eager host attributes. An unregistered declared function raises `UndeclaredHostCallable`.
+- Registered declared function values retain their declared wire path and resolve to their original executables when returned from Python.
+- At arena write, a function node whose wire name matches a declared function path raises `FrozenHostDeclaration` unless it represents that declared function. This includes raw `ExternalFunction` values and raw or declared `BoundMethod` values. Other raw registration and collision rules are unchanged.
+- Pins upstream monty v1.6.0.
+- Wrong-kind dump loads throw `MontyRuntimeError` with the upstream message and finish the receiving session.
+
+### Fixed
+
+- A host callback result that holds a container converts its elements in order, so Python sees the earlier element's error, as in upstream 1.6.0.
+- Equal dicts hash equally on dart2js and dart2wasm at any size. Entry hashes combine modulo 2^30, so the sum stays exact and independent of entry order.
+- Recipe defaults reject empty IDs and negative versions. Literal descriptors reject non-scalar bases and empty value lists.
+- `typing.get_type_hints` returns declared parameter and return hints for declared host callables. Nested union hints deduplicate equal members recursively and collapse single members. Raw callables retain empty hints.
+- The host stub scanner binds `type` alias statements and accepts adjacent string literals. It refuses `async` before `class` or `if`, parenthesised `import` lists, malformed `type` statements and assignment to a hard keyword.
+- On iOS, `MontyBackend.platformDefault` selects the in-process FFI backend instead of a worker process, which iOS cannot start and which left `Monty.start` waiting. `MontyBackend.process` on iOS raises `MontyBackendException` before acquiring resources.
+- Checkouts on any pool with `Isolation.none`, including the iOS default, require `maxFeedDuration` or `maxTurnDuration`.
+- The browser worker assets are declared for web builds only, so native Flutter apps no longer bundle the 18 MB worker module, and a repository checkout without the untracked `dart_monty_worker.wasm` builds for iOS with Flutter 3.41 or later.
+- On iOS, a mount refusal for a default session names the FFI backend that runs it.
+- A value passed to a host function both positionally and by keyword decodes as one Dart object in `FunctionSnapshot.args` and `kwargs`, on original and restored snapshots.
+- Default class ids no longer keep a `HostClass` alive. A reachable `HostClass` keeps its id.
+
 ## 0.150.0
 
 ### Breaking

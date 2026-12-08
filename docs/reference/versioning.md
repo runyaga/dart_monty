@@ -6,12 +6,12 @@ Upstream release 1.N.0 maps to package version 0.1N0.P, where P counts
 this package's releases for that pin. A two-digit upstream
 component requires an owner decision on the mapping. The package release
 checks verify this mapping. See the package
-[`pubspec.yaml`](https://github.com/runyaga/dart_monty/blob/v0.150.0/pubspec.yaml)
+[`pubspec.yaml`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/pubspec.yaml)
 for the package version and the generated documentation banner for the
 upstream pin.
 
 Any release can contain a breaking change. Applications should pin a package
-version and read the [changelog](https://github.com/runyaga/dart_monty/blob/v0.150.0/CHANGELOG.md) before upgrading.
+version and read the [changelog](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/CHANGELOG.md) before upgrading.
 Code written against 0.120.x or earlier follows the
 [0.130.0 migration guide](https://github.com/runyaga/dart_monty/blob/v0.130.0/docs/user/migrating-to-0.130.md).
 

@@ -11,7 +11,7 @@ import 'package:dart_monty/src/transport/worker/worker_manifest.dart';
 // The manifest declaration carries the package release identity.
 // ignore: unnecessarily-public-code
 const workerManifestJson =
-    '{"schema":1,"version":"v0.160.0-dev.1","targets":{}}';
+    '{"schema":1,"version":"v0.160.0-rc.1","targets":{}}';
 
 /// The parsed manifest bundled with this package.
 final bundledWorkerManifest = WorkerManifest.fromJson(workerManifestJson);

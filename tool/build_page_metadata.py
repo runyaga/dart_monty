@@ -11,8 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from core_root import core_root
 
 # Release provenance is recorded here because hosted core omits tool/.
-RELEASE = {'version': '0.150.0', 'upstream': '1.5.0',
-           'upstreamCommit': 'c707204276f017ce683061e9b8f5ee2b05243359'}
+RELEASE = {'version': '0.160.0-rc.1', 'upstream': '1.6.0',
+           'upstreamCommit': '3f89dcbf82071896efb5e3ded507db4191e8d829'}
 UPSTREAM_PIN = Path('tool/upstream-version.json')
 
 

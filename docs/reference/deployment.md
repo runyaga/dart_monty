@@ -19,8 +19,8 @@ default. Each channel starts a worker process, and `workerLocation` can
 select an explicit executable.
 
 This follows the pool lifecycle in
-[`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/01_one_shot.dart) and bounded execution
-in [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/example/core/09_session_settings.dart).
+[`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/01_one_shot.dart) and bounded execution
+in [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/09_session_settings.dart).
 
 Both recipes use the callback lifecycle and result conversion described in
 [how results print](../concepts/values.md#conversion-and-printing-table). The feed result
@@ -47,9 +47,9 @@ Future<void> main() async {
 }
 ```
 
-Output: `42`. [`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/test/demo/pool_test.dart) covers backend
+Output: `42`. [`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/test/demo/pool_test.dart) covers backend
 selection, bounded execution, and closure.
-[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/test/demo/isolation_test.dart) covers process
+[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/test/demo/isolation_test.dart) covers process
 isolation and PID reporting.
 
 ## Process worker on server
@@ -57,8 +57,8 @@ isolation and PID reporting.
 Use the [desktop process recipe](#process-worker-on-desktop) on native servers.
 Provision the executable for the server's OS and architecture. The same
 `MontyBackend.process`, `workerLocation`, and pool capacity settings apply.
-[`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/test/demo/pool_test.dart) and
-[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/test/demo/isolation_test.dart) cover this backend.
+[`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/test/demo/pool_test.dart) and
+[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/test/demo/isolation_test.dart) cover this backend.
 
 ## FFI on desktop
 
@@ -114,8 +114,8 @@ argument switch, and the path argument.
 Output: `42`. FFI duration and memory limits are cooperative. A native abort
 can end the application. Use process workers for process isolation or hard
 interpreter memory bounds. See [memory accounting](../concepts/resource-limits.md#in-process-memory-limits).
-[`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/test/demo/pool_test.dart) and
-[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/test/demo/isolation_test.dart) cover FFI selection
+[`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/test/demo/pool_test.dart) and
+[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/test/demo/isolation_test.dart) cover FFI selection
 and its lack of transport isolation.
 
 ## FFI on server
@@ -124,8 +124,8 @@ Use the [desktop FFI recipe](#ffi-on-desktop) with a library for the server's
 OS and architecture. The build hook supplies the prebuilt library under the
 same manifest and `build_worker: true` conditions as on desktop. Otherwise,
 pass the shared library file path as `workerLocation`. The same duration requirement and cooperative memory
-limits apply. [`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/test/demo/pool_test.dart) and
-[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/test/demo/isolation_test.dart) cover this backend.
+limits apply. [`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/test/demo/pool_test.dart) and
+[`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/test/demo/isolation_test.dart) cover this backend.
 
 ## FFI on iOS
 
@@ -159,8 +159,8 @@ JavaScript and WASM assets together, or pass their directory URL as
 | Firefox | dart2js, dart2wasm |
 | Safari | dart2js |
 
-[`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/test/demo/pool_test.dart) covers browser backend
-selection. [`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.150.0/test/demo/isolation_test.dart) covers
+[`pool_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/test/demo/pool_test.dart) covers browser backend
+selection. [`isolation_test.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/test/demo/isolation_test.dart) covers
 Web Worker isolation.
 
 ## Flutter Web
