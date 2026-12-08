@@ -10,14 +10,14 @@ Run Python in a browser worker.
 
 This index lists every documentation page for readers. Agent-only pages under
 `docs/llm/` are listed in `llms.txt`. The package version is in
-[`pubspec.yaml`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/pubspec.yaml),
+[`pubspec.yaml`](https://github.com/runyaga/dart_monty/blob/v0.160.0/pubspec.yaml),
 and the generated documentation banner names the upstream pin.
 
 The package has one public API library and two opt-in libraries:
-[`dart_monty.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/lib/dart_monty.dart),
-[`dart_monty_testing.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/lib/dart_monty_testing.dart)
+[`dart_monty.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/lib/dart_monty.dart),
+[`dart_monty_testing.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/lib/dart_monty_testing.dart)
 and
-[`unsafe_callback_file.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/lib/unsafe_callback_file.dart).
+[`unsafe_callback_file.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/lib/unsafe_callback_file.dart).
 
 ## Getting started
 

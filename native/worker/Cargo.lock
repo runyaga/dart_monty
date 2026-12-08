@@ -518,7 +518,7 @@ dependencies = [
 
 [[package]]
 name = "dart_monty_worker"
-version = "0.160.0-rc.1"
+version = "0.160.0"
 dependencies = [
  "monty-alloc",
  "monty-fs",

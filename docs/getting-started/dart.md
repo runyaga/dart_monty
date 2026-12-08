@@ -29,7 +29,7 @@ dart run bin/main.dart
 
 ## Run an expression
 
-Follows [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/01_one_shot.dart).
+Follows [`01_one_shot.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/01_one_shot.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -67,7 +67,7 @@ the machine (`minProcesses: 1`, `maxProcesses` unset). `checkoutTimeout` and
 
 ## Keep state across feeds
 
-Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/02_stateful.dart).
+Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/02_stateful.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -101,7 +101,7 @@ for conversion and [restoration](../api/suspend-and-resume.md) for saved state.
 
 ## Call a Dart function
 
-Follows [`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/03_externals_and_os.dart).
+Follows [`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/03_externals_and_os.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -148,7 +148,7 @@ See [`ExternalException`](../api/errors.md#externalexception) for host error del
 
 ## Supply an in-memory file
 
-Follows [`14_file_io.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/14_file_io.dart).
+Follows [`14_file_io.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/14_file_io.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -192,7 +192,7 @@ for host files and directory sources.
 
 ## Handle a Python error and combine the steps
 
-This combines the preceding steps and adds error handling following [`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/08_all_errors.dart).
+This combines the preceding steps and adds error handling following [`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/08_all_errors.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -268,10 +268,10 @@ leaves the session usable, and the earlier `counter` is still `21`. Worker alloc
 failure also raises `MontyRuntimeError`, but ends the session. See
 [execution failures](../api/errors.md) for recovery rules.
 
-The [combined example](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/example.dart) also demonstrates
+The [combined example](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/example.dart) also demonstrates
 result chaining. Continue with [execution settings](../api/pools.md),
 [host functions](../concepts/host-functions.md),
 [files](../api/filesystem-and-os.md), and [suspension and restoration](../api/suspend-and-resume.md).
-The [quick tour](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/example.dart)
+The [quick tour](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/example.dart)
 on the pub.dev example page covers expressions, persistent state, inputs, host
 functions and error recovery without file I/O.

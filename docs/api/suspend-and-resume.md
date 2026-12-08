@@ -20,8 +20,8 @@ returns `MontyNone()`, representing Python `None`. See the
 
 ## Drive a suspended feed
 
-Follows [`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/04_session.dart), with lookup
-handling from [`06_futures_and_lookups.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/06_futures_and_lookups.dart).
+Follows [`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/04_session.dart), with lookup
+handling from [`06_futures_and_lookups.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/06_futures_and_lookups.dart).
 
 Try it live: [resumable sorting visualizer](https://runyaga.github.io/dart_monty/demos/index.html).
 
@@ -57,7 +57,7 @@ function or OS handler. With configured host modules and type checking, module
 imports and stub requests can arrive as OS `FunctionSnapshot`s named `import`
 and `import_stubs`. `resumeAuto()` supplies the configured module values and
 stubs, as shown in
-[`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/18_durable_agent.dart).
+[`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/18_durable_agent.dart).
 A manual `resume(ExternalException(...))` raises
 that Python exception at the suspension. See the
 [`ExternalException` contract](../api/errors.md#externalexception).
@@ -66,7 +66,7 @@ For OS calls,
 
 ## Save an idle session
 
-Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/02_stateful.dart).
+Follows [`02_stateful.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/02_stateful.dart).
 
 Try it live: [portable snapshots](https://runyaga.github.io/dart_monty/demos/index.html).
 
@@ -94,7 +94,7 @@ dump compatibility and omitted state.
 
 ## Release the worker while a workflow waits
 
-Follows [`05_suspend_and_restore.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/05_suspend_and_restore.dart).
+Follows [`05_suspend_and_restore.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/05_suspend_and_restore.dart).
 `approve` has no definition, so the direct call suspends as a
 `FunctionSnapshot` for the host to answer
 ([host calls without registration](../concepts/host-functions.md#undefined-names)).
@@ -160,7 +160,7 @@ for an idle dump. A wrong-kind load finishes the receiving session.
 ## Restore host bindings
 
 Rebinding modules across a restore appears in
-[`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/18_durable_agent.dart).
+[`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/18_durable_agent.dart).
 See [values and host objects](../concepts/host-objects.md#expose-a-dart-object) for `ClassInstance`
 and `HostClass` registration.
 
@@ -172,7 +172,7 @@ the state omitted from dumps and restored future settlement.
 
 ## Inspect suspension positions
 
-Follows [`16_step_debugger.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/16_step_debugger.dart).
+Follows [`16_step_debugger.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/16_step_debugger.dart).
 
 ```dart
 import 'dart:convert';
@@ -202,7 +202,7 @@ positions need an application fallback.
 
 ## Restore under destination limits
 
-Follows [`17_restore_limits.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/17_restore_limits.dart).
+Follows [`17_restore_limits.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/17_restore_limits.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';
@@ -257,7 +257,7 @@ consumes the receiving suspension budget. A zero suspension ceiling aborts
 
 ## Persist a workflow across process restarts
 
-Follows [`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/18_durable_agent.dart).
+Follows [`18_durable_agent.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/18_durable_agent.dart).
 
 Persist the dump together with application workflow identity, pending-call
 identity, and external results. The example journals these records and uses

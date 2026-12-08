@@ -22,7 +22,7 @@ session enables it.
 
 ## Import a module
 
-This simplifies the `tools` module from [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/15_host_module.dart).
+This simplifies the `tools` module from [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/15_host_module.dart).
 Python positional arguments reach the callback as `MontyValue` wrappers in
 `args`, and keyword arguments arrive in `kwargs`. This callback accepts two
 positional integers and raises `ExternalException` otherwise. See
@@ -81,7 +81,7 @@ session cache of successful factory results.
 
 ## Register nested modules
 
-This simplifies the nested module from [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/15_host_module.dart).
+This simplifies the nested module from [15_host_module.dart](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/15_host_module.dart).
 A nested `ExternalModule` becomes a submodule under its parent's dotted path.
 
 ```dart

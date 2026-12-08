@@ -48,6 +48,6 @@ See [suspend and restore execution](../api/suspend-and-resume.md) for Dart
 session recipes and [asynchronous host calls](async-host-calls.md)
 for future settlement rules.
 
-Examples: [`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/04_session.dart),
-[`05_suspend_and_restore.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/05_suspend_and_restore.dart),
+Examples: [`04_session.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/04_session.dart),
+[`05_suspend_and_restore.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/05_suspend_and_restore.dart),
 and the [portable snapshots demo](https://runyaga.github.io/dart_monty/demos/index.html).

@@ -1,7 +1,7 @@
 # dart_monty
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/runyaga/dart_monty/v0.160.0-rc.1/docs/assets/dart_monty.jpg" alt="dart_monty" width="280">
+  <img src="https://raw.githubusercontent.com/runyaga/dart_monty/v0.160.0/docs/assets/dart_monty.jpg" alt="dart_monty" width="280">
 </p>
 
 [![CI](https://github.com/runyaga/dart_monty/actions/workflows/ci.yaml/badge.svg)](https://github.com/runyaga/dart_monty/actions/workflows/ci.yaml)
@@ -102,4 +102,4 @@ for the opt-in testing library.
 
 ## License
 
-The package uses the [MIT License](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/LICENSE).
+The package uses the [MIT License](https://github.com/runyaga/dart_monty/blob/v0.160.0/LICENSE).

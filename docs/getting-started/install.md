@@ -8,14 +8,14 @@ dart pub add dart_monty
 
 The command selects a package version and writes its constraint to
 `pubspec.yaml`. See the package
-[`pubspec.yaml`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/pubspec.yaml)
+[`pubspec.yaml`](https://github.com/runyaga/dart_monty/blob/v0.160.0/pubspec.yaml)
 for the package version and the generated documentation banner for the upstream
 pin. [Package versioning](../reference/versioning.md) defines the mapping.
 
 Run `dart pub get` after a manual edit to `pubspec.yaml`.
 
 Import `package:dart_monty/dart_monty.dart` for the supported API. The
-[export list](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/lib/dart_monty.dart)
+[export list](https://github.com/runyaga/dart_monty/blob/v0.160.0/lib/dart_monty.dart)
 contains the application declarations.
 
 Continue with [Run Python from Dart](dart.md).
@@ -35,7 +35,7 @@ lists the target. For another target, supply a worker executable with
 `Monty.withPool(workerLocation: ...)` or `Monty.start(workerLocation: ...)`.
 See [native worker provisioning](../reference/native-worker.md#worker-selection) for
 an explicit-location example and repository build instructions.
-[`example/native/bin/main.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/native/bin/main.dart)
+[`example/native/bin/main.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/native/bin/main.dart)
 is a minimal native package entry point.
 
 Published packages omit the repository worker-build script. Native mounts

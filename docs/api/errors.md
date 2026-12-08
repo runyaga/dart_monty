@@ -2,7 +2,7 @@
 
 Interpreter and worker failures throw values of the sealed `MontyError` class,
 whose four subtypes support exhaustive switches, as shown in
-[`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/08_all_errors.dart).
+[`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/08_all_errors.dart).
 Inspect the subtype before deciding whether to reuse a session. A `MontyError`
 catch does not cover Dart `ArgumentError`, `StateError`,
 `MontyBackendException`, `TimeoutException`, `ReentrantPoolExhaustedError`, or
@@ -32,7 +32,7 @@ contract.
 
 ## Catch and format Python errors
 
-Follows [`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/08_all_errors.dart).
+Follows [`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/08_all_errors.dart).
 
 `Monty.withPool` supplies the pool to its callback. `withSession` checks out a
 worker with fresh Python state and supplies the session. Both await their
@@ -93,9 +93,9 @@ does not run and its assignments do not apply.
 
 ## Distinguish limits from worker death
 
-Follows [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/09_session_settings.dart)
+Follows [`09_session_settings.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/09_session_settings.dart)
 for interpreter limits and
-[`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/08_all_errors.dart)
+[`08_all_errors.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/08_all_errors.dart)
 for a request-timeout kill. Neither example demonstrates allocator termination.
 
 An interpreter `ResourceLimits.maxMemory` failure raises Python `MemoryError`
@@ -122,7 +122,7 @@ for transport isolation and cooperative FFI limits.
 
 ## ExternalException
 
-Follows [`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/03_externals_and_os.dart).
+Follows [`03_externals_and_os.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/03_externals_and_os.dart).
 
 This section is the contract for `ExternalException(PythonException, message)`.
 Other pages link here.

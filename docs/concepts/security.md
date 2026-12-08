@@ -12,8 +12,8 @@ answer. A feed can span several turns because host interaction suspends it.
 This distinction determines queueing, deadlines, callback timing, dumps, and
 close behavior.
 
-[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/lib/src/core/monty_session.dart) defines the complete
-turn and close contract. [`MontySnapshot`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/lib/src/protocol/monty_snapshot.dart)
+[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.160.0/lib/src/core/monty_session.dart) defines the complete
+turn and close contract. [`MontySnapshot`](https://github.com/runyaga/dart_monty/blob/v0.160.0/lib/src/protocol/monty_snapshot.dart)
 defines manual and automatic suspension handling.
 
 ## Worker protocol
@@ -36,8 +36,8 @@ state, so the outstanding suspension remains resumable.
 | **In-process FFI** | native thread | no | no: duration checks are cooperative |
 
 A memory fault inside a process or browser worker ends that worker. An FFI
-abort can end the host application. [`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/lib/src/core/monty_session.dart)
-defines its session outcome, and [`Monty`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/lib/src/core/monty.dart)
+abort can end the host application. [`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.160.0/lib/src/core/monty_session.dart)
+defines its session outcome, and [`Monty`](https://github.com/runyaga/dart_monty/blob/v0.160.0/lib/src/core/monty.dart)
 defines worker replacement.
 
 `Monty.isolation` reports `Isolation.process`, `Isolation.webWorker`,
@@ -49,7 +49,7 @@ after the session finishes and while a protocol turn is in flight.
 See [resource limits](resource-limits.md#defaults) for FFI's required duration
 budget and [pool configuration](../api/pools.md) for checkout deadlines.
 
-[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/lib/src/core/monty_session.dart) defines the distinct
+[`MontySession`](https://github.com/runyaga/dart_monty/blob/v0.160.0/lib/src/core/monty_session.dart) defines the distinct
 failure paths for worker allocation and interpreter resource limits.
 
 ## Workers isolate interpreter faults

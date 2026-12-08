@@ -21,7 +21,7 @@ name it `pool`.
 
 ## Convert data and inspect results
 
-Follows [`07_all_values.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0-rc.1/example/core/07_all_values.dart).
+Follows [`07_all_values.dart`](https://github.com/runyaga/dart_monty/blob/v0.160.0/example/core/07_all_values.dart).
 
 ```dart
 import 'package:dart_monty/dart_monty.dart';

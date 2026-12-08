@@ -1,4 +1,4 @@
-## 0.160.0-rc.1
+## 0.160.0
 
 ### Added
 
@@ -37,6 +37,8 @@
 - On iOS, a mount refusal for a default session names the FFI backend that runs it.
 - A value passed to a host function both positionally and by keyword decodes as one Dart object in `FunctionSnapshot.args` and `kwargs`, on original and restored snapshots.
 - Default class ids no longer keep a `HostClass` alive. A reachable `HostClass` keeps its id.
+
+- `flutter test` works in apps with a git or path dependency on dart_monty when the release WebAssembly asset is absent. A browser session that cannot fetch the WebAssembly worker fails with HTTP 404 and names the missing file and how to provide it.
 
 ## 0.150.0
 
